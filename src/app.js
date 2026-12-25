@@ -21,14 +21,16 @@
   const position = (i, n) =>
     'style="--px:' + ((i % n) * 100) / (n - 1) + '%;--py:' + (Math.floor(i / n) * 100) / (n - 1) + '%"';
   const sprite = (i, s = '') =>
-    i >= 20
-      ? sprite(i - 12, 'sentinels')
-      : i >= 16
-        ? sprite(i - 4, 'mythic')
-        : '<i aria-hidden="true" class="sprite ' + s + '" ' + position(i, s === 'nav' ? 2 : 4) + '></i>';
+    i >= 24
+      ? sprite(i - 16, 'ascendants')
+      : i >= 20
+        ? sprite(i - 12, 'sentinels')
+        : i >= 16
+          ? sprite(i - 4, 'mythic')
+          : '<i aria-hidden="true" class="sprite ' + s + '" ' + position(i, s === 'nav' ? 2 : 4) + '></i>';
   const face = (i) =>
     '<span class="face' +
-    (i >= 8 ? ' sentinel' : i >= 4 ? ' newhero' : '') +
+    (i >= 12 ? ' ascendant' : i >= 8 ? ' sentinel' : i >= 4 ? ' newhero' : '') +
     '" ' +
     position(i % 4, i >= 8 ? 4 : 2) +
     '></span>';
@@ -155,9 +157,10 @@
   }
   const rights = () => cloud.player?.rights || [];
   const access = (sku) => World.access(save, rights(), sku);
-  const available = (hero, req) => req <= save.next || (!hero && access('arms'));
-  const weaponIcon = (i) => (i < 12 ? sprite(i) : sprite(i - 8, i >= 16 ? 'sentinels' : 'mythic'));
+  const available = (hero, req) => req <= save.next || access(hero ? 'heroes' : 'arms');
+  const weaponIcon = (i) => (i < 12 ? sprite(i) : i < 16 ? sprite(i - 8, 'mythic') : sprite(i + 4));
   const jewel = (i) => (i > 3 ? sprite(i === 4 ? 13 : 5) : sprite(12 + i, 'mythic'));
+  const seal = (i) => (i ? sprite(23 + i) : sprite(14));
   let commerce = null,
     adAction = null;
   const adKey = () => 'dawn.ads.v1.guest';
@@ -180,19 +183,24 @@
       .map(([sku, name, note, price, goal], i) => {
         const paid = rights().includes(sku),
           ready = access(sku);
-        const canBuy = enabled && (i !== 0 || commerce.ad);
-        const threshold = goal || weapons.at(-1)[1];
+        const canBuy = enabled && (sku !== 'ads' || commerce.ad);
+        const threshold = goal || (sku === 'heroes' ? heroes.at(-1)[2] : weapons.at(-1)[1]);
         const progress = Math.min(threshold, goal ? stars : save.next);
-        const free = goal ? 'Наберите ' + goal + ' звёзд' : 'Последнее оружие на уровне ' + threshold;
+        const free = goal
+          ? 'Наберите ' + goal + ' звёзд'
+          : (sku === 'heroes' ? 'Все герои с уровня ' : 'Весь арсенал с уровня ') + amount(threshold);
         const awaiting = commerce?.history?.some((o) => o.sku === sku && o.status === 'pending');
         const button = ready
           ? btn(
-              ['perks', 'map', 'weapons'][i],
-              ['Условия', 'Выбрать уровень', 'К оружию'][i],
+              ['perks', 'map', 'weapons', 'heroes'][i],
+              ['Условия', 'Выбрать уровень', 'К оружию', 'К героям'][i],
               'action primary',
             )
           : !canBuy
-            ? btn(i === 2 ? 'weapons' : 'map', i === 2 ? 'К оружию' : 'В кампанию')
+            ? btn(
+                ['map', 'map', 'weapons', 'heroes'][i],
+                ['В кампанию', 'В кампанию', 'К оружию', 'К героям'][i],
+              )
             : !cloud.player
               ? btn('account', 'Войти для покупки')
               : btn(
@@ -203,7 +211,7 @@
                 );
         return (
           '<article class="offer">' +
-          jewel([2, 0, 1][i]) +
+          (sku === 'heroes' ? face(15) : jewel([2, 0, 1][i])) +
           '<h3>' +
           escapeHtml(name) +
           '</h3><p>' +
@@ -244,7 +252,7 @@
         '</p><div class="offers">' +
         items +
         '</div>' +
-        '<p class="hint">В экспедициях доступны все битвы с временным снаряжением. Золото, звёзды кампании и рейтинг за них не начисляются. С досрочным оружием или руной очки идут только в личный рейтинг.</p>' +
+        '<p class="hint">В экспедициях доступны все битвы с временным снаряжением. Золото, звёзды кампании и рейтинг за них не начисляются. С досрочным героем, оружием, гравировкой или руной очки идут только в личный рейтинг.</p>' +
         '<div class="actions">' +
         btn('perks', 'Реклама и награды', 'link') +
         (Cloud.enabled && cloud.player ? btn('restoreBuys', 'Проверить покупки', 'link') : '') +
@@ -331,12 +339,14 @@
       demo = commerce.mode === 'demo';
     const terms = goal
       ? 'Бесплатно за ' + goal + ' звёзд.'
-      : 'Все виды оружия можно получить к уровню 1 350, руны — к уровню 180.';
+      : sku === 'heroes'
+        ? 'Последний герой откроется на уровне 640.'
+        : 'Гравировки открываются к уровню 72, руны к уровню 180, оружие к уровню 1 750.';
     modal(
       'order',
       escapeHtml(name),
       '<div class="product">' +
-        jewel([2, 0, 1][id]) +
+        (sku === 'heroes' ? face(15) : jewel([2, 0, 1][id])) +
         '</div><p>' +
         escapeHtml(note) +
         '. ' +
@@ -407,7 +417,7 @@
     modal(
       'perks',
       'Правила лавки',
-      '<div class="guidetext"><p><strong>Тихий поход.</strong> Рекламу можно отключить за 150 звёзд. Если есть рекламодатель, карточка может появиться при переходе к следующему бою после четырёх побед и не чаще раза в три минуты. Для профиля это ограничение общее на всех устройствах. Её можно закрыть сразу.</p><p><strong>Вольный путь.</strong> За 100 звёзд можно сразу отправиться в любой регион. Значок ◆ показывает лучший результат экспедиции. Победы кампании отмечены звёздами.</p><p><strong>Арсенал.</strong> Покупка открывает оружие и руны раньше срока. В общем рейтинге участвуют победы с уже доступным по уровню снаряжением.</p></div><div class="column">' +
+      '<div class="guidetext"><p><strong>Тихий поход.</strong> Рекламу можно отключить за 150 звёзд. Если есть рекламодатель, карточка может появиться при переходе к следующему бою после четырёх побед и не чаще раза в три минуты. До и после каждого десятого уровня паузы нет. Для профиля это ограничение общее на всех устройствах. Её можно закрыть сразу.</p><p><strong>Вольный путь.</strong> За 100 звёзд можно сразу отправиться в любой регион. Значок ◆ показывает лучший результат экспедиции. Победы кампании отмечены звёздами.</p><p><strong>Арсенал.</strong> Оружие, гравировки и руны открываются раньше срока.</p><p><strong>Совет героев.</strong> Все герои доступны сразу. В общий зачёт идут победы с героем и снаряжением, уже открытыми по уровню.</p></div><div class="column">' +
         btn('shop', 'К наградам', 'action primary') +
         (Cloud.enabled ? btn('previewAd', 'Пример рекламной паузы', 'link') : '') +
         '</div>',
@@ -473,7 +483,15 @@
   async function nextBattle() {
     const target = level + 1,
       next = () => start(target);
-    if (match.away || !Cloud.enabled || !commerce?.ad || access('ads') || cloud.issue || !navigator.onLine)
+    if (
+      !World.adBreak(level) ||
+      match.away ||
+      !Cloud.enabled ||
+      !commerce?.ad ||
+      access('ads') ||
+      cloud.issue ||
+      !navigator.onLine
+    )
       return next();
     if (!cloud.player) {
       if (!World.dueAd(readAds(), Date.now())) return next();
@@ -505,7 +523,7 @@
             access('ads')
           )
             return null;
-          return (await Cloud.request('ad', { player: owner })).ad;
+          return (await Cloud.request('ad', { player: owner, level })).ad;
         })(),
       ]);
       if (material && !document.hidden && screen === 'results') return showAd(material, next);
@@ -516,43 +534,51 @@
     }
     if (screen === 'results') next();
   }
-  function runeBook(selected = save.rune) {
-    const rune = World.runes[selected],
-      ok = available(false, rune[1]);
-    const choices = World.runes
-      .map(([name, req], i) =>
-        btn(
-          'inspectRune',
-          (i ? jewel(i - 1) : sprite(13)) +
+  function modBook(slot, selected = save[slot]) {
+    const engraving = slot === 'engraving',
+      list = engraving ? World.engravings : World.runes;
+    const mark = (i) => (engraving ? seal(i) : i ? jewel(i - 1) : sprite(13));
+    const [name, req, desc] = list[selected];
+    const canEquip = available(false, req);
+    const choices = list
+      .map(([name, req], i) => {
+        const locked = !available(false, req);
+        return btn(
+          engraving ? 'inspectSeal' : 'inspectRune',
+          mark(i) +
             '<b>' +
             name +
             '</b><small>' +
-            (i === save.rune ? 'Активна' : available(false, req) ? 'Доступно' : 'Ур. ' + req) +
+            (i === save[slot] ? 'Активно' : locked ? 'Ур. ' + req : 'Доступно') +
             '</small>',
-          (i === selected ? 'chosen ' : '') + (available(false, req) ? '' : 'locked'),
+          (i === selected ? 'chosen ' : '') + (locked ? 'locked' : ''),
           'data-id="' + i + '"',
-        ),
-      )
+        );
+      })
       .join('');
     modal(
-      'runes',
-      'Руны оружия',
-      '<p>Одна руна действует на все виды оружия, даже после смены в воротах.</p><div class="collection runes">' +
+      engraving ? 'seals' : 'runes',
+      engraving ? 'Гравировки' : 'Руны оружия',
+      '<p>Одна гравировка и одна руна работают вместе. Эффекты сохраняются при смене оружия в воротах.</p>' +
+        '<div class="collection runes ' +
+        (engraving ? 'seals' : '') +
+        '">' +
         choices +
-        '</div><div class="details"><h3>' +
-        rune[0] +
+        '</div>' +
+        '<div class="details"><h3>' +
+        name +
         '</h3><p>' +
-        rune[2] +
+        desc +
         '</p><div class="actions">' +
-        (ok
+        (canEquip
           ? btn(
-              'rune',
-              selected === save.rune ? 'К оружию' : selected ? 'Установить' : 'Снять руну',
+              slot,
+              selected === save[slot] ? 'К оружию' : selected ? 'Установить' : 'Снять',
               'action primary',
               'data-id="' + selected + '"',
             )
-          : btn('shop', 'Ур. ' + rune[1] + ' или Арсенал')) +
-        btn('train', 'Испытать', 'action trial', 'data-slot="rune" data-id="' + selected + '"') +
+          : btn('shop', 'Ур. ' + req + ' или Арсенал')) +
+        btn('train', 'Испытать', 'action trial', 'data-slot="' + slot + '" data-id="' + selected + '"') +
         btn('weapons', 'Назад') +
         '</div></div>',
     );
@@ -679,7 +705,7 @@
           ? '<p class="hint">Ник виден всем. Начните с буквы или цифры. Допустимы русские и латинские буквы, цифры, дефис и подчёркивание. Не указывайте настоящее имя.</p>' +
             '<label class="transfer"><input type="checkbox" name="transfer" checked>Перенести прогресс гостя (' +
             save.stars.length +
-            ' / 1 800)</label><p class="hint">Перенесутся завершённые уровни, снаряжение и золото. В общий зачёт идут победы после входа.</p>'
+            ' / 2 200)</label><p class="hint">Перенесутся завершённые уровни, снаряжение и золото. В общий зачёт идут победы после входа.</p>'
           : reset
             ? '<p class="hint">Старый код перестанет действовать. На других устройствах понадобится снова войти.</p>'
             : '<p class="hint">Загрузится облачное сохранение. Гостевой прогресс на этом устройстве останется отдельно.</p>') +
@@ -809,7 +835,7 @@
                 : 'Победите в первом бою после входа') +
               '</p>'
             : '<p>Войдите и победите в бою, чтобы занять место.</p>') +
-          '<p class="hint">Топ-50 сервера. Учитывается лучшая подтверждённая победа на уровне кампании с открытым по уровню снаряжением. При равных очках места определяет ник.</p>' +
+          '<p class="hint">Топ-50 сервера. Учитывается лучшая подтверждённая победа на уровне кампании с героем и снаряжением, доступными по уровню. При равных очках места определяет ник.</p>' +
           (rows
             ? '<div class="leader heading"><b>№</b><span>Игрок</span><span>Победы</span><span>Очки</span></div>' +
               rows
@@ -1087,7 +1113,7 @@
           .join('') +
         '</select><p class="hint">' +
         save.stars.length +
-        ' / 1 800 битв пройдено</p></div>' +
+        ' / 2 200 битв пройдено</p></div>' +
         btn(
           'nextChapter',
           icon('right'),
@@ -1147,6 +1173,14 @@
               ' ' +
               icon('right'),
           ) +
+          btn(
+            'seals',
+            seal(save.engraving) +
+              ' Гравировка · ' +
+              (save.engraving ? World.engravings[save.engraving][0] : 'нет') +
+              ' ' +
+              icon('right'),
+          ) +
           '</div>'
         : '') +
         '<div class="collection ' +
@@ -1155,7 +1189,7 @@
         html +
         '</div><div class="details"><h3>' +
         it[0] +
-        (hero ? ' · ' + it[3] : '') +
+        (hero ? ' · ' + it[3] + (req > save.next && allowed ? ' · Личный зачёт' : '') : '') +
         '</h3><p>' +
         (hero ? it[4] : it[2]) +
         (!hero
@@ -1183,9 +1217,13 @@
         (allowed
           ? btn('equip', current === focusId ? 'Вернуться' : 'Выбрать', 'action primary')
           : hero
-            ? '<strong>Откроется на уровне ' + req + '</strong>'
+            ? btn('shop', 'Ур. ' + req + ' или Совет героев')
             : btn('shop', 'Ур. ' + req + ' или Арсенал')) +
-        '</div></div>',
+        '</div></div>' +
+        (!World.ranked(save)
+          ? '<p class="notice">Сейчас доступен только личный зачёт.</p>' +
+            btn('rankedKit', 'Снарядиться для общего рейтинга', 'action trial')
+          : ''),
     );
     if (id !== undefined) el.paper.querySelector('.details')?.scrollIntoView({ block: 'nearest' });
   }
@@ -1461,7 +1499,7 @@
     modal(
       'guide',
       'Как играть',
-      '<div class="guidetext"><p><strong>Защищайте мост.</strong> Ведите отряд мышью, пальцем, клавишами A и D или стрелками. Отряд стреляет сам, точнее всего прямо перед собой. Прорыв орков к нижнему краю отнимает здоровье.</p><p><strong>Выбирайте ворота.</strong> Встаньте слева или справа до того, как ворота дойдут до отряда. Золотой указатель отмечает выбор. Попадания повышают бонус лучников и уменьшают штраф красных ворот. Множитель действует на лучников. В каждой десятой битве последние ворота дают выбор между умножением числа лучников в 100 раз с градом стрел и щитом на 12 секунд.</p><p><strong>Собирайте союзников.</strong> Маги бьют цепной молнией, гномы стреляют взрывными снарядами, орлы поражают несколько целей, рыцари снижают урон. Ловите награды, которые выпадают из врагов.</p><p><strong>Уклоняйтесь</strong> от красных полос. Нажмите пробел или значок справа внизу, чтобы применить умение. Пауза — Esc или P, звук — M.</p><p>В каждой битве есть босс, в каждой десятой — вождь, в каждой сотой — супербосс. Сохраните 40% здоровья для двух звёзд и 80% для трёх. За золото усиливайте армию в кузнице.</p><p><strong>Точное уклонение.</strong> Пройдите вдоль края красной зоны в момент удара. Два следующих залпа получат +60% урона. С уровня 1 401 оружие из ворот сохраняет как минимум силу стартового оружия.</p><p>В меню героя, оружия и рун нажмите «Испытать». Пробный бой длится до 25 секунд и не меняет ваш прогресс.</p></div><div class="actions">' +
+      '<div class="guidetext"><p><strong>Защищайте мост.</strong> Ведите отряд мышью, пальцем, клавишами A и D или стрелками. Отряд стреляет сам, точнее всего прямо перед собой. Прорыв орков к нижнему краю отнимает здоровье.</p><p><strong>Выбирайте ворота.</strong> Встаньте слева или справа до того, как ворота дойдут до отряда. Золотой указатель отмечает выбор. Попадания повышают бонус лучников и уменьшают штраф красных ворот. Множитель действует на лучников. В каждой десятой битве последние ворота дают выбор между умножением числа лучников в 100 раз с градом стрел и щитом на 12 секунд.</p><p><strong>Собирайте союзников.</strong> Маги бьют цепной молнией, гномы стреляют взрывными снарядами, орлы поражают несколько целей, рыцари снижают урон. Ловите награды, которые выпадают из врагов.</p><p><strong>Уклоняйтесь</strong> от красных полос. Нажмите пробел или значок справа внизу, чтобы применить умение. Пауза — Esc или P, звук — M.</p><p>В каждой битве есть босс, в каждой десятой — вождь, в каждой сотой — супербосс. Сохраните 40% здоровья для двух звёзд и 80% для трёх. За золото усиливайте армию в кузнице.</p><p><strong>Точное уклонение.</strong> Пройдите вдоль края красной зоны в момент удара. Два следующих залпа получат +60% урона. С уровня 1 401 оружие из ворот сохраняет как минимум силу стартового оружия.</p><p>С уровня 6 трижды подряд меняйте сторону при выборе ворот. Например, слева, справа, слева и справа. Манёвр даёт +25% урона на 5 с. Метки подскажут следующую сторону.</p><p>В меню героя, оружия, гравировок и рун нажмите «Испытать». Пробный бой длится до 25 секунд и не меняет ваш прогресс.</p></div><div class="actions">' +
         btn('close', 'Понятно', 'action primary') +
         '</div>',
     );
@@ -1512,6 +1550,8 @@
   function event(k, v) {
     Paint.fx(k, v, match, save.shake);
     Sound.battle(k, v, match);
+    if (k === 'rally') showLoot('Манёвр · урон +25% на 5 с', 1100);
+    if (k === 'engrave') showLoot('Бастион · щит на 2 с', 900);
     if (k === 'dodge') showLoot('Точное уклонение · два залпа +60%', 900);
     if (k === 'rune' && v === 5) showLoot('Оберег · исцеление и щит', 950);
     if (k === 'gate') {
@@ -1548,12 +1588,17 @@
     );
   }
   function trainingTitle() {
-    return [heroes[match.hero][0], weapons[match.startWeapon][0], World.runes[match.rune][0]].join(' · ');
+    return [
+      heroes[match.hero][0],
+      weapons[match.startWeapon][0],
+      World.runes[match.rune][0],
+      World.engravings[match.engraving][0],
+    ].join(' · ');
   }
   function returnToKit() {
     const { slot, id } = practice;
     home();
-    if (slot === 'rune') runeBook(id);
+    if (slot === 'rune' || slot === 'engraving') modBook(slot, id);
     else select(slot === 'hero' ? 'heroes' : 'weapons', id);
   }
   async function start(target = level, restart = false, trial = null) {
@@ -1565,7 +1610,7 @@
     pending = true;
     const wait = setTimeout(() => toast('Загрузка поля боя…'), 400);
     try {
-      await Paint.prepare(target, trial?.kit || save);
+      await Paint.prepare(target, trial?.kit || save, continuing ? resumeRun.v : 3, !!trial);
     } catch {
       clearTimeout(wait);
       toast('Не удалось загрузить графику. Повторите запуск боя.');
@@ -1682,6 +1727,7 @@
         '">' +
         weaponIcon(b.weapon) +
         (b.rune ? jewel(b.rune - 1) : '') +
+        (b.engraving ? seal(b.engraving) : '') +
         '</span>' +
         totals
           .slice(1)
@@ -1714,6 +1760,24 @@
       if (b.threats.length) hint = 'Выйдите из красной зоны!';
     }
     if (practice && b.time < 4) hint = 'Пробный бой · без наград';
+    const cue = $('#maneuver');
+    const on = b.lastGate !== -1 && !b.boss && (b.gate || b.rally > 0);
+    cue.hidden = !on;
+    if (on) {
+      const power = b.rally > 0;
+      cue.classList.toggle('boost', power);
+      write(
+        'maneuver',
+        power
+          ? 'Урон +25% · ' + Math.ceil(b.rally) + ' с'
+          : (b.lastGate === 1 ? '← ' : '') +
+              '◆'.repeat(b.switches) +
+              '◇'.repeat(3 - b.switches) +
+              (b.lastGate === 0 ? ' →' : ''),
+      );
+      if (level <= 9 && save.tips && b.gateIndex < 4 && !hint)
+        hint = 'Меняйте сторону ворот три раза подряд для усиления';
+    }
     const streak = $('#streak');
     const milestones = Math.floor(b.streak / 10);
     if (b.streak >= 10) {
@@ -1754,6 +1818,10 @@
             weapons[match.weapon][0] +
             ' · ' +
             heroes[match.hero][3] +
+            '<br>' +
+            World.runes[match.rune][0] +
+            ' · ' +
+            World.engravings[match.engraving][0] +
             '</p><div class="column">' +
             btn('resume', 'Продолжить', 'action primary') +
             btn('retry', 'Начать заново') +
@@ -1787,6 +1855,7 @@
           face(b.hero) +
           weaponIcon(b.startWeapon) +
           (b.rune ? jewel(b.rune - 1) : '') +
+          (b.engraving ? seal(b.engraving) : '') +
           '</div><h3>' +
           trainingTitle() +
           '</h3><p>Побеждено врагов — ' +
@@ -1816,6 +1885,7 @@
           ...heroes.filter((h) => h[2] === level + 1),
           ...weapons.filter((w) => w[1] === level + 1),
           ...World.runes.filter((r) => r[1] === level + 1),
+          ...World.engravings.filter((r) => r[1] === level + 1),
         ]
           .map((h) => '<p>Награда · <strong>' + h[0] + '</strong></p>')
           .join('')
@@ -1872,7 +1942,7 @@
           '</strong></p>'
         : '';
     const story = final
-      ? '<p>Северное сияние вернулось! Восемнадцать земель свободны. Вы завершили все 1 800 битв!</p>'
+      ? '<p>Суд солнца окончен! Все двадцать две земли свободны. Вы завершили все 2 200 битв!</p>'
       : '';
     modal(
       'results',
@@ -1892,7 +1962,7 @@
             '</div>'
           : '') +
         prize +
-        (b.early && !a.away ? '<p class="hint">Только личный зачёт · досрочное снаряжение</p>' : '') +
+        (b.early && !a.away ? '<p class="hint">Только личный зачёт · досрочный доступ</p>' : '') +
         (cloud.player ? '<p class="hint" id="resultSync">' + escapeHtml(cloud.status()) + '</p>' : '') +
         '<div class="column">' +
         (a.won && level < World.limit
@@ -1958,19 +2028,34 @@
       case 'skipAd':
         endAd();
         break;
+      case 'rankedKit':
+        if (!canReplaceRun()) return;
+        save = World.rankedKit(save);
+        clearRun();
+        store({ type: 'rankedKit' });
+        home();
+        toast('Для общего рейтинга выбраны доступные герой и снаряжение.');
+        break;
+      case 'seals':
+        modBook('engraving');
+        break;
+      case 'inspectSeal':
+        modBook('engraving', id);
+        break;
       case 'runes':
-        runeBook();
+        modBook('rune');
         break;
       case 'inspectRune':
-        runeBook(id);
+        modBook('rune', id);
         break;
+      case 'engraving':
       case 'rune':
-        if (!available(false, World.runes[id][1])) return;
-        if (save.rune !== id) {
+        if (!available(false, (act === 'rune' ? World.runes : World.engravings)[id][1])) return;
+        if (save[act] !== id) {
           if (!canReplaceRun()) return;
-          save.rune = id;
+          save[act] = id;
           clearRun();
-          store({ type: 'equip', slot: 'rune', value: id });
+          store({ type: 'equip', slot: act, value: id });
         }
         select('weapons');
         break;
@@ -2169,22 +2254,7 @@
           break;
         }
         const hero = screen === 'heroes';
-        const sound = hero
-          ? [
-              'arrows',
-              'stun',
-              'ice',
-              'quake',
-              'rift',
-              'roar',
-              'sun',
-              'chain',
-              'thorn',
-              'eagle',
-              'mortar',
-              'sickle',
-            ][focusId]
-          : weapons[focusId][6];
+        const sound = hero ? Sound.heroSounds[focusId] : weapons[focusId][6];
         Sound.play(sound, 0.39, 0, 0.24, 'test', hero ? 0.86 : 1, 'fx', true);
         break;
       }

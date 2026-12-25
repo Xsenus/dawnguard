@@ -1,6 +1,18 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const gzip = require('node:util').promisify(require('node:zlib').gzip);
+function acceptsGzip(header = '') {
+  return header
+    .toLowerCase()
+    .split(',')
+    .some((entry) => {
+      const [encoding, ...params] = entry.split(';');
+      return (
+        encoding.trim() === 'gzip' && params.every((p) => !/^\s*q\s*=/.test(p) || Number(p.split('=')[1]) > 0)
+      );
+    });
+}
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css',
@@ -18,6 +30,7 @@ function createServer({ file = dbPath, origin = process.env.PUBLIC_ORIGIN, env =
     throw Error('A separate DAWN_DB is required for test orders');
   const store = openProfiles(file, { origin, env });
   const handle = api(store, origin);
+  const compressed = new Map();
   const server = http.createServer((req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
@@ -43,11 +56,37 @@ function createServer({ file = dbPath, origin = process.env.PUBLIC_ORIGIN, env =
       const start = range ? +range[1] : 0,
         end = Math.min(range?.[2] ? +range[2] : stat.size - 1, stat.size - 1);
       if (start > end) return res.writeHead(416).end();
-      const tag = '"' + stat.size + '-' + Math.trunc(stat.mtimeMs) + '"';
+      const text = /\.(html|css|js|svg)$/.test(file) && stat.size <= 512000;
+      if (text) res.setHeader('Vary', 'Accept-Encoding');
+      const encode = text && !req.headers.range && acceptsGzip(req.headers['accept-encoding']);
+      const tag = '"' + stat.size + '-' + stat.mtimeMs + (encode ? '-gzip' : '') + '"';
       res.setHeader('Cache-Control', file === '/index.html' ? 'no-store' : 'no-cache');
       res.setHeader('ETag', tag);
       if (!range && req.headers['if-none-match'] === tag) return res.writeHead(304).end();
       const headers = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1 };
+      if (encode) {
+        // Keep only the latest representation and share work between concurrent requests.
+        let entry = compressed.get(src);
+        if (entry?.tag !== tag) {
+          entry = { tag, body: fs.promises.readFile(src).then((data) => gzip(data)) };
+          compressed.set(src, entry);
+        }
+        entry.body
+          .then((data) => {
+            res.writeHead(200, {
+              'Content-Type': type,
+              'Content-Encoding': 'gzip',
+              'Content-Length': data.length,
+            });
+            res.end(req.method === 'HEAD' ? undefined : data);
+          })
+          .catch(() => {
+            if (compressed.get(src) === entry) compressed.delete(src);
+            if (!res.headersSent) res.writeHead(500).end();
+            else res.destroy();
+          });
+        return;
+      }
       if (range) headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + stat.size;
       res.writeHead(range ? 206 : 200, headers);
       if (req.method === 'HEAD') return res.end();

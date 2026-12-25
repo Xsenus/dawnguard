@@ -57,12 +57,18 @@ const Battle = (({
           ['eagle', 2],
         ];
       else if (i === 2)
-        pair = [effect(), ['weapon', 1 + Math.floor(r() * (l.n > 1400 ? 19 : l.n > 1000 ? 15 : 11))]];
+        pair = [
+          effect(),
+          ['weapon', 1 + Math.floor(r() * (l.n > 1800 ? 23 : l.n > 1400 ? 19 : l.n > 1000 ? 15 : 11))],
+        ];
       else if (i > 2) {
         if (r() < 0.7) pair[Math.floor(r() * 2)] = effect();
         if (l.n >= 3 && r() < 0.32) pair[Math.floor(r() * 2)] = ['drain', 4 + Math.floor(r() * 16)];
         if (l.n >= 5 && r() < 0.3)
-          pair[Math.floor(r() * 2)] = ['weapon', Math.floor(r() * (l.n > 1400 ? 20 : l.n > 1000 ? 16 : 12))];
+          pair[Math.floor(r() * 2)] = [
+            'weapon',
+            Math.floor(r() * (l.n > 1800 ? 24 : l.n > 1400 ? 20 : l.n > 1000 ? 16 : 12)),
+          ];
         if (r() < 0.07) pair[1] = ['mul', 5];
       }
       if (i === 0)
@@ -95,12 +101,17 @@ const Battle = (({
     return [sign + v + (['power', 'speed'].includes(k) ? '%' : k === 'ward' ? ' с' : ''), gateLabels[k]];
   }
   class Combat {
-    constructor(n, save, emit = () => {}, version = 2) {
+    constructor(n, save, emit = () => {}, version = 3) {
       const l = (this.level = stage(n));
       this.away = n > save.next;
       this.version = version;
-      if (this.away) save = { ...save, ...expedition(n, version === 1) };
+      if (this.away) save = { ...save, ...expedition(n, version) };
       this.rune = save.rune || 0;
+      this.engraving = save.engraving || 0;
+      this.sand = this.storm = this.bolt = this.oath = this.converts = this.dome = this.resonance = 0;
+      this.slowUntil = 0;
+      this.lastGate = -1;
+      this.switches = this.crossings = this.rallies = this.rally = 0;
       this.solar = this.rage = this.pulse = 0;
       this.mirror = this.turret = this.turretTimer = this.roots = this.blooms = 0;
       this.counter = this.dodges = this.counterDelay = this.moving = 0;
@@ -154,6 +165,18 @@ const Battle = (({
       this.status = 'battle';
       this.boss = null;
       switch (this.relic) {
+        case 18:
+          this.sand = Infinity;
+          break;
+        case 19:
+          break;
+        case 20:
+          this.followers += 8;
+          this.dmg += 0.25;
+          break;
+        case 21:
+          this.dome = this.shield = 12;
+          break;
         case 14:
           this.hp = this.maxHP += 100;
           this.mage += 3;
@@ -226,6 +249,7 @@ const Battle = (({
       this.activateGate();
     }
     static label = label;
+    static gates = gates;
     move(x) {
       this.target = clamp(x, -0.86, 0.86);
     }
@@ -278,6 +302,24 @@ const Battle = (({
       const o = gate.options[i];
       if (gate.y >= 0.785) {
         this.collect(o);
+        if (this.engraving === 3 && (this.gateIndex + 1) % 3 === 0) {
+          this.shield += 2;
+          this.emit('engrave', 3);
+        }
+        // Only actual gate crossings count. Drops can also trigger collect().
+        if (this.version >= 3 && this.level.n >= 6) {
+          if (this.lastGate === i) this.switches = 0;
+          else if (this.lastGate !== -1) {
+            this.crossings++;
+            if (++this.switches === 3) {
+              this.rallies++;
+              this.switches = 0;
+              this.rally = 5;
+              this.emit('rally');
+            }
+          }
+          this.lastGate = i;
+        }
         gate.passed = true;
         this.gateIndex++;
         this.gate = null;
@@ -331,7 +373,27 @@ const Battle = (({
       this.skill = this.skillMax;
       this.notified = false;
       const h = this.hero;
-      const strike = this.power() * [1.65, 1.25, 1.45, 2, 1.6, 2.4, 1.25, 1.65, 1.42, 1.8, 1.25, 1.6][h];
+      const strike =
+        this.power() *
+        [1.65, 1.25, 1.45, 2, 1.6, 2.4, 1.25, 1.65, 1.42, 1.8, 1.25, 1.6, 1.5, 1.4, 1.6, 1.25][h];
+      if (this.engraving === 4) this.resonance = 5;
+      if (h === 12) {
+        this.sand = Math.max(this.sand, 7);
+        this.slowUntil = this.time + 7;
+      }
+      if (h === 13) {
+        this.storm = 5;
+        this.bolt = 0;
+      }
+      if (h === 14) {
+        this.oath = 7;
+        this.converts = 0;
+      }
+      if (h === 15) {
+        this.dome = Math.max(this.dome, 7);
+        this.shield += 7;
+        this.hp = Math.min(this.maxHP, this.hp + 0.2 * this.maxHP);
+      }
       if (h === 0) this.frenzy = 5;
       if (h === 1) {
         this.shield += 6;
@@ -394,7 +456,8 @@ const Battle = (({
     }
     damage(u, d, kind) {
       if (u.hp <= 0) return;
-      if (u.type === 1 && kind !== 'pierce' && kind !== 'stun' && kind !== 'lance') d *= 0.77;
+      if (u.type === 1 && kind !== 'pierce' && kind !== 'stun' && kind !== 'lance' && kind !== 'khopesh')
+        d *= 0.77;
       if (u.boss) {
         // Armour recovers between volleys. Surplus damage wears it down at a lower rate.
         const spend = Math.min(d, u.open);
@@ -406,6 +469,7 @@ const Battle = (({
       u.flash = 0.07;
       if (u.hp <= 0) {
         this.kills++;
+        if (this.oath > 0 && ++this.converts % 8 === 0) this.followers++;
         if (this.roots > 0 && ++this.blooms % 5 === 0)
           this.hp = Math.min(this.maxHP, this.hp + 0.02 * this.maxHP);
         this.longest = Math.max(this.longest, ++this.streak);
@@ -431,6 +495,7 @@ const Battle = (({
     }
     hurt(d, breach = false) {
       if (this.shield > 0) {
+        if (this.dome > 0) this.rainCount += 12;
         this.emit('block');
         return;
       }
@@ -529,6 +594,24 @@ const Battle = (({
             for (const [i, x] of [-0.67, -0.23, 0.23, 0.67].entries()) mark(x, 0.31, 0.48 * i, 34);
             mark(0, 0.37, 2.18, 38);
             break;
+          case 18:
+            for (const side of [-1, 1]) mark(0.59 * side, 0.41, 0, 33);
+            mark(this.x, 0.33, 0.79, 42);
+            mark(-this.x, 0.32, 1.58, 42);
+            break;
+          case 19:
+            for (const [i, x] of [0.51, -0.47, 0.36, -0.29].entries()) mark(x, 0.44, 0.62 * i, 34);
+            break;
+          case 20:
+            mark(0, 0.64, 0, 44);
+            for (const side of [-1, 1]) mark(side * 0.7, 0.4, 0.93, 33);
+            mark(0, 0.57, 1.81, 44);
+            break;
+          case 21:
+            for (let i = 0; i < 4; i++)
+              for (const side of [-1, 1])
+                mark(side * (i % 2 ? 0.28 : 0.74), i % 2 ? 0.33 : 0.42, i * 0.72, 33);
+            break;
           case 9:
             for (let i = 0; i < 4; i++) mark(i % 2 ? 0.46 : -0.46, 0.55, i * 0.74, 37);
             break;
@@ -606,7 +689,11 @@ const Battle = (({
         }
       }
       u.y +=
-        dt * u.speed * (u.frost > 0 ? 0.38 : 1) * (this.level.mode === 4 && u.hp < u.max * 0.6 ? 1.32 : 1);
+        dt *
+        u.speed *
+        (this.slowUntil > this.time ? 0.42 : 1) *
+        (u.frost > 0 ? 0.38 : 1) *
+        (this.level.mode === 4 && u.hp < u.max * 0.6 ? 1.32 : 1);
       if (u.y > 0.8) {
         if (u.type !== 7 || Math.abs(this.x - u.x) < 0.4) this.hurt(8 * troops[u.type][3], true);
         u.hp = 0;
@@ -673,10 +760,19 @@ const Battle = (({
           this.emit('rune', 6);
         }
       }
+      if (this.engraving === 2 && proc % 6 === 0) this.skill = Math.max(0, this.skill - 0.5);
+      if (this.relic === 19 && proc % 8 === 0) {
+        const u = this.choose();
+        if (u) this.fire(u, strength * 0.83, 'chain', '#c795ff', 'sky');
+      }
       const counter = this.counter > 0;
       if (counter) this.counter--;
       const damage =
         strength *
+        (this.oath > 0 ? 1.4 : 1) *
+        (this.resonance > 0 ? 1.35 : 1) *
+        (this.rally > 0 ? 1.25 : 1) *
+        (k === 'corona' && proc % 5 === 0 ? 2 : 1) *
         (counter ? 1.6 : 1) *
         (k === 'lance' && proc % 3 === 0 ? 2 : 1) *
         (1 + (this.level.n > 1400 ? Math.max(this.weapon, this.startWeapon) : this.weapon) * 0.04) *
@@ -691,7 +787,14 @@ const Battle = (({
         if (!u) break;
         const aimed = Math.abs(this.x - u.x) < 0.32;
         if (this.mirror > 0) this.fire(u, (damage / total) * 0.72, 'ice', '#84ebff', 'sky', -s * 0.52);
-        this.fire(u, (damage / total) * (aimed ? 1.27 : 0.92), k, w[5], 'hero', s * 0.52);
+        this.fire(
+          u,
+          (damage / total) * (aimed ? (this.engraving === 1 ? 1.27 * 1.2 : 1.27) : 0.92),
+          k,
+          w[5],
+          'hero',
+          s * 0.52,
+        );
       }
       this.emit('shot', k);
       this.shot += 1 / (speed * this.rate * this.haste * (this.frenzy > 0 ? 2 : 1));
@@ -703,7 +806,14 @@ const Battle = (({
         u = this.choose();
         if (!u) return;
       }
-      const { kind: k, d } = p;
+      const k = p.kind,
+        d = p.d * (k === 'cleaver' && u.hp <= u.max * 0.5 ? 3 : 1);
+      if (k === 'khopesh' && !u.boss) u.x *= 0.6;
+      if (k === 'tempest' && !u.boss) u.freeze = 0.4;
+      if (k === 'corona') {
+        u.dot += 0.46 * d;
+        u.burn = 2;
+      }
       if (k === 'thorn') {
         u.dot += d * 0.6;
         u.burn = 1.5;
@@ -730,21 +840,27 @@ const Battle = (({
       if (k === 'moon') this.damage(u, d * 0.42, k);
       if (k === 'ice') u.frost = 2;
       if (k === 'stun' && !u.boss) u.freeze = 0.75;
-      const chain = k === 'halo' || k === 'chain' || k === 'bounce' || k === 'moon';
+      const chain = k === 'tempest' || k === 'halo' || k === 'chain' || k === 'bounce' || k === 'moon';
       let left =
-        k === 'mortar'
-          ? 12
-          : k === 'halo'
-            ? 5
-            : k === 'chain'
-              ? 4
-              : k === 'pierce'
-                ? 6
-                : chain
-                  ? this.level.n > 1400
-                    ? 5
-                    : 2
-                  : 8;
+        k === 'tempest'
+          ? 8
+          : k === 'cleaver'
+            ? 11
+            : k === 'corona'
+              ? 10
+              : k === 'mortar'
+                ? 12
+                : k === 'halo'
+                  ? 5
+                  : k === 'chain'
+                    ? 4
+                    : k === 'pierce'
+                      ? 6
+                      : chain
+                        ? this.level.n > 1400
+                          ? 5
+                          : 2
+                        : 8;
       let from = u;
       for (const v of this.units) {
         if (v === u || v.hp <= 0) continue;
@@ -757,6 +873,12 @@ const Battle = (({
         if (k === 'tide' && !v.boss) {
           v.y = Math.max(0.035, v.y - 0.018);
           v.frost = 0.8;
+        }
+        if (k === 'khopesh' && !v.boss) v.x *= 0.9;
+        if (k === 'tempest' && !v.boss) v.freeze = 0.4;
+        if (k === 'corona') {
+          v.dot += 0.24 * d;
+          v.burn = 2;
         }
         if (k === 'thorn' || k === 'sickle') v.frost = 1;
         if (k === 'mortar' && !v.boss) v.y = Math.max(0.035, v.y - 0.018);
@@ -780,6 +902,20 @@ const Battle = (({
     tick(dt) {
       if (this.status !== 'battle') return;
       this.time += dt;
+      if (this.sand > 0) this.sand -= dt;
+      if (this.oath > 0) this.oath -= dt;
+      if (this.dome > 0) this.dome -= dt;
+      if (this.rally > 0) this.rally -= dt;
+      if (this.resonance > 0) this.resonance -= dt;
+      if (this.storm > 0 && (this.bolt -= dt) <= 0) {
+        const u = this.choose() || this.units.find((u) => u.hp > 0);
+        if (u) {
+          this.fire(u, this.power() * 0.8, 'chain', '#cb88ff', 'sky');
+          this.storm--;
+          this.bolt = 0.68;
+          this.emit('bolt', u);
+        }
+      }
       if (this.counterDelay > 0) this.counterDelay -= dt;
       this.moving = Math.abs(this.target - this.x) > 0.015 ? 0.16 : Math.max(0, this.moving - dt);
       if (this.roots > 0) this.roots -= dt;
@@ -810,7 +946,14 @@ const Battle = (({
           this.emit('sunwave');
         }
       }
-      if (this.level.hazard && !this.boss && (this.hazardTimer -= dt) <= 0 && this.waveTimer > 1.5) {
+      // Give the player time to exit a wide wave before the next regional pattern.
+      if (
+        this.level.hazard &&
+        !this.boss &&
+        (this.hazardTimer -= dt) <= 0 &&
+        this.waveTimer > 1.5 &&
+        (this.level.n <= 1800 || !this.threats.some((a) => a.radius > 0.46 && a.life <= 1))
+      ) {
         const side = ++this.hazardCount % 2 ? 1 : -1;
         this.waveTimer = Math.max(this.waveTimer, 3.8);
         this.hazardTimer = 11 - (this.level.n - 1000) * 0.006;
@@ -830,6 +973,19 @@ const Battle = (({
             this.warn(side * (i % 2 ? -0.49 : 0.49), 0.43, 1.45 + i * 0.67, 25, null);
         if (type === 17)
           for (let i = 0; i < 4; i++) this.warn(side * (0.72 - i * 0.48), 0.3, 1.38 + i * 0.48, 28, null);
+        if (type === 18) {
+          this.warn(side * 0.45, 0.49, 1.46, 27, null);
+          this.warn(-side * 0.48, 0.44, 2.38, 29, null);
+        }
+        if (type === 19)
+          for (const [i, x] of [-0.7, 0.7, 0].entries()) this.warn(side * x, 0.33, 1.33 + i * 0.55, 27, null);
+        if (type === 20) {
+          this.warn(0, 0.45, 1.48, 30, null);
+          for (const x of [-0.64, 0.64]) this.warn(x, 0.38, 2.36, 26, null);
+        }
+        if (type === 21)
+          for (let i = 0; i < 4; i++)
+            this.warn(side * (i % 2 ? 0.47 : -0.47), 0.45, 1.38 + i * 0.63, 28, null);
         this.emit('hazard', this.level.hazard);
       }
       if (this.skill === 0 && !this.notified) {
@@ -868,7 +1024,7 @@ const Battle = (({
       retain(this.drops, (o) => {
         o.y += dt * 0.24;
         if (o.y < 0.752) return true;
-        if (Math.abs(o.x - this.x) < 0.29) {
+        if (this.sand > 0 || Math.abs(o.x - this.x) < 0.29) {
           if (o.kind === 'coin') {
             this.coins += o.v;
             this.emit('coin', o);

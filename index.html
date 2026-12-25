@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#071619">
-  <meta name="description" content="Стражи Рассвета — фэнтезийная игра о защите восемнадцати земель. Выбирайте ворота, призывайте союзников и пройдите 1 800 битв.">
+  <meta name="description" content="Стражи Рассвета — фэнтезийная игра о защите двадцати двух земель. Выбирайте ворота, призывайте союзников и пройдите 2 200 битв.">
   <meta property="og:title" content="Стражи Рассвета">
   <meta property="og:type" content="website">
   <title>Стражи Рассвета</title>
@@ -71,6 +71,7 @@
       <button class="round help" data-act="guide" data-icon="help" aria-label="Как играть"></button>
     </section>
     <section id="arena" hidden aria-label="Бой">
+      <canvas id="realm" aria-hidden="true"></canvas>
       <canvas id="field"></canvas>
       <div class="hud">
         <div id="vitals"></div>
@@ -83,6 +84,7 @@
       <div id="bossHp" hidden><div id="bossTitle"></div><div class="bar red"><i id="bossBar"></i></div></div>
       <div id="loot"></div>
       <div id="streak" hidden></div>
+      <div id="maneuver" hidden></div>
       <div id="squad"></div>
       <div id="hint"></div>
       <button id="cast" data-act="cast" aria-label="Умение героя"><i></i><b></b><small></small></button>

@@ -175,9 +175,10 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       checkpoint = JSON.parse(player.checkpoint);
     let cancel = false;
     if (status === 'revoked') {
-      if (order.sku === 'arms' && !World.ranked(state)) {
-        Object.assign(state, World.portable(state));
-        cancel = true;
+      if (order.sku === 'arms' || order.sku === 'heroes') {
+        const sanitized = World.portable(state, rights(order.player));
+        cancel = ['hero', 'weapon', 'rune', 'engraving'].some((k) => sanitized[k] !== state[k]);
+        Object.assign(state, sanitized);
       }
       if (order.sku === 'map' && checkpoint?.n > state.next && !World.access(state, [], 'map')) cancel = true;
     }

@@ -127,6 +127,34 @@ const World = (() => {
       3,
       'Последний мост уходит за край мира. Найдите просвет между ледяными волнами и верните северное сияние.',
     ],
+    [
+      'Пески Сафира',
+      'Скорпион Ушар',
+      'regions5',
+      0,
+      'Стражи караванов потеряли след в песчаной буре. После взмаха клешней уходите от жала.',
+    ],
+    [
+      'Цитадель грома',
+      'Грозовая сова',
+      'regions5',
+      1,
+      'Поднимитесь к замку над облаками. Между разрядами меняйте сторону моста.',
+    ],
+    [
+      'Горнило титанов',
+      'Краг, владыка лавы',
+      'regions5',
+      2,
+      'За раскалёнными воротами ждёт хозяин вулкана. Найдите просвет между потоками лавы.',
+    ],
+    [
+      'Небесный сад',
+      'Аурон, судья небес',
+      'regions5',
+      3,
+      'Четыре печати держат последние врата закрытыми. Переживите суд солнца и верните миру рассвет.',
+    ],
   ];
   const heroes = [
     [
@@ -249,6 +277,46 @@ const World = (() => {
       23,
       '#79daff',
     ],
+    [
+      'Найра',
+      'Хранительница песков',
+      15,
+      'Песочные часы',
+      'Замедляет орду, включая подкрепления, на 7 с. Притягивает добычу с любой стороны моста.',
+      0,
+      24,
+      '#54ffcc',
+    ],
+    [
+      'Элдар',
+      'Громовержец',
+      95,
+      'Грозовой фронт',
+      'Вызывает 5 разрядов. Каждый разряд поражает до пяти целей цепной молнией.',
+      0,
+      25,
+      '#d796ff',
+    ],
+    [
+      'Рагор',
+      'Вождь изгнанников',
+      320,
+      'Кровная клятва',
+      'На 7 с усиливает залпы на 40%. Каждые 8 поверженных врагов за это время приносят лучника.',
+      0,
+      26,
+      '#ff815a',
+    ],
+    [
+      'Аурия',
+      'Серафим',
+      640,
+      'Солнечный купол',
+      'Восстанавливает 20% здоровья. На 7 с обращает каждый удар по щиту в 12 звёздных стрел.',
+      0,
+      27,
+      '#ffe68a',
+    ],
   ];
   // name, unlock level, effect, attacks/second, simultaneous bolts, tint, effect type
   const weapons = [
@@ -360,6 +428,42 @@ const World = (() => {
       '#81edff',
       'sickle',
     ],
+    [
+      'Зуб пустыни',
+      1450,
+      'Клинки притягивают орков к центру моста и раскалывают щиты.',
+      4.5,
+      4,
+      '#67ffcb',
+      'khopesh',
+    ],
+    [
+      'Жезл бури',
+      1550,
+      'Разряд перескакивает между восемью врагами и оглушает их на 0,4 с.',
+      4.3,
+      4,
+      '#d2a0ff',
+      'tempest',
+    ],
+    [
+      'Раскол',
+      1650,
+      'Секиры бьют по площади. Удар втрое сильнее, если у основной цели осталось не больше половины здоровья.',
+      3.1,
+      3,
+      '#ff7850',
+      'cleaver',
+    ],
+    [
+      'Венец солнца',
+      1750,
+      'Каждый пятый залп выпускает двойной луч. Диски обжигают ближайших врагов на 2 с.',
+      4.4,
+      5,
+      '#ffcf55',
+      'corona',
+    ],
   ];
   const troops = [
     ['Орк', 1, 1, 1],
@@ -391,6 +495,10 @@ const World = (() => {
     ['Крыло Весперы', '+5 орлов и 8 с защиты', 21],
     ['Искра кузни', '+5 гномов и +25% урона', 22],
     ['Корона севера', '+35% урона и ледяное зеркало на первые 8 с', 23],
+    ['Сердце пустыни', 'Притягивает добычу весь бой', 24],
+    ['Грозовое перо', 'Каждые 8 залпов вызывают молнию', 25],
+    ['Клятва клана', '+8 лучников и +25% урона', 26],
+    ['Печать солнца', 'Щит на 12 с, возвращающий удары звёздными стрелами', 27],
   ];
   const upgrades = [
     ['Сила оружия', '+7% к урону отряда', 0, 80, 60, 55],
@@ -413,12 +521,22 @@ const World = (() => {
     ],
     ['Разряд', 180, 'Каждый пятый залп выпускает дополнительную цепную молнию.'],
   ];
+  // Engravings stack with a rune and apply even after passing through a weapon gate.
+  const engravings = [
+    ['Без гравировки', 1, 'Базовое оружие без дополнительного эффекта.'],
+    ['Клин', 6, 'При стрельбе точно по своей полосе урон увеличивается на 20%.'],
+    ['Ритм', 18, 'Каждый шестой залп сокращает ожидание умения на 0,5 с.'],
+    ['Бастион', 36, 'Каждые третьи ворота дают 2 с защиты, независимо от выбора стороны.'],
+    ['Резонанс', 72, 'После применения умения залпы наносят на 35% больше урона в течение 5 с.'],
+  ];
   const adPolicy = { wins: 4, interval: 180000 };
   const dueAd = (stats, now) => stats.wins >= adPolicy.wins && now - stats.last >= adPolicy.interval;
+  const adBreak = (n) => n > 0 && n < limit && n % 10 !== 0 && (n + 1) % 10 !== 0;
   const products = [
     ['ads', 'Тихий поход', 'Отключить рекламные паузы', 99, 150],
-    ['map', 'Вольный путь', 'Экспедиции на любой из 1 800 уровней', 199, 100],
-    ['arms', 'Арсенал', 'Все 20 видов оружия и 6 рун', 149, 0],
+    ['map', 'Вольный путь', 'Экспедиции на любой из 2 200 уровней', 199, 100],
+    ['arms', 'Арсенал', '24 вида оружия, 6 рун и 4 гравировки', 149, 0],
+    ['heroes', 'Совет героев', 'Все 16 героев и их умения', 129, 0],
   ];
   const training = (s, slot, id) => {
     const kit = { ...s, [slot]: id };
@@ -426,6 +544,7 @@ const World = (() => {
       ...fresh(),
       hero: kit.hero,
       rune: kit.rune,
+      engraving: kit.engraving,
       weapon: kit.weapon,
       next: 50,
       levels: [12, 7, 5, 8, 4],
@@ -434,6 +553,7 @@ const World = (() => {
   const starsOf = (s) => s.stars.reduce((sum, x) => sum + x, 0);
   function access(s, rights, sku) {
     if (rights?.includes(sku)) return true;
+    if (sku === 'heroes') return s.next >= heroes.at(-1)[2];
     if (sku === 'arms') return s.next >= weapons.at(-1)[1];
     const gate = products.find((p) => p[0] === sku);
     return !!gate && starsOf(s) >= gate[4];
@@ -442,7 +562,7 @@ const World = (() => {
   // gold only. No account purchases, random drops or retries enter this table.
   const loans = [[0, 0, 0, 0, 0]];
   let balance = 0;
-  function expedition(n, legacy = false) {
+  function expedition(n, version = 3) {
     while (loans.length < n) {
       const prev = loans.length;
       const levels = loans[prev - 1].slice(),
@@ -461,7 +581,9 @@ const World = (() => {
     }
     return {
       levels: loans[n - 1].slice(),
-      weapon: weapons.findLastIndex((w, i) => w[1] <= n && (!legacy || i < 16)),
+      weapon: weapons.findLastIndex(
+        (w, i) => w[1] <= n && (version === 1 ? i < 16 : version === 2 ? i < 20 : true),
+      ),
     };
   }
   const modes = [
@@ -505,15 +627,30 @@ const World = (() => {
           ? [8, 9, 11][n % 3]
           : tier === 2
             ? 12 + mask
-            : chapter >= 10
-              ? chapter - 2
-              : chapter === 9
-                ? 15
-                : chapter,
+            : chapter >= 18
+              ? chapter - 6
+              : chapter >= 10
+                ? chapter - 2
+                : chapter === 9
+                  ? 15
+                  : chapter,
       hazard:
         chapter < 10
           ? null
-          : ['Прилив', 'Лавина', 'Зной', 'Звездопад', 'Корни', 'Витражи', 'Молоты', 'Метель'][chapter - 10],
+          : [
+              'Прилив',
+              'Лавина',
+              'Зной',
+              'Звездопад',
+              'Корни',
+              'Витражи',
+              'Молоты',
+              'Метель',
+              'Песчаная буря',
+              'Грозовой разлом',
+              'Лава',
+              'Лучи суда',
+            ][chapter - 10],
       count: 75 + n,
       seconds: 24 + Math.sqrt(n) * 1.03,
       speed: 0.129 + n * 0.000054,
@@ -581,6 +718,8 @@ const World = (() => {
     [710000, 'Хранитель маяка'],
     [805000, 'Звёздный маршал'],
     [910000, 'Владыка севера'],
+    [990000, 'Страж небесных врат'],
+    [1110000, 'Вестник рассвета'],
   ];
   function baseScore(n, stars) {
     return stars ? 100 + stars * 100 + (n % 100 === 0 ? 300 : n % 10 === 0 ? 100 : 0) : 0;
@@ -606,6 +745,7 @@ const World = (() => {
     weapon: 0,
     relic: -1,
     rune: 0,
+    engraving: 0,
     expeditions: {},
     music: true,
     fx: true,
@@ -617,9 +757,21 @@ const World = (() => {
     volumes: { music: 55, fx: 75, menu: 70, ambient: 42 },
     quality: 'auto',
   });
-  const ranked = (s) => weapons[s.weapon][1] <= s.next && runes[s.rune || 0][1] <= s.next;
-  function portable(s) {
+  const ranked = (s) =>
+    heroes[s.hero][2] <= s.next &&
+    weapons[s.weapon][1] <= s.next &&
+    runes[s.rune || 0][1] <= s.next &&
+    engravings[s.engraving || 0][1] <= s.next;
+  function rankedKit(s) {
+    const kit = portable(s);
+    if (kit.weapon !== s.weapon) kit.weapon = weapons.findLastIndex((w) => w[1] <= s.next);
+    return kit;
+  }
+  function portable(s, rights = []) {
     const data = { ...s };
+    if (!rights.includes('heroes') && heroes[s.hero]?.[2] > s.next) data.hero = 0;
+    if (rights.includes('arms')) return data;
+    if (engravings[s.engraving]?.[1] > s.next) data.engraving = 0;
     if (weapons[s.weapon]?.[1] > s.next) data.weapon = 0;
     if (runes[s.rune]?.[1] > s.next) data.rune = 0;
     return data;
@@ -640,6 +792,7 @@ const World = (() => {
     data.kills = valid(o.kills, 1e12);
     data.hero = valid(o.hero, heroes.length - 1);
     data.weapon = valid(o.weapon, weapons.length - 1);
+    data.engraving = valid(o.engraving ?? 0, engravings.length - 1);
     data.rune = valid(o.rune ?? 0, runes.length - 1);
     for (const [key, val] of Object.entries(o.expeditions ?? {})) {
       const n = valid(Number(key), limit, 1);
@@ -647,9 +800,11 @@ const World = (() => {
       data.expeditions[n] = valid(val, 3, 1);
     }
     if (
-      heroes[data.hero][2] > data.next ||
+      (heroes[data.hero][2] > data.next && !access(data, rights, 'heroes')) ||
       (!access(data, rights, 'arms') &&
-        (weapons[data.weapon][1] > data.next || runes[data.rune][1] > data.next))
+        (weapons[data.weapon][1] > data.next ||
+          runes[data.rune][1] > data.next ||
+          engravings[data.engraving][1] > data.next))
     )
       throw Error('Недоступный предмет');
     for (let k of ['music', 'fx', 'shake', 'tips']) data[k] = o[k] !== false;
@@ -686,10 +841,13 @@ const World = (() => {
     limit,
     training,
     adPolicy,
+    adBreak,
+    engravings,
     dueAd,
     runes,
     products,
     ranked,
+    rankedKit,
     starsOf,
     access,
     portable,

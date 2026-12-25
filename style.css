@@ -88,6 +88,7 @@ button svg {
 #arena,
 #dust,
 #field,
+#realm,
 .cover,
 #modal {
   position: absolute;
@@ -2262,5 +2263,150 @@ body.low #modal {
   }
   #paper .heroes .face {
     width: clamp(44px, 13vw, 74px);
+  }
+}
+
+/* The Sun Court */
+.sprite.ascendants,
+.face.ascendant {
+  background-image: url('assets/ascendants.webp');
+  background-size: 400% 400%;
+}
+.face.ascendant {
+  border: none;
+  box-shadow: none;
+}
+#paper .heroes .face.ascendant {
+  border-radius: 50%;
+}
+#paper:has(.offers) {
+  width: min(980px, 100%);
+  padding-inline: clamp(13px, 3vw, 34px);
+}
+.offer:nth-child(4) {
+  background:
+    radial-gradient(ellipse at 50% 16%, #805e23, transparent 45%), linear-gradient(160deg, #2c2735, #08141c);
+}
+.offer > .face,
+.product .face {
+  width: clamp(64px, 7vw, 100px);
+  margin: 0 auto 14px;
+}
+.enchant {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  align-items: stretch;
+}
+.enchant .action {
+  font-size: 14px;
+  min-width: 0;
+  margin: 0;
+}
+#paper .seals {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+#maneuver {
+  position: absolute;
+  right: var(--gap);
+  top: calc(5vh + clamp(58px, 5vw, 81px));
+  pointer-events: none;
+  font:
+    600 16px Golos,
+    Arial;
+  text-align: center;
+  z-index: 2;
+  background: linear-gradient(90deg, #061721a8, #051521ed);
+  letter-spacing: 1px;
+  border-right: 3px solid #6fffe0;
+  color: #afffe5;
+  border-radius: 4px;
+  padding: 5px 12px;
+}
+#maneuver.boost {
+  color: #ffdc8a;
+  border-color: #ffc641;
+  letter-spacing: 0;
+}
+@media (min-width: 741px) {
+  .offers {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #paper:has(.weapons, .heroes) {
+    width: min(950px, 96%);
+  }
+  .weapons {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .heroes {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+  .heroes button {
+    font-size: clamp(11px, 1.56vh, 15px);
+    padding: 10px 3px;
+    overflow-wrap: anywhere;
+  }
+  .heroes small {
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+  #paper .heroes .face {
+    width: clamp(62px, 10.6vh, 112px);
+  }
+}
+@media (min-width: 611px) and (max-width: 740px) {
+  .offers {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 740px) {
+  #paper .enchant .action {
+    font-size: 12px;
+    padding: 6px;
+    gap: 5px;
+    line-height: 1.28;
+    flex: 1;
+  }
+  .enchant svg {
+    display: none;
+  }
+  .enchant .sprite {
+    width: 23px;
+  }
+  #paper .seals {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #maneuver {
+    top: auto;
+    bottom: 15%;
+    font-size: 11px;
+    right: 6px;
+    padding: 4px 6px;
+  }
+  .trainingSummary :is(.face, .sprite) {
+    width: min(50px, 14vw);
+  }
+  .enchant {
+    margin-bottom: 7px;
+  }
+}
+@media (max-width: 740px) and (orientation: portrait) {
+  #maneuver {
+    top: 17%;
+    bottom: auto;
+  }
+}
+@media (max-width: 610px) {
+  .offer > .face {
+    width: 53px;
+    grid-row: 1/4;
+    align-self: start;
+    margin: 5px 0;
+  }
+  .offer {
+    padding: 10px 12px;
+  }
+  .offer h3 {
+    line-height: 1;
   }
 }

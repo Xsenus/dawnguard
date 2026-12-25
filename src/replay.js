@@ -4,10 +4,16 @@
 const Replay = (({ Battle, World }) => {
   const limit = 10800;
   function setup(s) {
-    return [s.hero, s.weapon, s.relic, ...s.levels, ...(s.rune ? [s.rune] : [])];
+    return [
+      s.hero,
+      s.weapon,
+      s.relic,
+      ...s.levels,
+      ...(s.engraving ? [s.rune || 0, s.engraving] : s.rune ? [s.rune] : []),
+    ];
   }
   function create(n, s, id) {
-    return { v: 2, n, id, setup: setup(s), steps: 0, moves: [] };
+    return { v: 3, n, id, setup: setup(s), steps: 0, moves: [] };
   }
   function step(b, run, cast) {
     const target = Math.round(b.target * 1000000);
@@ -24,7 +30,9 @@ const Replay = (({ Battle, World }) => {
     };
     if (
       !r ||
-      (r.v !== 2 && r.v !== 1) ||
+      ![1, 2, 3].includes(r.v) ||
+      (r.v < 3 &&
+        (r.n > 1800 || save.hero >= 12 || save.weapon >= 20 || save.engraving || save.relic >= 18)) ||
       (r.v === 1 && (r.n > 1400 || save.hero >= 8 || save.weapon >= 16 || save.rune > 4)) ||
       !Number.isInteger(r.n) ||
       r.n < 1 ||

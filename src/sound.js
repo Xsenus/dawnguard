@@ -23,6 +23,10 @@ const Sound = (() => {
     sun: [15.92394, 1.29241],
     rift: [17.31634, 0.76475],
     flame: [18.18109, 1.53072],
+    khopesh: [8.54, 0.56],
+    tempest: [12.67, 0.66],
+    cleaver: [13.98, 0.85],
+    corona: [15.36, 0.41],
     thorn: [7.91, 0.4],
     lance: [12.61, 0.71],
     mortar: [11.14, 1.04],
@@ -48,6 +52,24 @@ const Sound = (() => {
     defeat: [44.20759, 2.51569],
     march: [46.82328, 13.5],
   };
+  const heroSounds = [
+    'arrows',
+    'stun',
+    'ice',
+    'quake',
+    'rift',
+    'roar',
+    'sun',
+    'chain',
+    'thorn',
+    'eagle',
+    'mortar',
+    'sickle',
+    'rift',
+    'tempest',
+    'roar',
+    'sun',
+  ];
   const voices = new Set(),
     recent = new Map(),
     groups = {},
@@ -216,6 +238,10 @@ const Sound = (() => {
     node.playbackRate.value =
       rate *
       ({
+        khopesh: 1.26,
+        tempest: 0.79,
+        cleaver: 0.72,
+        corona: 1.3,
         thorn: 0.8,
         lance: 1.28,
         mortar: 0.74,
@@ -274,6 +300,10 @@ const Sound = (() => {
     play(key, key === 'tick' || key === 'open' ? 0.46 : 0.34, 0, 0.045, 'ui', 1, 'menu', true);
   }
   const weaponVolume = {
+    khopesh: 0.17,
+    tempest: 0.16,
+    cleaver: 0.15,
+    corona: 0.15,
     thorn: 0.2,
     lance: 0.14,
     mortar: 0.17,
@@ -300,6 +330,12 @@ const Sound = (() => {
     const x = b.x;
     const variance = () => 0.95 + Math.random() * 0.1;
     switch (k) {
+      case 'rally':
+        play('horn', 0.31, x, 0.95, 'rally', 1.22);
+        break;
+      case 'bolt':
+        play('tempest', 0.23, v.x, 0.45, 'bolt', 1.08);
+        break;
       case 'dodge':
         play('equip', 0.3, x, 0.75, 'counter', 1.45);
         break;
@@ -372,29 +408,7 @@ const Sound = (() => {
         break;
       }
       case 'skill':
-        play(
-          [
-            'arrows',
-            'stun',
-            'ice',
-            'quake',
-            'rift',
-            'roar',
-            'sun',
-            'chain',
-            'thorn',
-            'eagle',
-            'mortar',
-            'sickle',
-          ][b.hero],
-          b.hero === 3 ? 0.35 : 0.58,
-          x,
-          0,
-          'skill',
-          0.86,
-          'fx',
-          true,
-        );
+        play(heroSounds[b.hero], b.hero === 3 ? 0.35 : 0.58, x, 0, 'skill', 0.86, 'fx', true);
         break;
       case 'ready':
         play('tick', 0.25, 0, 1, 'ready', 1.3);
@@ -414,5 +428,5 @@ const Sound = (() => {
   function finish(won) {
     play(won ? 'victory' : 'defeat', won ? 0.56 : 0.4, 0, 0, 'finish', 1, 'music', true);
   }
-  return { init, update, ui, battle, finish, play };
+  return { init, update, ui, battle, finish, play, heroSounds };
 })();

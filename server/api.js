@@ -1,6 +1,7 @@
 'use strict';
 const { randomBytes, timingSafeEqual, scrypt, createHash } = require('node:crypto');
 const { promisify } = require('node:util');
+const World = require('../src/world');
 const { fail } = require('./profile');
 const derive = promisify(scrypt);
 const digest = (value) => createHash('sha256').update(value).digest('hex');
@@ -120,7 +121,9 @@ function api(store, origin) {
       if (url === '/api/ad') {
         if (!id || data.player !== id) fail(401, 'login');
         limit('ad:' + id, 15);
-        return send(200, { ad: store.shop.claim(id) });
+        return send(200, {
+          ad: Number.isInteger(data.level) && World.adBreak(data.level) ? store.shop.claim(id) : null,
+        });
       }
       if (url === '/api/checkout' || url === '/api/demo') {
         if (!id || data.player !== id) fail(401, 'login');

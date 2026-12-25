@@ -218,8 +218,14 @@ function openProfiles(file, options = {}) {
         s.gold -= cost;
         s.levels[i]++;
         checkpoint = null;
+      } else if (kind === 'rankedKit') {
+        Object.assign(s, World.rankedKit(s));
+        checkpoint = null;
       } else if (kind === 'equip') {
-        if (!['hero', 'weapon', 'relic', 'rune'].includes(op.slot) || !Number.isInteger(op.value))
+        if (
+          !['hero', 'weapon', 'relic', 'rune', 'engraving'].includes(op.slot) ||
+          !Number.isInteger(op.value)
+        )
           fail(400, 'command');
         s[op.slot] = op.value;
         checkpoint = null;

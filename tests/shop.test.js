@@ -67,7 +67,7 @@ test('off mode never creates orders, free progress earns every perk', () => {
     const id = store.register('Тест', 'тест', 'unused', 'unused');
     assert.throws(() => store.shop.checkout(store.profile(id), 'map', null));
     assert.equal(store.shop.options(id).ad, null);
-    const s = World.read({ ...World.fresh(), stars: Array(1349).fill(1) });
+    const s = World.read({ ...World.fresh(), stars: Array(1749).fill(1) });
     for (const [sku] of World.products) assert.ok(World.access(s, [], sku));
     assert.equal(World.read({ ...World.fresh(), stars: Array(1000).fill(3), next: 1000 }).next, 1001);
     assert.throws(() => World.read({ ...World.fresh(), weapon: 15 }));
