@@ -63,20 +63,416 @@
       t.style.display = 'none';
     }, 3000);
   }
-  try {
-    const old = localStorage.getItem(KEY);
-    if (old) save = World.read(JSON.parse(old));
-  } catch {
-    toast('Не удалось прочитать прогресс. Проверьте разрешения браузера или загрузите копию.');
-  }
-  function store() {
+  const escapeHtml = (value) =>
+    String(value).replace(
+      /[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+    );
+  const guestRunKey = KEY + '.run';
+  let resumeRun = null,
+    run = null,
+    castNext = false,
+    loadingAccount = Cloud.enabled,
+    accountOffline = false;
+  const cloud = Cloud.client({ notify: paintCloud, adopt, report: toast });
+  function readGuest() {
+    save = World.fresh();
+    resumeRun = null;
     try {
-      localStorage.setItem(KEY, JSON.stringify(save));
+      const data = localStorage.getItem(KEY);
+      save = data ? World.read(JSON.parse(data)) : World.fresh();
+      resumeRun = JSON.parse(localStorage.getItem(guestRunKey) || 'null');
+      if (resumeRun && Replay.restore(resumeRun, save).status !== 'battle') resumeRun = null;
     } catch {
-      toast('Память браузера недоступна. Экспортируйте прогресс в настройках.');
+      resumeRun = null;
+      toast('Проверьте локальное сохранение в настройках.');
     }
   }
-  level = save.next;
+  function adopt(p) {
+    if (match) return;
+    if (p) {
+      save = World.read(p.state);
+      resumeRun = p.checkpoint;
+    } else readGuest();
+    level = resumeRun?.n || save.next;
+    Paint.quality(save.quality);
+    refresh();
+  }
+  function paintCloud() {
+    const node = $('#profile');
+    node.hidden = !Cloud.enabled;
+    if (!Cloud.enabled) return;
+    const label = cloud.player?.name || 'Войти';
+    node.querySelector('span').textContent = loadingAccount ? 'Вход…' : label;
+    node.title = cloud.status();
+    node.dataset.state =
+      cloud.issue || accountOffline ? 'error' : cloud.count ? 'pending' : cloud.player ? 'online' : 'guest';
+    node.setAttribute('aria-label', 'Профиль · ' + label + ' · ' + node.title);
+    if ($('#syncStatus')) $('#syncStatus').textContent = cloud.status();
+    if ($('#resultSync')) $('#resultSync').textContent = cloud.status();
+    if (screen === 'account' && cloud.player && !pending) account();
+  }
+  function store(action) {
+    if (cloud.player) {
+      const { volumes, muted, quality, tips, shake } = save;
+      cloud.enqueue(action || { type: 'settings', prefs: { volumes, muted, quality, tips, shake } });
+    } else {
+      try {
+        localStorage.setItem(KEY, JSON.stringify(save));
+      } catch {
+        toast('Память браузера недоступна. Экспортируйте прогресс в настройках.');
+      }
+    }
+  }
+  function checkpoint() {
+    if (!run || match?.status !== 'battle' || !run.steps) return;
+    if (resumeRun?.id === run.id && resumeRun.steps === run.steps) return;
+    resumeRun = structuredClone(run);
+    if (cloud.player) cloud.enqueue({ type: 'checkpoint', run });
+    else
+      try {
+        localStorage.setItem(guestRunKey, JSON.stringify(run));
+      } catch {
+        toast('Не удалось сохранить бой.');
+      }
+  }
+  function clearRun() {
+    resumeRun = null;
+    if (!cloud.player)
+      try {
+        localStorage.removeItem(guestRunKey);
+      } catch {}
+  }
+  function account() {
+    const p = cloud.player;
+    if (!p) {
+      modal(
+        'account',
+        'Профиль игрока',
+        '<div class="sigil">' +
+          badge +
+          '</div><h3>Играете как гость</h3><p>На этом устройстве пройдено уровней — ' +
+          save.stars.length +
+          '. Войдите, чтобы продолжить на другом устройстве и попасть в общий рейтинг.</p>' +
+          (accountOffline
+            ? '<p class="notice">Сервер недоступен. Гостевой прогресс останется здесь.</p>'
+            : '') +
+          '<div class="column">' +
+          btn('login', 'Войти', 'action primary') +
+          btn('register', 'Создать профиль') +
+          btn('recover', 'Восстановить доступ', 'link') +
+          '</div><p class="hint">Для гостевой игры закройте это окно.</p>',
+        true,
+      );
+      return;
+    }
+    const error = cloud.issue;
+    const conflict = error?.status === 409 || error?.status === 422 || error?.code === 'save';
+    modal(
+      'account',
+      'Профиль игрока',
+      '<div class="sigil">' +
+        badge +
+        '</div><h3>' +
+        escapeHtml(p.name) +
+        '</h3><p id="syncStatus" class="' +
+        (error ? 'notice' : 'oktext') +
+        '">' +
+        escapeHtml(cloud.status()) +
+        '</p>' +
+        '<div class="medals"><div>' +
+        p.state.stars.length +
+        '<small>Уровни</small></div><div>' +
+        amount(p.score) +
+        '<small>Общий счёт</small></div><div>' +
+        p.victories +
+        '<small>Зачтено</small></div></div>' +
+        (p.checkpoint
+          ? '<p>Бой на уровне ' + p.checkpoint.n + ' · ' + Math.floor(p.checkpoint.steps / 60) + ' с</p>'
+          : '') +
+        '<p class="hint">Обновлено ' +
+        new Date(p.modified).toLocaleString('ru-RU') +
+        ' · Версия ' +
+        p.revision +
+        '</p>' +
+        (error
+          ? '<p>Ожидают отправки — ' + cloud.count + '. Скачайте личную копию перед сменой данных.</p>'
+          : '') +
+        '<div class="column">' +
+        (conflict
+          ? '<p class="hint">При переносе учитываются завершённые бои, покупки и настройки. Незавершённый бой будет взят с сервера.</p>' +
+            (cloud.canMerge ? btn('retryMerge', 'Перенести завершённые действия', 'action primary') : '') +
+            btn('remote', 'Выбрать версию сервера')
+          : error?.status === 401
+            ? btn('login', 'Войти снова', 'action primary')
+            : btn('sync', cloud.count ? 'Повторить отправку' : 'Обновить с сервера', 'action primary')) +
+        btn('board', 'Общий рейтинг') +
+        btn('backup', 'Скачать копию') +
+        btn('logout', 'Выйти из профиля') +
+        btn('security', 'Управление доступом', 'link') +
+        '</div><p class="hint">Для входа на другом устройстве используйте этот же ник и пароль. Гостевая игра хранится отдельно.</p>',
+      true,
+    );
+  }
+  function security(remove = false) {
+    const name = escapeHtml(cloud.player.name);
+    modal(
+      'security',
+      remove ? 'Удаление профиля' : 'Управление доступом',
+      '<p><strong>' +
+        name +
+        '</strong></p>' +
+        (remove
+          ? '<p class="notice">Профиль, облачный прогресс и место в рейтинге будут удалены без возможности отменить действие. Гостевой прогресс сохранится.</p>'
+          : '<p>Завершите все другие сеансы, если вы играли на чужом устройстве. Ваш текущий сеанс останется активным.</p>') +
+        '<form class="login-form" id="manage" method="post" data-remove="' +
+        remove +
+        '">' +
+        (remove
+          ? '<label>Введите ник в точности как выше<input name="confirm" required autocomplete="off"></label>'
+          : '') +
+        '<label>Текущий пароль<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label><div role="alert" class="notice" id="authError"></div><button class="action ' +
+        (remove ? 'danger' : 'primary') +
+        '" type="submit">' +
+        (remove ? 'Удалить навсегда' : 'Выйти на других устройствах') +
+        '</button></form><div class="column">' +
+        btn('account', 'Назад к профилю') +
+        (remove ? btn('backup', 'Скачать копию', 'link') : btn('delete', 'Удалить профиль…', 'link')) +
+        '</div>',
+      true,
+    );
+  }
+  function authForm(mode) {
+    const signup = mode === 'register',
+      reset = mode === 'recover',
+      title = signup ? 'Новый профиль' : reset ? 'Возврат доступа' : 'Вход в игру';
+    modal(
+      'auth',
+      title,
+      '<form id="auth" data-mode="' +
+        mode +
+        '" class="login-form" method="post"><label>Игровой ник<input required name="name" autocomplete="username" minlength="3" maxlength="20" placeholder="Например, Сокол" autocapitalize="none" spellcheck="false"></label>' +
+        (reset
+          ? '<label>Личный код восстановления<input required name="code" autocomplete="off" type="password" maxlength="64"></label>'
+          : '') +
+        '<label>' +
+        (reset ? 'Новый пароль' : 'Пароль') +
+        '<input required type="password" name="password" minlength="10" maxlength="128" placeholder="От 10 символов" autocomplete="' +
+        (signup || reset ? 'new' : 'current') +
+        '-password"></label>' +
+        (signup
+          ? '<p class="hint">Ник виден всем. Начните с буквы или цифры. Допустимы русские и латинские буквы, цифры, дефис и подчёркивание. Не указывайте настоящее имя.</p>' +
+            '<label class="transfer"><input type="checkbox" name="transfer" checked>Перенести прогресс гостя (' +
+            save.stars.length +
+            ' / 1 000)</label><p class="hint">Перенесутся завершённые уровни, снаряжение и золото. В общий зачёт идут победы после входа.</p>'
+          : reset
+            ? '<p class="hint">Старый код перестанет действовать. На других устройствах понадобится снова войти.</p>'
+            : '<p class="hint">Загрузится облачное сохранение. Гостевой прогресс на этом устройстве останется отдельно.</p>') +
+        '<div role="alert" class="notice" id="authError"></div><button class="action primary" type="submit">' +
+        (signup ? 'Зарегистрироваться' : reset ? 'Сменить пароль' : 'Войти') +
+        '</button></form><div class="actions">' +
+        (signup || reset
+          ? btn('login', 'Уже есть профиль', 'link')
+          : btn('register', 'Регистрация', 'link') + btn('recover', 'Забыли пароль?', 'link')) +
+        '</div>',
+      true,
+    );
+    if (cloud.player) $('#auth input').value = cloud.player.name;
+    $('#auth input').focus({ preventScroll: true });
+  }
+  async function work(fn) {
+    if (pending) return;
+    pending = true;
+    el.paper.setAttribute('aria-busy', 'true');
+    try {
+      await fn();
+    } catch (e) {
+      if ($('#authError')) $('#authError').textContent = e.message;
+      else toast(e.message);
+    } finally {
+      pending = false;
+      el.paper.removeAttribute('aria-busy');
+      paintCloud();
+    }
+  }
+  document.addEventListener('submit', (e) => {
+    if (e.target.id === 'manage') {
+      e.preventDefault();
+      const form = e.target,
+        remove = form.dataset.remove === 'true';
+      work(async () => {
+        if (cloud.busy) await cloud.flush();
+        if (remove && cloud.count) throw Error('Сначала завершите синхронизацию в профиле.');
+        $('#authError').textContent = 'Проверка…';
+        const payload = Object.fromEntries(new FormData(form));
+        payload.player = cloud.player.id;
+        await Cloud.request(remove ? 'delete' : 'close-others', payload);
+        if (remove) {
+          await cloud.forget();
+          home();
+          toast('Профиль удалён');
+        } else {
+          account();
+          toast('Другие сеансы завершены');
+        }
+      });
+      return;
+    }
+    if (e.target.id !== 'auth') return;
+    e.preventDefault();
+    const form = e.target,
+      mode = form.dataset.mode,
+      data = new FormData(form);
+    work(async () => {
+      const payload = { name: data.get('name'), password: data.get('password') };
+      if (mode === 'recover') payload.code = data.get('code');
+      if (mode === 'register' && data.has('transfer') && !cloud.player) payload.guest = save;
+      $('#authError').textContent = 'Подключение…';
+      const { profile, code } = await Cloud.request(mode, payload);
+      accountOffline = false;
+      await cloud.connect(profile);
+      home();
+      if (code) {
+        modal(
+          'recovery',
+          'Код восстановления',
+          '<p>Профиль <strong>' +
+            escapeHtml(profile.name) +
+            '</strong> готов. Сохраните этот код отдельно. Он показывается один раз и позволяет сменить пароль.</p><code id="recoveryCode"></code><div class="column">' +
+            btn('copy', 'Скопировать код') +
+            btn('close', 'Код сохранён', 'action primary') +
+            '</div><p class="hint">Не передавайте код другим людям. На другом устройстве войдите по нику и паролю.</p>',
+          true,
+          false,
+        );
+        $('#recoveryCode').textContent = code;
+      } else toast(cloud.issue ? cloud.status() : 'Профиль загружен');
+    });
+  });
+  async function board() {
+    modal('board', 'Общий рейтинг', '<p>Загружаем результаты…</p>');
+    try {
+      if (!cloud.issue) await cloud.flush();
+      const { top, me, place } = await Cloud.request('leaderboard');
+      if (screen !== 'board') return;
+      const rows = top
+        .map(
+          (p, i) =>
+            '<div class="leader ' +
+            (p.name === me?.name ? 'mine' : '') +
+            '"><b>' +
+            (i + 1) +
+            '</b><span>' +
+            escapeHtml(p.name) +
+            '</span><span>' +
+            p.victories +
+            '</span><strong>' +
+            amount(p.score) +
+            '</strong></div>',
+        )
+        .join('');
+      modal(
+        'board',
+        'Общий рейтинг',
+        '<div class="sort">' +
+          btn('ranks', 'Личный', '', '') +
+          btn('board', 'Все игроки', 'selected') +
+          '</div>' +
+          (me
+            ? '<p class="place">' +
+              escapeHtml(me.name) +
+              ' · ' +
+              (place
+                ? 'Место ' + place + ' · ' + amount(me.score) + ' очк.'
+                : 'Победите в первом бою после входа') +
+              '</p>'
+            : '<p>Войдите и победите в бою, чтобы занять место.</p>') +
+          '<p class="hint">Топ-50 этого сервера. В зачёт идёт лучшая проверенная победа на каждом уровне. При равных очках места определяет ник.</p>' +
+          (rows
+            ? '<div class="leader heading"><b>№</b><span>Игрок</span><span>Победы</span><span>Очки</span></div>' +
+              rows
+            : '<div class="empty-board">' +
+              badge +
+              '<h3>Пока нет побед</h3><p>Первое место свободно.</p></div>') +
+          '<div class="actions">' +
+          (!me ? btn('account', 'Профиль', 'action primary') : '') +
+          btn('board', 'Обновить') +
+          '</div>',
+      );
+    } catch (e) {
+      if (screen === 'board')
+        modal(
+          'board',
+          'Общий рейтинг',
+          '<p>' +
+            escapeHtml(e.message) +
+            '</p><div class="actions">' +
+            btn('board', 'Повторить') +
+            btn('ranks', 'Личные рекорды') +
+            '</div>',
+          true,
+        );
+    }
+  }
+  function initCloud() {
+    if (!Cloud.enabled) return;
+    pending = true;
+    const unlock = setTimeout(() => {
+      if (loadingAccount) {
+        loadingAccount = false;
+        pending = false;
+        accountOffline = true;
+        paintCloud();
+        toast('Игра доступна гостем. Войдите для загрузки профиля.');
+      }
+    }, 4000);
+    Cloud.request('me')
+      .then(async (data) => {
+        if (!loadingAccount) return;
+        clearTimeout(unlock);
+        if (data.profile) await cloud.connect(data.profile);
+      })
+      .catch(() => {
+        accountOffline = true;
+      })
+      .finally(() => {
+        if (loadingAccount) {
+          clearTimeout(unlock);
+          loadingAccount = false;
+          pending = false;
+          paintCloud();
+        }
+      });
+    const check = async () => {
+      if (screen !== 'home' || pending || !cloud.player || cloud.count || cloud.busy) return;
+      const current = cloud.player;
+      try {
+        const { profile: p } = await Cloud.request('revision');
+        const ready = () => screen === 'home' && !pending && current === cloud.player && !cloud.count;
+        if (!ready()) return;
+        if (!p || p.id !== current.id) {
+          await cloud.connect(null);
+          toast('Сеанс завершён. Открыта гостевая игра.');
+        } else if (p.revision > current.revision) {
+          const { profile: full } = await Cloud.request('me');
+          if (ready() && full?.id === current.id) {
+            await cloud.connect(full);
+            toast('Загружен прогресс с другого устройства.');
+          }
+        }
+      } catch {}
+    };
+    window.addEventListener('focus', check);
+    window.addEventListener('online', () => {
+      if (cloud.issue?.code === 'network') cloud.flush();
+      else check();
+    });
+    setInterval(() => {
+      if (!document.hidden) check();
+    }, 30000);
+  }
+  readGuest();
+  level = resumeRun?.n || save.next;
   const badge =
     '<svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path fill="#f3d288" stroke="#ad712f" d="M8 3h16v3h6c0 7-3 10-9 10l-3 3v4l6 3v2H8v-2l6-3v-4l-3-3C5 16 2 13 2 6h6zM8 8H5q0 4 4 5zm16 0-1 5q4-1 4-5z" fill-rule="evenodd"/><path fill="#66411f" d="m16 5 1.5 3.2 3.5.4-2.5 2.5.6 3.5-3.1-1.7-3.1 1.7.6-3.5L11 8.6l3.5-.4z"/></svg>';
   function syncMusic() {
@@ -120,6 +516,9 @@
     $('#rank').title = rating.name + ' · ' + amount(rating.score);
     $('#coins').innerHTML = coin + amount(save.gold);
     $('#stars').innerHTML = star + amount(save.stars.reduce((sum, n) => sum + n, 0));
+    const continuation = resumeRun?.n === level;
+    $('.fight span').textContent = continuation ? 'Продолжить' : 'В бой';
+    $('.fight').classList.toggle('continue', continuation);
     $('#stageName').textContent = 'Уровень ' + level + '  ·  ' + stage(level).region[0];
     syncMusic();
   }
@@ -133,6 +532,7 @@
     .map(([id, t], i) => btn(id, sprite(i, 'nav') + t, ''))
     .join('');
   function hideModal() {
+    if (['auth', 'recovery', 'security'].includes(screen)) el.paper.replaceChildren();
     el.modal.hidden = true;
     el.home.inert = el.arena.inert = false;
     screen = match ? 'battle' : 'home';
@@ -154,6 +554,14 @@
     target?.focus({ preventScroll: true });
   }
   function home() {
+    if (match && cloud.player && !cloud.count && !cloud.issue) {
+      // A retry or a second device can have settled this exact fight first.
+      save = World.read(cloud.player.state);
+      resumeRun = cloud.player.checkpoint;
+      level = resumeRun?.n || save.next;
+    }
+    run = null;
+    castNext = false;
     match = null;
     paused = false;
     pressed.clear();
@@ -223,7 +631,9 @@
         info +
         '</p><div class="actions">' +
         btn('front', 'К текущему уровню') +
-        (same ? btn('start', 'В бой · ' + level, 'action primary') : '') +
+        (same
+          ? btn('start', (resumeRun?.n === level ? 'Продолжить · ' : 'В бой · ') + level, 'action primary')
+          : '') +
         '</div>',
     );
   }
@@ -406,9 +816,13 @@
             save.stars.length +
             ' · Врагов побеждено — ' +
             amount(save.kills) +
-            '</p><p class="hint">Прогресс хранится в этом браузере. Скачайте копию для переноса на другое устройство.</p><div class="actions">' +
+            '</p><p class="hint">' +
+            (cloud.player
+              ? escapeHtml(cloud.status()) + '. Файл можно загрузить в гостевой игре.'
+              : 'Прогресс хранится в этом браузере. Скачайте копию для переноса на другое устройство.') +
+            '</p><div class="actions">' +
             btn('backup', 'Скачать копию') +
-            btn('load', 'Загрузить') +
+            (cloud.player ? btn('account', 'Профиль') : btn('load', 'Загрузить')) +
             '</div>'),
       true,
     );
@@ -487,7 +901,13 @@
     modal(
       'ranks',
       'Зал славы',
-      '<div class="banner">' +
+      (Cloud.enabled
+        ? '<div class="sort">' +
+          btn('ranks', 'Личный', 'selected') +
+          btn('board', 'Все игроки', '') +
+          '</div>'
+        : '') +
+        '<div class="banner">' +
         badge +
         '<div><h3>' +
         rank.name +
@@ -607,8 +1027,18 @@
   let lastHud = 0,
     frameTime = 0,
     acc = 0;
-  async function start(target = level) {
+  function canReplaceRun() {
+    return (
+      !resumeRun ||
+      window.confirm(
+        'Выйти из сохранённого боя на уровне ' + resumeRun.n + '? Этот бой придётся начать заново.',
+      )
+    );
+  }
+  async function start(target = level, restart = false) {
     if (pending) return;
+    const continuing = !restart && resumeRun?.n === target;
+    if (!continuing && !restart && !canReplaceRun()) return;
     pending = true;
     const wait = setTimeout(() => toast('Загрузка поля боя…'), 400);
     try {
@@ -623,7 +1053,25 @@
     if ($('#toast').textContent === 'Загрузка поля боя…') $('#toast').style.display = 'none';
     pending = false;
     level = target;
-    match = new Battle(level, save, event);
+    castNext = false;
+    if (continuing) {
+      try {
+        run = structuredClone(resumeRun);
+        match = Replay.restore(run, save, event);
+        if (match.status !== 'battle') throw Error();
+      } catch {
+        match = run = null;
+        if (!window.confirm('Не удалось продолжить сохранённый бой. Начать этот уровень заново?')) return;
+      }
+    }
+    if (!continuing || !match) {
+      if (resumeRun) {
+        clearRun();
+        store({ type: 'discard' });
+      }
+      match = new Battle(level, save, event);
+      run = Replay.create(target, save, Cloud.uid());
+    }
     pressed.clear();
     paused = false;
     prevCounter = '';
@@ -739,6 +1187,7 @@
   }
   function pause() {
     if (!match || match.status !== 'battle' || paused) return;
+    checkpoint();
     paused = true;
     pressed.clear();
     modal(
@@ -759,7 +1208,8 @@
         btn('retry', 'Начать заново') +
         btn('guide', 'Как играть') +
         btn('settings', 'Звук и графика') +
-        btn('home', 'В главное меню') +
+        btn('home', run?.steps ? 'Сохранить и выйти' : 'В главное меню') +
+        (cloud.player ? '<p class="hint" id="syncStatus">' + escapeHtml(cloud.status()) + '</p>' : '') +
         '</div>',
       true,
       false,
@@ -840,6 +1290,7 @@
             '</div>'
           : '') +
         prize +
+        (cloud.player ? '<p class="hint" id="resultSync">' + escapeHtml(cloud.status()) + '</p>' : '') +
         '<div class="column">' +
         (a.won && !final ? btn('advance', 'Дальше · Уровень ' + (level + 1), 'action primary') : '') +
         btn('retry', 'Ещё раз', a.won ? 'action' : 'action primary') +
@@ -877,6 +1328,80 @@
         : act,
     );
     switch (act) {
+      case 'account':
+        account();
+        break;
+      case 'security':
+        security();
+        break;
+      case 'delete':
+        security(true);
+        break;
+      case 'login':
+      case 'register':
+      case 'recover':
+        authForm(act);
+        break;
+      case 'board':
+        board();
+        break;
+      case 'copy': {
+        const code = $('#recoveryCode');
+        work(async () => {
+          try {
+            await navigator.clipboard.writeText(code.textContent);
+            toast('Код скопирован');
+          } catch {
+            window.getSelection().selectAllChildren(code);
+            toast('Скопируйте выделенный код');
+          }
+        });
+        break;
+      }
+      case 'sync':
+        work(async () => {
+          await cloud.reload();
+          if (!cloud.issue) toast('Сохранение обновлено');
+        });
+        break;
+      case 'remote':
+        modal(
+          'resolve',
+          'Версия сервера',
+          '<p>Загрузить прогресс с сервера? Все неотправленные изменения этого устройства будут потеряны.</p><div class="column">' +
+            btn('backup', 'Скачать копию') +
+            btn('account', 'Отмена', 'action primary') +
+            btn('useRemote', 'Загрузить версию сервера') +
+            '</div>',
+          true,
+        );
+        break;
+      case 'useRemote':
+      case 'retryMerge':
+        work(async () => {
+          await cloud.reconcile(act === 'retryMerge');
+          if (!cloud.issue) {
+            home();
+            toast('Прогресс обновлён');
+          } else account();
+        });
+        break;
+      case 'logout':
+        work(async () => {
+          if (cloud.count && !cloud.issue) await cloud.flush();
+          if (
+            cloud.count &&
+            !window.confirm(
+              'На этом устройстве остались неотправленные действия. Они будут отправлены при следующем входе в этот профиль. Выйти?',
+            )
+          )
+            return;
+          await Cloud.request('logout', {});
+          await cloud.connect(null);
+          home();
+          toast('Открыта гостевая игра');
+        });
+        break;
       case 'ranks':
         ranks();
         break;
@@ -890,7 +1415,7 @@
         break;
       case 'start':
       case 'retry':
-        start();
+        start(level, act === 'retry');
         break;
       case 'advance':
         start(level + 1);
@@ -899,7 +1424,7 @@
         close();
         break;
       case 'home':
-        level = save.next;
+        level = resumeRun?.n || save.next;
         home();
         break;
       case 'guide':
@@ -911,7 +1436,7 @@
         guide();
         break;
       case 'cast':
-        if (screen === 'battle') match.skillCast();
+        if (screen === 'battle') castNext = true;
         break;
       case 'pause':
         pause();
@@ -949,6 +1474,8 @@
         $('#restore').click();
         break;
       case 'accept':
+        if (cloud.player) break;
+        clearRun();
         save = importData;
         Paint.quality(save.quality);
         level = save.next;
@@ -993,19 +1520,26 @@
       case 'inspect':
         select(screen, id);
         break;
-      case 'equip':
-        if (screen === 'heroes') save.hero = focusId;
-        else save.weapon = focusId;
-        store();
+      case 'equip': {
+        const slot = screen === 'heroes' ? 'hero' : 'weapon';
+        if (save[slot] !== focusId) {
+          if (!canReplaceRun()) return;
+          save[slot] = focusId;
+          clearRun();
+          store({ type: 'equip', slot, value: focusId });
+        }
         home();
         break;
+      }
       case 'treasury':
         treasury();
         break;
       case 'relic':
         if (id >= Math.floor(save.stars.length / 100)) break;
+        if (!canReplaceRun()) return;
         save.relic = id === save.relic ? -1 : id;
-        store();
+        clearRun();
+        store({ type: 'equip', slot: 'relic', value: save.relic });
         treasury();
 
         break;
@@ -1021,9 +1555,11 @@
         const lv = save.levels[id],
           price = cost(id, lv);
         if (lv >= upgrades[id][3] || price > save.gold) return;
+        if (!canReplaceRun()) return;
         save.levels[id]++;
         save.gold -= price;
-        store();
+        clearRun();
+        store({ type: 'buy', index: id });
 
         refresh();
         forge();
@@ -1032,7 +1568,7 @@
     }
   });
   el.modal.addEventListener('click', (e) => {
-    if (!pending && e.target === el.modal && !['pause', 'results'].includes(screen)) {
+    if (!pending && e.target === el.modal && !['pause', 'results', 'recovery'].includes(screen)) {
       Sound.ui('close');
       close();
     }
@@ -1054,6 +1590,7 @@
     if (screen === 'ending') return;
     if (pending) return;
     if (e.code === 'Escape') {
+      if (screen === 'recovery') return;
       if (e.repeat) return;
       if (screen !== 'home') Sound.ui(screen === 'battle' ? 'pause' : 'close');
       if (screen === 'battle') pause();
@@ -1083,7 +1620,7 @@
     if (['ArrowRight', 'ArrowLeft', 'KeyA', 'KeyD', 'Space', 'KeyP'].includes(e.code)) {
       e.preventDefault();
       pressed.add(e.code);
-      if (e.code === 'Space' && !e.repeat) match.skillCast();
+      if (e.code === 'Space' && !e.repeat) castNext = true;
       if (e.code === 'KeyP' && !e.repeat) {
         Sound.ui('pause');
         pause();
@@ -1116,7 +1653,9 @@
           Number(pressed.has('KeyD') || pressed.has('ArrowRight')) -
           Number(pressed.has('KeyA') || pressed.has('ArrowLeft'));
         if (dir) match.move(match.x + dir * dt * 2.35);
-        match.tick(dt);
+        Replay.step(match, run, castNext);
+        castNext = false;
+        if (match.status === 'battle' && run.steps % 600 === 0) checkpoint();
         acc -= dt;
       }
       Paint.paint(match, elapsed);
@@ -1126,10 +1665,11 @@
       }
       if (match.status !== 'battle') {
         settlement = match.finish(save);
-        store();
+        clearRun();
+        store({ type: 'fight', id: run.id, run });
         screen = 'ending';
         el.cast.disabled = true;
-        finishDelay = match.status === 'won' ? 0.87 : 0.65;
+        finishDelay = settlement.won ? 0.87 : 0.65;
         syncMusic();
       }
     } else if (screen === 'home') Paint.idle(now * 0.001);
@@ -1137,5 +1677,8 @@
   }
   Paint.quality(save.quality);
   refresh();
+  window.addEventListener('pagehide', checkpoint);
+  paintCloud();
+  initCloud();
   requestAnimationFrame(loop);
 })();

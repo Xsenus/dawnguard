@@ -80,6 +80,7 @@ function api(store, origin) {
       const hash = token && digest(token),
         id = hash && store.resolve(hash);
       if (req.method === 'GET') {
+        if (url === '/api/revision') return send(200, { profile: id ? store.revision(id) : null });
         if (url === '/api/me') return send(200, { profile: id ? store.profile(id) : null });
         if (url === '/api/leaderboard') return send(200, store.leaderboard(id));
         return send(404, { error: 'route' });
@@ -94,10 +95,12 @@ function api(store, origin) {
       if (url === '/api/sync') {
         if (!id) fail(401, 'login');
         limit('user:' + id, 150);
-        return send(200, { profile: store.apply(id, data) });
+        return send(200, { profile: await store.apply(id, data) });
       }
-      if (!['/api/register', '/api/login', '/api/recover'].includes(url)) fail(404, 'route');
-      const name = playerName(data.name),
+      const management = ['/api/close-others', '/api/delete'].includes(url);
+      if (management && (!id || data.player !== id)) fail(401, 'login');
+      if (!management && !['/api/register', '/api/login', '/api/recover'].includes(url)) fail(404, 'route');
+      const name = management ? store.profile(id).name : playerName(data.name),
         key = name.toLowerCase();
       limit('client:' + req.socket.remoteAddress, 36);
       limit('name:' + key, 10);
@@ -110,7 +113,7 @@ function api(store, origin) {
           const password = await hashPassword(data.password);
           code = secret();
           user = store.register(name, key, password, digest(code), data.guest);
-        } else if (url === '/api/login') {
+        } else if (url === '/api/login' || management) {
           const password = await hashPassword(data.password, row?.password.split('.')[0]);
           if (
             !row ||
@@ -119,6 +122,13 @@ function api(store, origin) {
           )
             fail(401, 'credentials');
           user = row.id;
+          if (management) {
+            const remove = url === '/api/delete';
+            if (user !== id || (remove && data.confirm !== name)) fail(400, 'confirm');
+            store.manage(id, row.password, hash, remove);
+            if (remove) cookie('');
+            return send(200, { ok: true });
+          }
         } else {
           if (
             typeof data.code !== 'string' ||

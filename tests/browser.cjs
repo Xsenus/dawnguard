@@ -1,0 +1,209 @@
+'use strict';
+// Optional, uses Playwright and local Chromium. Test profiles live only in RAM.
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const path = require('node:path');
+const fs = require('node:fs');
+const { createServer } = require('../server.js');
+async function main() {
+  const server = createServer({ file: ':memory:', origin: '' });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  let browser;
+  try {
+    const root = 'http://127.0.0.1:' + server.address().port;
+    browser = await chromium.launch({
+      executablePath:
+        process.env.CHROMIUM || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
+      headless: true,
+    });
+    const errors = [];
+    const name = 'Северный',
+      password = randomUUID();
+    async function device(width, height) {
+      const p = await browser.newPage({
+        viewport: { width, height },
+        hasTouch: width < 500,
+        isMobile: width < 500,
+      });
+      p.setDefaultTimeout(7500);
+      p.on('pageerror', (e) => {
+        errors.push(e.message);
+        console.error(e.message);
+      });
+      await p.addInitScript(() => {
+        let cb,
+          now = 0;
+        window.requestAnimationFrame = (f) => (cb = f);
+        window.framesGame = (n) => {
+          now = Math.max(now, performance.now());
+          for (let i = 0; i < n; i++) {
+            now += 83.334;
+            cb(now);
+          }
+        };
+      });
+      const wait = (s) => p.waitForSelector(s, { state: 'attached' });
+      const click = (act) =>
+        p
+          .locator('[data-act="' + act + '"]:visible')
+          .first()
+          .evaluate((n) => n.click());
+      const state = (s) => wait('#profile[data-state="' + s + '"]');
+      const tick = (n) => p.evaluate((n) => window.framesGame(n), n);
+      const snap = async (label) => {
+        if (!process.env.SCREENSHOTS) return;
+        await p.waitForTimeout(330);
+        await p.screenshot({ path: path.join(process.env.SCREENSHOTS, label + '.jpg'), quality: 92 });
+      };
+      const auth = async (mode) => {
+        await click('account');
+        await click(mode);
+        await p.fill('#auth [name="name"]', name);
+        await p.fill('#auth [name="password"]', password);
+        await p.locator('#auth').evaluate((f) => f.requestSubmit());
+        await state('online');
+        await wait('#paper:not([aria-busy])');
+      };
+      const me = async () => (await (await p.request.get(root + '/api/me')).json()).profile;
+      const start = async () => {
+        await click('start');
+        await wait('#arena:not([hidden])');
+        await wait('#modal[hidden]');
+      };
+      await p.goto(root);
+      await p.waitForLoadState('networkidle');
+      await tick(1);
+      return { p, wait, click, state, tick, auth, me, start, snap };
+    }
+    const a = await device(1280, 720);
+    await a.snap('menu');
+    await a.auth('register');
+    assert.equal((await a.p.textContent('#recoveryCode')).length, 43);
+    await a.click('close');
+    assert.equal(await a.p.locator('#recoveryCode').count(), 0);
+    await a.start();
+    await a.tick(90);
+    await a.p.keyboard.press('Space');
+    await a.tick(66);
+    await a.state('online');
+    assert.equal((await a.me()).checkpoint.steps, 600);
+    await a.snap('battle');
+    await a.click('pause');
+    await a.state('online');
+    const before = await a.me();
+    assert.ok(before.checkpoint.steps > 600);
+    await a.click('home');
+    assert.equal(await a.p.textContent('.fight span'), 'Продолжить');
+    console.log('Registration, autosave and manual pause passed');
+    const b = await device(375, 812);
+    for (const [width, height] of [
+      [320, 568],
+      [740, 375],
+      [768, 1024],
+      [390, 844],
+      [375, 812],
+    ]) {
+      await b.p.setViewportSize({ width, height });
+      assert.ok(
+        await b.p.evaluate(() =>
+          ['#profile', '#persona', '#rank', '.help', '#home [data-act="settings"]'].every((s) => {
+            const node = document.querySelector(s),
+              r = node.getBoundingClientRect();
+            return node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+          }),
+        ),
+        'Menu buttons reachable at ' + width,
+      );
+    }
+    await b.snap('mobile');
+    await b.click('account');
+    await b.click('register');
+    assert.ok(
+      await b.p.evaluate(
+        () => document.querySelector('#paper').scrollWidth <= document.querySelector('#paper').clientWidth,
+      ),
+    );
+    await b.snap('signup');
+    await b.click('close');
+    await b.auth('login');
+    assert.equal(await b.p.textContent('.fight span'), 'Продолжить');
+    await b.p.waitForTimeout(3100);
+    await b.snap('resume');
+    await b.start();
+    assert.equal(await b.p.textContent('#hp'), await a.p.textContent('#hp'));
+    assert.equal(await b.p.textContent('#subLevel'), await a.p.textContent('#subLevel'));
+    await b.tick(310);
+    await b.state('online');
+    const win = await b.me();
+    assert.equal(win.state.stars.length, 1);
+    assert.equal(win.checkpoint, null);
+    assert.ok(win.score > 0);
+    assert.equal(win.victories, 1);
+    await b.click('home');
+    await b.click('ranks');
+    await b.click('board');
+    await b.wait('.leader.mine');
+    assert.equal(await b.p.textContent('.mine b'), '1');
+    assert.match(await b.p.textContent('.mine'), /Северный/);
+    await b.snap('board');
+    await b.click('close');
+    console.log('Cross-device continuation, server reward and rank passed');
+    await a.click('account');
+    await a.click('sync');
+    await a.wait('#paper:not([aria-busy])');
+    await a.snap('account');
+    await a.click('close');
+    assert.match(await a.p.textContent('#stageName'), /Уровень 2 /);
+    await a.click('forge');
+    await a.click('buy');
+    await a.state('online');
+    await a.click('close');
+    assert.equal((await b.me()).state.levels[0], 1);
+    // Stale client's setting requires an explicit merge. The purchase must survive.
+    await b.click('sound');
+    await b.state('error');
+    await b.click('account');
+    await b.click('retryMerge');
+    await b.state('online');
+    await b.wait('#modal[hidden]');
+    assert.equal((await b.me()).state.levels[0], 1);
+    assert.equal((await b.me()).state.muted, true);
+    await b.p.context().setOffline(true);
+    await b.click('sound');
+    await b.state('error');
+    await b.p.context().setOffline(false);
+    await b.state('online');
+    assert.equal((await b.me()).state.muted, false);
+    console.log('Concurrent edit and offline retry passed');
+    await b.p.reload();
+    await b.p.waitForLoadState('networkidle');
+    await b.state('online');
+    assert.match(await b.p.textContent('#stageName'), /Уровень 2 /);
+    await b.click('account');
+    await b.click('logout');
+    await b.state('guest');
+    await b.wait('#modal[hidden]');
+    assert.match(await b.p.textContent('#stageName'), /Уровень 1 /);
+    assert.equal(await b.me(), null);
+    assert.equal((await a.me()).id, before.id);
+    console.log('Reload, logout and guest isolation passed');
+    await a.click('account');
+    await a.click('security');
+    await a.click('delete');
+    await a.p.fill('#manage [name=confirm]', name);
+    await a.p.fill('#manage [name=password]', password);
+    await a.p.locator('#manage').evaluate((f) => f.requestSubmit());
+    await a.state('guest');
+    assert.equal(await a.me(), null);
+    assert.deepEqual(errors, []);
+    console.log('Account removal passed');
+  } finally {
+    await browser?.close();
+    server.close();
+  }
+}
+main().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

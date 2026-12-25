@@ -148,3 +148,40 @@ test('database survives restart, explicit backup can be restored separately', as
     assert.deepEqual((await restored.device()('login', user)).profile, win);
   }
 });
+test('the owner can close other sessions and remove the profile and rank', async (t) => {
+  const { device } = await launch(t);
+  const a = device(),
+    b = device();
+  const account = { name: 'Ветер', password: randomUUID() };
+  const { profile: p } = await a('register', account);
+  await b('login', account);
+  const { r } = play(p.state);
+  await a('sync', op(p, { id: r.id, type: 'fight', run: r }));
+  assert.deepEqual((await b('revision')).profile, { id: p.id, revision: 1 });
+  await a('close-others', { ...account, player: p.id });
+  assert.equal((await b('me')).profile, null);
+  assert.equal((await a('leaderboard')).place, 1);
+  await a('delete', { ...account, player: p.id }, 400);
+  await a('delete', { ...account, player: p.id, confirm: p.name });
+  assert.equal((await a('me')).profile, null);
+  assert.deepEqual((await b('leaderboard')).top, []);
+  const fresh = (await b('register', account)).profile;
+  assert.notEqual(fresh.id, p.id);
+  assert.equal(fresh.score, 0);
+});
+test('concurrent submissions of the same replay grant one reward', async (t) => {
+  const { device } = await launch(t);
+  const a = device(),
+    b = device(),
+    account = { name: 'Молния', password: randomUUID() };
+  const { profile: p } = await a('register', account);
+  await b('login', account);
+  const { r, b: battle } = play(p.state);
+  const command = op(p, { type: 'fight', run: r, id: r.id });
+  const replies = await Promise.all([a('sync', command), b('sync', command)]);
+  assert.equal(replies.filter((v) => v.profile.duplicate).length, 1);
+  const expected = battle.finish(p.state);
+  const { profile: end } = await a('me');
+  assert.equal(end.state.gold, expected.gold);
+  assert.equal(end.revision, 1);
+});

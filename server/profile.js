@@ -3,7 +3,7 @@ const { DatabaseSync } = require('node:sqlite');
 const fs = require('node:fs');
 const path = require('node:path');
 const World = require('../src/world.js');
-const Replay = require('../src/replay.js');
+const simulations = require('./simulation');
 const { randomUUID } = require('node:crypto');
 
 function fail(status, code) {
@@ -39,6 +39,7 @@ function openProfiles(file) {
  ) STRICT;
  PRAGMA user_version=1;
  COMMIT;`);
+  const pool = simulations();
   const sql = (q) => db.prepare(q);
   function atomic(fn) {
     db.exec('BEGIN IMMEDIATE');
@@ -107,6 +108,17 @@ function openProfiles(file) {
   function logout(hash) {
     sql('DELETE FROM sessions WHERE token=?').run(hash);
   }
+  function revision(id) {
+    return sql('SELECT id,revision FROM players WHERE id=?').get(id) || null;
+  }
+  function manage(id, password, token, remove) {
+    atomic(() => {
+      if (!sql('SELECT id FROM players WHERE id=? AND password=?').get(id, password) || resolve(token) !== id)
+        fail(401, 'login');
+      if (remove) sql('DELETE FROM players WHERE id=?').run(id);
+      else sql('DELETE FROM sessions WHERE player=? AND token<>?').run(id, token);
+    });
+  }
   function leaderboard(id) {
     const top = sql(
       'SELECT name,score,victories FROM players WHERE score>0 ORDER BY score DESC,folded LIMIT 50',
@@ -122,35 +134,39 @@ function openProfiles(file) {
       : null;
     return { top, place, me: me ? { name: me.name, score: me.score, victories: me.victories } : null };
   }
-  function apply(id, op) {
+  async function apply(id, op) {
     if (op.player !== id) fail(409, 'account');
     if (typeof op.id !== 'string' || !/^[a-z0-9-]{16,64}$/.test(op.id) || !Number.isSafeInteger(op.revision))
       fail(400, 'command');
-    return atomic(() => {
-      const p = profile(id),
-        s = p.state;
+    const kind = op.type,
+      run = op.run;
+    function inspect() {
+      const p = profile(id);
       const seen = sql('SELECT revision FROM commands WHERE player=? AND id=?').get(id, op.id);
       if (seen) return { ...p, duplicate: true, applied: seen.revision };
       if (p.revision !== op.revision) fail(409, 'changed');
-      const kind = op.type;
+      return p;
+    }
+    let result;
+    if (kind === 'fight' || kind === 'checkpoint') {
+      const snapshot = inspect();
+      if (snapshot.duplicate) return snapshot;
+      if (!run || typeof run.id !== 'string' || (kind === 'fight' && run.id !== op.id)) fail(400, 'replay');
+      if (sql('SELECT id FROM commands WHERE player=? AND id=?').get(id, run.id)) fail(409, 'finished');
+      result = await pool.run({ run, state: snapshot.state, checkpoint: kind === 'checkpoint' });
+      if (!result) fail(422, 'replay');
+    }
+    return atomic(() => {
+      // Another device may have finished, bought gear, or saved while we simulated.
+      const p = inspect();
+      if (p.duplicate) return p;
+      const s = result?.state ?? p.state;
       let checkpoint = p.checkpoint;
       if (kind === 'fight' || kind === 'checkpoint') {
-        const run = op.run;
-        if (!run || typeof run.id !== 'string' || (kind === 'fight' && run.id !== op.id)) fail(400, 'replay');
-        if (sql('SELECT id FROM commands WHERE player=? AND id=?').get(id, run.id)) fail(409, 'finished');
-        let b;
-        try {
-          b = Replay.restore(run, s);
-        } catch {
-          fail(422, 'replay');
-        }
         if (kind === 'checkpoint') {
-          if (b.status !== 'battle' || (checkpoint?.id === run.id && checkpoint.steps > run.steps))
-            fail(409, 'changed');
+          if (checkpoint?.id === run.id && checkpoint.steps > run.steps) fail(409, 'changed');
           checkpoint = { id: run.id, v: 1, setup: run.setup, n: run.n, steps: run.steps, moves: run.moves };
         } else {
-          const result = b.finish(s);
-          if (!result) fail(422, 'replay');
           if (result.won) {
             const best = sql('SELECT score FROM results WHERE player=? AND level=?').get(id, run.n);
             if (!best || best.score < result.score) {
@@ -203,6 +219,8 @@ function openProfiles(file) {
   return {
     find,
     profile,
+    manage,
+    revision,
     register,
     recover,
     session,
@@ -210,7 +228,10 @@ function openProfiles(file) {
     logout,
     leaderboard,
     apply,
-    close: () => db.close(),
+    close: () => {
+      pool.close();
+      db.close();
+    },
   };
 }
 module.exports = { openProfiles, fail };
