@@ -23,6 +23,10 @@ const Sound = (() => {
     sun: [15.92394, 1.29241],
     rift: [17.31634, 0.76475],
     flame: [18.18109, 1.53072],
+    tide: [9.932, 0.82],
+    fang: [8.495, 0.61],
+    halo: [15.24, 0.53],
+    nova: [17.35, 0.68],
     grunt: [19.81181, 0.87366],
     snarl: [20.78547, 0.96016],
     wolf: [21.84562, 0.93337],
@@ -205,7 +209,7 @@ const Sound = (() => {
       node = ctx.createBufferSource(),
       gain = ctx.createGain();
     node.buffer = decoded;
-    node.playbackRate.value = rate;
+    node.playbackRate.value = rate * ({ tide: 0.72, fang: 0.78, halo: 1.28, nova: 1.32 }[key] || 1);
     gain.gain.value = level;
     node.connect(gain);
     let pos;
@@ -255,6 +259,10 @@ const Sound = (() => {
     play(key, key === 'tick' || key === 'open' ? 0.46 : 0.34, 0, 0.045, 'ui', 1, 'menu', true);
   }
   const weaponVolume = {
+    tide: 0.18,
+    fang: 0.22,
+    halo: 0.16,
+    nova: 0.16,
     bow: 0.23,
     pierce: 0.32,
     bounce: 0.25,
@@ -340,7 +348,7 @@ const Sound = (() => {
       }
       case 'skill':
         play(
-          ['arrows', 'stun', 'ice', 'quake'][b.hero],
+          ['arrows', 'stun', 'ice', 'quake', 'rift', 'roar', 'sun', 'chain'][b.hero],
           b.hero === 3 ? 0.35 : 0.58,
           x,
           0,

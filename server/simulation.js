@@ -4,13 +4,15 @@
 const { Worker, isMainThread, parentPort } = require('node:worker_threads');
 if (!isMainThread) {
   const Replay = require('../src/replay');
-  parentPort.on('message', ({ run, state, checkpoint }) => {
+  parentPort.on('message', ({ run, state, checkpoint, rights }) => {
     try {
-      const battle = Replay.restore(run, state);
+      const battle = Replay.restore(run, state, undefined, rights);
       if (checkpoint) parentPort.postMessage(battle.status === 'battle' ? {} : null);
       else {
         const result = battle.finish(state);
-        parentPort.postMessage(result ? { state, won: result.won, score: result.score } : null);
+        parentPort.postMessage(
+          result ? { state, won: result.won && !result.away, score: result.score } : null,
+        );
       }
     } catch {
       parentPort.postMessage(null);

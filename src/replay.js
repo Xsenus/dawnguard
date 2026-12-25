@@ -4,7 +4,7 @@
 const Replay = (({ Battle, World }) => {
   const limit = 10800;
   function setup(s) {
-    return [s.hero, s.weapon, s.relic, ...s.levels];
+    return [s.hero, s.weapon, s.relic, ...s.levels, ...(s.rune ? [s.rune] : [])];
   }
   function create(n, s, id) {
     return { v: 1, n, id, setup: setup(s), steps: 0, moves: [] };
@@ -18,7 +18,7 @@ const Replay = (({ Battle, World }) => {
     b.tick(1 / 60);
     run.steps++;
   }
-  function restore(r, save, emit = () => {}) {
+  function restore(r, save, emit = () => {}, rights = []) {
     const bad = () => {
       throw Error('Invalid run');
     };
@@ -27,7 +27,8 @@ const Replay = (({ Battle, World }) => {
       r.v !== 1 ||
       !Number.isInteger(r.n) ||
       r.n < 1 ||
-      r.n > save.next ||
+      r.n > World.limit ||
+      (r.n > save.next && !World.access(save, rights, 'map')) ||
       typeof r.id !== 'string' ||
       !/^[a-z0-9-]{16,64}$/.test(r.id) ||
       !Number.isInteger(r.steps) ||

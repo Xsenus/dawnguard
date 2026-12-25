@@ -63,7 +63,7 @@ if (require.main === module) {
     times = 0,
     stars = 0,
     maxEsc = 0;
-  for (let n = 1; n <= 1000; n++) {
+  for (let n = 1; n <= 1400; n++) {
     spend(s);
     s.weapon = weapons.findLastIndex((w) => w[1] <= n);
     const b = simulate(n, s, true, 1 / 60);
@@ -71,7 +71,7 @@ if (require.main === module) {
     times += b.time;
     stars += b.hp / b.maxHP;
     maxEsc = Math.max(maxEsc, b.escapes);
-    if (n < 11 || n % 50 === 0 || n === 999)
+    if (n < 11 || n % 50 === 0 || n === 1399)
       console.log(
         n,
         s.weapon,
@@ -90,7 +90,7 @@ if (require.main === module) {
     lost: lost.length,
     first: lost.slice(0, 40),
     time: times,
-    health: stars / 1000,
+    health: stars / 1400,
     maxEsc,
     completed: s.stars.length,
   });

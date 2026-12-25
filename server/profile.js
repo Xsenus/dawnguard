@@ -10,11 +10,11 @@ function fail(status, code) {
   throw Object.assign(new Error(code), { status, code });
 }
 const day = 86400000;
-function openProfiles(file) {
+function openProfiles(file, options = {}) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(file);
   db.exec('PRAGMA foreign_keys=ON;PRAGMA busy_timeout=3000;PRAGMA journal_mode=WAL;PRAGMA synchronous=FULL;');
-  if (db.prepare('PRAGMA user_version').get().user_version > 1)
+  if (db.prepare('PRAGMA user_version').get().user_version > 2)
     throw Error('Database schema newer than server');
   db.exec(`BEGIN IMMEDIATE;
  CREATE TABLE IF NOT EXISTS players(
@@ -37,9 +37,16 @@ function openProfiles(file) {
  player TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE, id TEXT NOT NULL,
  revision INTEGER NOT NULL, PRIMARY KEY(player,id)
  ) STRICT;
- PRAGMA user_version=1;
+
  COMMIT;`);
   const pool = simulations();
+  let shop;
+  try {
+    shop = require('./shop')(db, atomic, fail, options);
+  } catch (err) {
+    db.close();
+    throw err;
+  }
   const sql = (q) => db.prepare(q);
   function atomic(fn) {
     db.exec('BEGIN IMMEDIATE');
@@ -58,7 +65,13 @@ function openProfiles(file) {
       'SELECT id,name,revision,modified,score,victories,state,checkpoint FROM players WHERE id=?',
     ).get(id);
     if (!row) fail(401, 'login');
-    return { ...row, state: JSON.parse(row.state), checkpoint: JSON.parse(row.checkpoint) };
+    const rights = shop.rights(id);
+    return {
+      ...row,
+      rights,
+      state: World.read(JSON.parse(row.state), rights),
+      checkpoint: JSON.parse(row.checkpoint),
+    };
   }
   function register(name, folded, password, recovery, guest) {
     let state = World.fresh();
@@ -153,7 +166,12 @@ function openProfiles(file) {
       if (snapshot.duplicate) return snapshot;
       if (!run || typeof run.id !== 'string' || (kind === 'fight' && run.id !== op.id)) fail(400, 'replay');
       if (sql('SELECT id FROM commands WHERE player=? AND id=?').get(id, run.id)) fail(409, 'finished');
-      result = await pool.run({ run, state: snapshot.state, checkpoint: kind === 'checkpoint' });
+      result = await pool.run({
+        run,
+        state: snapshot.state,
+        rights: snapshot.rights,
+        checkpoint: kind === 'checkpoint',
+      });
       if (!result) fail(422, 'replay');
     }
     return atomic(() => {
@@ -167,7 +185,7 @@ function openProfiles(file) {
           if (checkpoint?.id === run.id && checkpoint.steps > run.steps) fail(409, 'changed');
           checkpoint = { id: run.id, v: 1, setup: run.setup, n: run.n, steps: run.steps, moves: run.moves };
         } else {
-          if (result.won) {
+          if (result.won && World.ranked(p.state)) {
             const best = sql('SELECT score FROM results WHERE player=? AND level=?').get(id, run.n);
             if (!best || best.score < result.score) {
               sql(
@@ -191,7 +209,7 @@ function openProfiles(file) {
         s.levels[i]++;
         checkpoint = null;
       } else if (kind === 'equip') {
-        if (!['hero', 'weapon', 'relic'].includes(op.slot) || !Number.isInteger(op.value))
+        if (!['hero', 'weapon', 'relic', 'rune'].includes(op.slot) || !Number.isInteger(op.value))
           fail(400, 'command');
         s[op.slot] = op.value;
         checkpoint = null;
@@ -202,7 +220,7 @@ function openProfiles(file) {
       } else fail(400, 'command');
       let canonical;
       try {
-        canonical = World.read(s);
+        canonical = World.read(s, p.rights);
       } catch {
         fail(400, 'save');
       }
@@ -217,6 +235,7 @@ function openProfiles(file) {
     });
   }
   return {
+    shop,
     find,
     profile,
     manage,

@@ -1,0 +1,204 @@
+'use strict';
+const { createHash, timingSafeEqual, randomUUID } = require('node:crypto');
+const World = require('../src/world');
+const sign = (...fields) => createHash('sha256').update(fields.join(':'), 'utf8').digest('hex');
+const secureUrl = (value) => {
+  try {
+    const u = new URL(value);
+    return u.protocol === 'https:' && !u.username && !u.password ? u.href : null;
+  } catch {
+    return null;
+  }
+};
+function setup(db, atomic, fail, { env = {}, origin }) {
+  const mode = env.DAWN_PAY_MODE || 'off',
+    demo = mode === 'demo',
+    test = mode === 'test';
+  const merchant = env.DAWN_RK_LOGIN,
+    prefix = test ? 'DAWN_RK_TEST_' : 'DAWN_RK_LIVE_';
+  const pass1 = env[prefix + 'PASSWORD1'],
+    pass2 = env[prefix + 'PASSWORD2'];
+  const operator = env.DAWN_SELLER,
+    support = env.DAWN_SUPPORT,
+    terms = secureUrl(env.DAWN_TERMS),
+    privacy = secureUrl(env.DAWN_PRIVACY);
+  const sponsored = !!(
+    env.DAWN_AD_TITLE &&
+    env.DAWN_AD_COPY &&
+    env.DAWN_AD_LABEL &&
+    secureUrl(env.DAWN_AD_URL)
+  );
+  if (!['off', 'demo', 'test', 'live', 'drain'].includes(mode)) throw Error('Unknown DAWN_PAY_MODE');
+  if (!demo && mode !== 'off' && (!merchant || !pass1 || !pass2 || pass1 === pass2))
+    throw Error('Robokassa credentials missing or invalid');
+  if (
+    mode === 'live' &&
+    (!secureUrl(origin) || env.DAWN_RECEIPTS !== 'confirmed' || !operator || !support || !terms || !privacy)
+  )
+    throw Error(
+      'Configure HTTPS, seller, support, terms, privacy and receipt service before enabling payments',
+    );
+  const ad = demo
+    ? {
+        title: 'Путеводитель по рунам',
+        copy: 'Соберите серию из 30 побед над врагами с руной Сияния, чтобы получить защиту.',
+        label: 'Демонстрация · без перехода',
+      }
+    : sponsored
+      ? {
+          title: env.DAWN_AD_TITLE,
+          copy: env.DAWN_AD_COPY,
+          label: env.DAWN_AD_LABEL,
+          url: secureUrl(env.DAWN_AD_URL),
+        }
+      : null;
+  db.exec(`BEGIN IMMEDIATE;
+  CREATE TABLE IF NOT EXISTS orders(
+    invoice INTEGER PRIMARY KEY AUTOINCREMENT, ref TEXT UNIQUE NOT NULL, player TEXT REFERENCES players(id) ON DELETE SET NULL,
+    sku TEXT NOT NULL, price INTEGER NOT NULL, mode TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','paid','revoked')),
+    created INTEGER NOT NULL, updated INTEGER NOT NULL
+  ) STRICT;
+  CREATE UNIQUE INDEX IF NOT EXISTS active_order ON orders(player,sku,mode) WHERE status IN ('pending','paid');
+  PRAGMA user_version=2;
+  COMMIT;`);
+  const query = (q) => db.prepare(q);
+  const ledger = demo || test ? mode : 'live';
+  if (query('SELECT 1 FROM orders WHERE mode<>? LIMIT 1').get(ledger))
+    throw Error('Use separate DAWN_DB files for demo, test and live orders.');
+  const enabled = mode !== 'off' && mode !== 'drain';
+  const rights = (id) =>
+    query("SELECT sku FROM orders WHERE player=? AND status='paid' AND mode=? ORDER BY sku")
+      .all(id, ledger)
+      .map((r) => r.sku);
+  function options(id) {
+    const history = id
+      ? query(
+          'SELECT invoice,sku,price,status,created FROM orders WHERE player=? AND mode=? ORDER BY invoice DESC LIMIT 12',
+        ).all(id, ledger)
+      : [];
+    return {
+      mode,
+      enabled,
+      operator,
+      support,
+      terms,
+      privacy,
+      history,
+      ad: id && rights(id).includes('ads') ? null : ad,
+      products: World.products,
+    };
+  }
+  function checkout(profile, sku, email) {
+    const item = World.products.find((p) => p[0] === sku);
+    if (!enabled || !item || (sku === 'ads' && !ad)) fail(400, 'unavailable');
+    if (World.access(profile.state, profile.rights, sku)) fail(409, 'owned');
+    if (
+      !demo &&
+      (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    )
+      fail(400, 'email');
+    const order = atomic(() => {
+      const now = Date.now();
+      query(
+        "INSERT OR IGNORE INTO orders(ref,player,sku,price,mode,status,created,updated) VALUES(?,?,?,?,?,'pending',?,?)",
+      ).run(randomUUID(), profile.id, sku, item[3], ledger, now, now);
+      return query("SELECT * FROM orders WHERE player=? AND sku=? AND mode=? AND status='pending'").get(
+        profile.id,
+        sku,
+        ledger,
+      );
+    });
+    if (!order || order.price !== item[3]) fail(409, 'pending');
+    if (demo) return { demo: true, invoice: order.invoice, ref: order.ref };
+    const amount = order.price.toFixed(2),
+      description = 'Стражи Рассвета · ' + item[1];
+    const receipt = encodeURIComponent(
+      JSON.stringify({ items: [{ name: description, quantity: 1, sum: order.price, tax: 'none' }] }),
+    );
+    return {
+      fields: {
+        MerchantLogin: merchant,
+        InvId: String(order.invoice),
+        OutSum: amount,
+        Description: description,
+        Email: email,
+        IsTest: test ? '1' : '0',
+        Culture: 'ru',
+        Encoding: 'utf-8',
+        Shp_order: order.ref,
+        Receipt: receipt,
+        SignatureValue: sign(merchant, amount, order.invoice, receipt, pass1, 'Shp_order=' + order.ref),
+      },
+    };
+  }
+  function transition(order, status) {
+    if (!order) fail(404, 'order');
+    if (order.status === status || order.status === 'revoked') return;
+    if (status === 'revoked' && order.status !== 'paid') fail(409, 'pending');
+    const now = Date.now();
+    query('UPDATE orders SET status=?,updated=? WHERE invoice=?').run(status, now, order.invoice);
+    if (!order.player) return;
+    const player = query('SELECT state,checkpoint FROM players WHERE id=?').get(order.player);
+    const state = JSON.parse(player.state),
+      checkpoint = JSON.parse(player.checkpoint);
+    let cancel = false;
+    if (status === 'revoked') {
+      if (order.sku === 'arms' && !World.ranked(state)) {
+        Object.assign(state, World.portable(state));
+        cancel = true;
+      }
+      if (order.sku === 'map' && checkpoint?.n > state.next && !World.access(state, [], 'map')) cancel = true;
+    }
+    query(
+      'UPDATE players SET revision=revision+1,modified=?,state=?,checkpoint=CASE WHEN ? THEN NULL ELSE checkpoint END WHERE id=?',
+    ).run(now, JSON.stringify(state), Number(cancel), order.player);
+  }
+  function demoConfirm(id, ref) {
+    if (!demo) fail(404, 'route');
+    return atomic(() =>
+      transition(query("SELECT * FROM orders WHERE ref=? AND player=? AND mode='demo'").get(ref, id), 'paid'),
+    );
+  }
+  function confirm(params) {
+    if (demo || mode === 'off') fail(404, 'route');
+    const data = new Map();
+    for (const [k, v] of params) {
+      const name = k.toLowerCase();
+      if (data.has(name) || (name.startsWith('shp_') && k !== 'Shp_order')) fail(400, 'payment');
+      data.set(name, v);
+    }
+    const inv = data.get('invid'),
+      amount = data.get('outsum'),
+      ref = data.get('shp_order'),
+      sig = data.get('signaturevalue');
+    if (
+      !/^[1-9]\d{0,14}$/.test(inv) ||
+      !/^\d{1,8}(?:\.0{1,6})?$/.test(amount) ||
+      !/^[a-f0-9]{64}$/i.test(sig || '') ||
+      !ref ||
+      !timingSafeEqual(
+        Buffer.from(sig, 'hex'),
+        Buffer.from(sign(amount, inv, pass2, 'Shp_order=' + ref), 'hex'),
+      ) ||
+      (data.has('istest') && data.get('istest') !== (test ? '1' : '0'))
+    )
+      fail(403, 'payment');
+    atomic(() => {
+      const order = query('SELECT * FROM orders WHERE invoice=? AND ref=? AND mode=?').get(
+        Number(inv),
+        ref,
+        ledger,
+      );
+      if (!order || order.price !== Number(amount)) fail(409, 'payment');
+      transition(order, 'paid');
+    });
+    return 'OK' + inv;
+  }
+  function revoke(invoice) {
+    return atomic(() =>
+      transition(query('SELECT * FROM orders WHERE invoice=? AND mode=?').get(invoice, ledger), 'revoked'),
+    );
+  }
+  return { options, rights, checkout, confirm, demoConfirm, revoke };
+}
+module.exports = setup;

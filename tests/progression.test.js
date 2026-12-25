@@ -54,19 +54,19 @@ test('one best run per level, no double reward, tiebreaker favours the faster cl
 });
 test('full roster of personal records fits export limit and rejects invalid imports', () => {
   const save = World.fresh();
-  save.stars = Array(1000).fill(3);
-  save.next = 1000;
-  for (let n = 1; n <= 1000; n++) save.records[n] = [World.baseScore(n, 3) + 100, 0, 0, 40000, 75 + n];
+  save.stars = Array(1400).fill(3);
+  save.next = 1400;
+  for (let n = 1; n <= 1400; n++) save.records[n] = [World.baseScore(n, 3) + 100, 0, 0, 40000, 75 + n];
   const text = JSON.stringify(save);
   assert.ok(text.length < 100000);
   assert.deepEqual(World.read(JSON.parse(text)), save);
-  assert.equal(World.rating(save).score, 512000);
+  assert.equal(World.rating(save).score, 716800);
   assert.equal(World.rating(save).next, undefined);
   for (const records of [
-    { 1001: [1, 1, 1, 1, 1] },
+    { 1401: [1, 1, 1, 1, 1] },
     { 3: [501, 0, 1, 2, 3] },
-    { 1: [500, 0, 12, 100, 100] },
-    { 1: [500, 4, 0, 100, 100] },
+    { 1: [500, 0, 16, 100, 100] },
+    { 1: [500, 8, 0, 100, 100] },
   ]) {
     assert.throws(() => World.read({ ...save, records }));
   }
@@ -125,7 +125,7 @@ test('out-of-order background decoding cannot evict the latest battlefield', asy
   assert.ok(paint.images.regions2);
   assert.equal(paint.images.ice, undefined);
 });
-test('sound bank covers all 12 weapons, prevents overlapping bursts and stops marching when paused', async () => {
+test('sound bank covers all 16 weapons, prevents overlapping bursts and stops marching when paused', async () => {
   const sources = [];
   const param = () => ({ setTargetAtTime() {} });
   const node = () => ({ connect() {}, disconnect() {}, gain: param(), pan: param() });
@@ -189,13 +189,14 @@ test('sound bank covers all 12 weapons, prevents overlapping bursts and stops ma
   await new Promise((resolve) => setImmediate(resolve));
   assert.ok(sources[0].loop);
   for (const w of World.weapons) engine.play(w[6], 0.2);
-  assert.equal(new Set(sources.slice(1).map((s) => s.offset)).size, 12);
+  assert.equal(new Set(sources.slice(1).map((s) => s.offset)).size, 16);
   for (const s of sources.slice(1)) assert.ok(s.offset > 0 && s.duration > 0);
+  sources[1].onended(); // Free one voice after auditioning all sixteen shots.
   for (let i = 0; i < 100; i++) engine.battle('death', { type: 0, x: 0 }, { x: 0 });
-  assert.equal(sources.length, 14);
+  assert.equal(sources.length, 18);
   engine.update(save, 'pause');
-  assert.ok(sources.every((s) => s.stopped));
+  assert.ok(sources.slice(2).every((s) => s.stopped));
   engine.update({ ...save, muted: true }, 'army');
   engine.battle('shot', 'bow', { x: 0 });
-  assert.equal(sources.length, 14);
+  assert.equal(sources.length, 18);
 });

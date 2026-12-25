@@ -13,15 +13,17 @@ const types = {
 const { openProfiles } = require('./server/profile');
 const api = require('./server/api');
 const dbPath = process.env.DAWN_DB || path.join(__dirname, 'data', 'players.sqlite');
-function createServer({ file = dbPath, origin = process.env.PUBLIC_ORIGIN } = {}) {
-  const store = openProfiles(file);
+function createServer({ file = dbPath, origin = process.env.PUBLIC_ORIGIN, env = {} } = {}) {
+  if (['demo', 'test'].includes(env.DAWN_PAY_MODE) && file !== ':memory:' && !env.DAWN_DB)
+    throw Error('A separate DAWN_DB is required for test orders');
+  const store = openProfiles(file, { origin, env });
   const handle = api(store, origin);
   const server = http.createServer((req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+      "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://auth.robokassa.ru; object-src 'none'",
     );
     if (req.url.startsWith('/api/')) return handle(req, res, req.url.split('?')[0]);
     if (!['GET', 'HEAD'].includes(req.method)) return res.writeHead(405).end();
@@ -61,7 +63,7 @@ module.exports = { createServer };
 if (require.main === module) {
   process.umask(0o077);
   const port = Number(process.env.PORT || 3000);
-  const server = createServer();
+  const server = createServer({ env: process.env });
   server.listen(port, process.env.HOST || '0.0.0.0', () => console.log('Dawn — port ' + port));
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.close());
 }

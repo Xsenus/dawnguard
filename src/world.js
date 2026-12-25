@@ -71,6 +71,34 @@ const World = (() => {
       3,
       'Здесь начинается ночь, поглотившая десять земель. Свергните Владыку и верните рассвет.',
     ],
+    [
+      'Дворцы прилива',
+      'Нарха, мать глубин',
+      'regions3',
+      0,
+      'Город под водой пробудился. Избегайте встречных волн, пока кракен не сомкнул щупальца.',
+    ],
+    [
+      'Багровые пики',
+      'Харг, ледяной таран',
+      'regions3',
+      1,
+      'Под знамёнами горных кланов идёт мамонт в ледяной броне. Уходите в сторону от его разгона.',
+    ],
+    [
+      'Сады полудня',
+      'Хепри, пожиратель солнца',
+      'regions3',
+      2,
+      'Древние зеркала собирают солнечный свет. Найдите просвет между лучами золотого скарабея.',
+    ],
+    [
+      'Обсерватория звёзд',
+      'Астреон, последний страж',
+      'regions3',
+      3,
+      'Осколки небесного свода падают на мост. Пройдите сквозь созвездие ударов и зажгите маяк.',
+    ],
   ];
   const heroes = [
     [
@@ -113,6 +141,46 @@ const World = (() => {
       11,
       '#ff9945',
     ],
+    [
+      'Нерисса',
+      'Владычица моря',
+      40,
+      'Девятый вал',
+      'Отбрасывает орду, замедляет врагов на 4 с и дарует 3 с защиты.',
+      0,
+      16,
+      '#65fff1',
+    ],
+    [
+      'Каэл',
+      'Белый тигр',
+      80,
+      'Клык бури',
+      'Наносит тройной удар, добивает раненых орков и на 5 с усиливает залпы на 55%.',
+      0,
+      17,
+      '#ff746f',
+    ],
+    [
+      'Солара',
+      'Жрица света',
+      160,
+      'Солнечный круг',
+      'Семь секунд исцеляет отряд и каждую секунду обжигает всех врагов.',
+      0,
+      18,
+      '#ffda67',
+    ],
+    [
+      'Орион',
+      'Страж звёзд',
+      300,
+      'Звёздный узел',
+      'Стягивает врагов к центру, на 3 с останавливает время для орды и вызывает 48 звёздных стрел.',
+      0,
+      19,
+      '#cf9aff',
+    ],
   ];
   // name, unlock level, effect, attacks/second, simultaneous bolts, tint, effect type
   const weapons = [
@@ -152,6 +220,42 @@ const World = (() => {
       '#ffab54',
       'flame',
     ],
+    [
+      'Зов глубин',
+      150,
+      'Три водяных копья. Волна отбрасывает и замедляет ближайших врагов.',
+      3.1,
+      3,
+      '#40fff1',
+      'tide',
+    ],
+    [
+      'Алый клык',
+      250,
+      'Взмах рассекает ряды. Враги с запасом здоровья ниже 40% получают двойной урон.',
+      2.6,
+      2,
+      '#ff7165',
+      'fang',
+    ],
+    [
+      'Диск полудня',
+      450,
+      'Пылающий диск перескакивает между врагами и лечит героя при попадании.',
+      3.4,
+      2,
+      '#ffe173',
+      'halo',
+    ],
+    [
+      'Глефа ночи',
+      750,
+      'Пять осколков оставляют метки. Третья метка взрывается, поражая соседей.',
+      3.6,
+      5,
+      '#c69bff',
+      'nova',
+    ],
   ];
   const troops = [
     ['Орк', 1, 1, 1],
@@ -175,6 +279,10 @@ const World = (() => {
     ['Перья змея', '+2 орла', 11],
     ['Кровь дракона', '+2 гнома и +14% урона', 15],
     ['Венец рассвета', 'Щит на 12 с, +3 орла и +3 мага', 10],
+    ['Слеза океана', 'Щит на 8 с и +5 магов', 16],
+    ['Сердце тигра', '+80 здоровья и +3 рыцаря', 17],
+    ['Око дня', '+25% урона и +4 орла', 18],
+    ['Звезда маяка', '+35% к скорости и 100 звёздных стрел', 19],
   ];
   const upgrades = [
     ['Сила оружия', '+7% к урону отряда', 0, 80, 60, 55],
@@ -183,6 +291,49 @@ const World = (() => {
     ['Латы героя', '+8 к здоровью', 7, 45, 65, 58],
     ['Древняя магия', '−0,4 с. ожидания умения', 10, 10, 250, 180],
   ];
+  const limit = regions.length * 100;
+  const runes = [
+    ['Без руны', 1, 'Исходные свойства оружия'],
+    ['Прилив', 3, 'Каждый пятый залп восстанавливает 3% здоровья.'],
+    ['Ярость', 9, 'Каждый четвёртый залп наносит на 65% больше урона.'],
+    ['Сияние', 20, 'Каждые 30 убийств подряд дают щит на 1,5 с.'],
+    ['Эхо', 45, 'Каждый шестой залп вызывает 8 звёздных стрел.'],
+  ];
+  const products = [
+    ['ads', 'Тихий поход', 'Отключить рекламные паузы', 99, 150],
+    ['map', 'Вольный путь', 'Экспедиции на любой из 1 400 уровней', 199, 100],
+    ['arms', 'Арсенал', 'Все 16 видов оружия и 4 руны', 149, 0],
+  ];
+  const starsOf = (s) => s.stars.reduce((sum, x) => sum + x, 0);
+  function access(s, rights, sku) {
+    if (rights?.includes(sku)) return true;
+    if (sku === 'arms') return s.next >= weapons.at(-1)[1];
+    const gate = products.find((p) => p[0] === sku);
+    return !!gate && starsOf(s) >= gate[4];
+  }
+  // An expedition borrows what a player can afford with guaranteed first-win
+  // gold only. No account purchases, random drops or retries enter this table.
+  const loans = [[0, 0, 0, 0, 0]];
+  let balance = 0;
+  function expedition(n) {
+    while (loans.length < n) {
+      const prev = loans.length;
+      const levels = loans[prev - 1].slice(),
+        weights = [2, 1.3, 1.1, 1.25, 1];
+      balance += stage(prev).gold;
+      for (;;) {
+        let choice = -1;
+        for (let i = 0; i < levels.length; i++) {
+          if (levels[i] >= upgrades[i][3] || cost(i, levels[i]) > balance) continue;
+          if (choice < 0 || levels[i] / weights[i] < levels[choice] / weights[choice]) choice = i;
+        }
+        if (choice < 0) break;
+        balance -= cost(choice, levels[choice]++);
+      }
+      loans.push(levels);
+    }
+    return { levels: loans[n - 1].slice(), weapon: weapons.findLastIndex((w) => w[1] <= n) };
+  }
   const modes = [
     'Натиск',
     'Охота стаи',
@@ -204,7 +355,7 @@ const World = (() => {
     };
   }
   function stage(n) {
-    if (!Number.isInteger(n) || n < 1 || n > 1000) throw RangeError('1…1000');
+    if (!Number.isInteger(n) || n < 1 || n > limit) throw RangeError('1…1400');
     const chapter = Math.floor((n - 1) / 100),
       region = regions[chapter];
     const tier = n % 100 === 0 ? 3 : n % 10 === 0 ? 2 : 1,
@@ -219,7 +370,17 @@ const World = (() => {
       seed: Math.imul(n, 37201913) + 61,
       boss:
         tier === 3 ? region[1] : tier === 2 ? bosses[mask] : ['Громила', 'Кровавый клык', 'Камнелом'][n % 3],
-      bossSprite: tier === 1 ? [8, 9, 11][n % 3] : tier === 2 ? 12 + mask : chapter === 9 ? 15 : chapter,
+      bossSprite:
+        tier === 1
+          ? [8, 9, 11][n % 3]
+          : tier === 2
+            ? 12 + mask
+            : chapter >= 10
+              ? chapter - 2
+              : chapter === 9
+                ? 15
+                : chapter,
+      hazard: chapter < 10 ? null : ['Прилив', 'Лавина', 'Зной', 'Звездопад'][chapter - 10],
       count: 75 + n,
       seconds: 24 + Math.sqrt(n) * 1.03,
       speed: 0.129 + n * 0.000054,
@@ -283,6 +444,8 @@ const World = (() => {
     [220000, 'Маршал'],
     [340000, 'Хранитель'],
     [475000, 'Легенда Рассвета'],
+    [600000, 'Страж небес'],
+    [710000, 'Хранитель маяка'],
   ];
   function baseScore(n, stars) {
     return stars ? 100 + stars * 100 + (n % 100 === 0 ? 300 : n % 10 === 0 ? 100 : 0) : 0;
@@ -307,6 +470,8 @@ const World = (() => {
     hero: 0,
     weapon: 0,
     relic: -1,
+    rune: 0,
+    expeditions: {},
     music: true,
     fx: true,
     shake: true,
@@ -317,7 +482,14 @@ const World = (() => {
     volumes: { music: 55, fx: 75, menu: 70, ambient: 42 },
     quality: 'auto',
   });
-  function read(o) {
+  const ranked = (s) => weapons[s.weapon][1] <= s.next && runes[s.rune || 0][1] <= s.next;
+  function portable(s) {
+    const data = { ...s };
+    if (weapons[s.weapon]?.[1] > s.next) data.weapon = 0;
+    if (runes[s.rune]?.[1] > s.next) data.rune = 0;
+    return data;
+  }
+  function read(o, rights = []) {
     if (!o || o.version !== 1 || !Array.isArray(o.stars) || !Array.isArray(o.levels))
       throw Error('Неверный формат');
     const data = fresh();
@@ -326,14 +498,24 @@ const World = (() => {
       return n;
     };
     data.stars = Array.from(o.stars, (s) => valid(s, 3, 1));
-    data.next = Math.min(1000, valid(data.stars.length, 1000) + 1);
+    data.next = Math.min(limit, valid(data.stars.length, limit) + 1);
     data.levels = upgrades.map((u, i) => valid(o.levels[i], u[3]));
     data.relic = valid(o.relic ?? -1, Math.floor(data.stars.length / 100) - 1, -1);
     data.gold = valid(o.gold, 1e12);
     data.kills = valid(o.kills, 1e12);
     data.hero = valid(o.hero, heroes.length - 1);
     data.weapon = valid(o.weapon, weapons.length - 1);
-    if (heroes[data.hero][2] > data.next || weapons[data.weapon][1] > data.next)
+    data.rune = valid(o.rune ?? 0, runes.length - 1);
+    for (const [key, val] of Object.entries(o.expeditions ?? {})) {
+      const n = valid(Number(key), limit, 1);
+      if (String(n) !== key) throw Error('Экспедиция');
+      data.expeditions[n] = valid(val, 3, 1);
+    }
+    if (
+      heroes[data.hero][2] > data.next ||
+      (!access(data, rights, 'arms') &&
+        (weapons[data.weapon][1] > data.next || runes[data.rune][1] > data.next))
+    )
       throw Error('Недоступный предмет');
     for (let k of ['music', 'fx', 'shake', 'tips']) data[k] = o[k] !== false;
     data.muted = o.muted === true;
@@ -366,6 +548,14 @@ const World = (() => {
     return data;
   }
   return {
+    limit,
+    runes,
+    products,
+    ranked,
+    starsOf,
+    access,
+    portable,
+    expedition,
     ranks,
     baseScore,
     bestScore,

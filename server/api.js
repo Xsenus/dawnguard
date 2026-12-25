@@ -59,6 +59,30 @@ function api(store, origin) {
       res.end(JSON.stringify(out));
     };
     try {
+      if (url.startsWith('/api/payment/')) {
+        if (req.method !== 'POST') fail(405, 'method');
+        if (['/api/payment/success', '/api/payment/fail'].includes(url)) {
+          req.resume();
+          return res
+            .writeHead(303, {
+              Location: url.endsWith('success') ? '/?payment=return' : '/?payment=cancel',
+              'Cache-Control': 'no-store',
+            })
+            .end();
+        }
+        if (url !== '/api/payment/result') fail(404, 'route');
+        if (req.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded')
+          fail(415, 'payment');
+        let total = 0;
+        const chunks = [];
+        for await (const part of req) {
+          total += part.length;
+          if (total > 16384) fail(413, 'size');
+          chunks.push(part);
+        }
+        const receipt = store.shop.confirm(new URLSearchParams(Buffer.concat(chunks).toString('utf8')));
+        return res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }).end(receipt);
+      }
       if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site']))
         fail(403, 'origin');
       if (origin && req.headers.origin && req.headers.origin !== origin) fail(403, 'origin');
@@ -80,6 +104,7 @@ function api(store, origin) {
       const hash = token && digest(token),
         id = hash && store.resolve(hash);
       if (req.method === 'GET') {
+        if (url === '/api/shop') return send(200, store.shop.options(id));
         if (url === '/api/revision') return send(200, { profile: id ? store.revision(id) : null });
         if (url === '/api/me') return send(200, { profile: id ? store.profile(id) : null });
         if (url === '/api/leaderboard') return send(200, store.leaderboard(id));
@@ -91,6 +116,14 @@ function api(store, origin) {
         if (hash) store.logout(hash);
         cookie('');
         return send(200, { ok: true });
+      }
+      if (url === '/api/checkout' || url === '/api/demo') {
+        if (!id || data.player !== id) fail(401, 'login');
+        limit('order:' + id, 15);
+        if (url === '/api/checkout')
+          return send(200, store.shop.checkout(store.profile(id), data.sku, data.email));
+        store.shop.demoConfirm(id, data.ref);
+        return send(200, { profile: store.profile(id) });
       }
       if (url === '/api/sync') {
         if (!id) fail(401, 'login');

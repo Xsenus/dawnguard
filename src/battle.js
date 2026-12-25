@@ -1,6 +1,19 @@
 'use strict';
-const Battle = (({ clamp, stage, army, random, weapons, heroes, troops, baseScore, bestScore, rating }) => {
-  const dist = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) * 2);
+const Battle = (({
+  limit,
+  expedition,
+  clamp,
+  stage,
+  army,
+  random,
+  weapons,
+  heroes,
+  troops,
+  baseScore,
+  bestScore,
+  rating,
+}) => {
+  const dist2 = (a, b) => (a.x - b.x) ** 2 + 4 * (a.y - b.y) ** 2;
   // The simulation owns these arrays. Compact them without allocating a new array every tick.
   function retain(list, keep) {
     let write = 0;
@@ -26,7 +39,8 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops, baseScor
       pick = (a) => a[Math.floor(r() * a.length)];
     const list = [];
     for (let i = 0, t = 0; t < l.seconds; t += 4.35 - l.n * 0.00058, i++) {
-      const number = () => (r() < 0.43 ? ['mul', r() < 0.23 ? 3 : 2] : ['add', 5 + Math.floor(r() * 11)]);
+      const number = () =>
+        r() < 0.43 ? ['mul', r() < 0.23 ? 3 : 2] : ['add', 5 + Math.floor(r() * (l.n > 1000 ? 15 : 11))];
       const ally = () => [pick(['mage', 'eagle', 'guard', 'dwarf']), 1 + Math.floor(r() * 3)];
       const effect = () =>
         pick([
@@ -42,11 +56,12 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops, baseScor
           ['mage', 2],
           ['eagle', 2],
         ];
-      else if (i === 2) pair = [effect(), ['weapon', 1 + Math.floor(r() * 11)]];
+      else if (i === 2) pair = [effect(), ['weapon', 1 + Math.floor(r() * (l.n > 1000 ? 15 : 11))]];
       else if (i > 2) {
         if (r() < 0.7) pair[Math.floor(r() * 2)] = effect();
         if (l.n >= 3 && r() < 0.32) pair[Math.floor(r() * 2)] = ['drain', 4 + Math.floor(r() * 16)];
-        if (l.n >= 5 && r() < 0.3) pair[Math.floor(r() * 2)] = ['weapon', Math.floor(r() * 12)];
+        if (l.n >= 5 && r() < 0.3)
+          pair[Math.floor(r() * 2)] = ['weapon', Math.floor(r() * (l.n > 1000 ? 16 : 12))];
         if (r() < 0.07) pair[1] = ['mul', 5];
       }
       if (i === 0)
@@ -81,6 +96,12 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops, baseScor
   class Combat {
     constructor(n, save, emit = () => {}) {
       const l = (this.level = stage(n));
+      this.away = n > save.next;
+      if (this.away) save = { ...save, ...expedition(n) };
+      this.rune = save.rune || 0;
+      this.solar = this.rage = this.pulse = 0;
+      this.hazardTimer = 8;
+      this.hazardCount = 0;
       this.schedule = army(l);
       this.gateIndex = 0;
       this.r = random(l.seed ^ 1736);
@@ -127,6 +148,23 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops, baseScor
       this.status = 'battle';
       this.boss = null;
       switch (this.relic) {
+        case 10:
+          this.shield = 8;
+          this.mage += 5;
+          break;
+        case 11:
+          this.maxHP += 80;
+          this.hp = this.maxHP;
+          this.guard += 3;
+          break;
+        case 12:
+          this.dmg += 0.25;
+          this.eagle += 4;
+          break;
+        case 13:
+          this.haste += 0.35;
+          this.rainCount = 100;
+          break;
         case 0:
           this.followers += 4;
           break;
@@ -271,13 +309,32 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops, baseScor
       this.skill = this.skillMax;
       this.notified = false;
       const h = this.hero;
-      const strike = this.power() * [1.65, 1.25, 1.45, 2][h];
+      const strike = this.power() * [1.65, 1.25, 1.45, 2, 1.6, 2.4, 1.25, 1.65][h];
       if (h === 0) this.frenzy = 5;
       if (h === 1) {
         this.shield += 6;
         this.hp = Math.min(this.maxHP, this.hp + this.maxHP * 0.35);
       }
+      if (h === 4) this.shield += 3;
+      if (h === 5) this.rage = 5;
+      if (h === 6) {
+        this.solar = 7;
+        this.pulse = 0;
+      }
+      if (h === 7) this.rainCount += 48;
       for (const u of this.units) {
+        if (h === 4 && !u.boss) {
+          u.frost = 4;
+          u.y = Math.max(0.035, u.y - 0.24);
+        }
+        if (h === 5) {
+          if (!u.boss && u.hp <= u.max * 0.4) this.damage(u, u.max * 2, 'skill');
+          else for (let j = 0; j < 2; j++) this.damage(u, strike * 0.35, 'skill');
+        }
+        if (h === 7) {
+          u.freeze = u.boss ? 1.5 : 3;
+          if (!u.boss) u.x *= 0.18;
+        }
         if (h === 2) u.freeze = u.boss ? 2 : 5;
         if (h === 3) {
           u.dot += strike * 0.48;
@@ -313,6 +370,10 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops, baseScor
       if (u.hp <= 0) {
         this.kills++;
         this.longest = Math.max(this.longest, ++this.streak);
+        if (this.rune === 3 && this.streak % 30 === 0) {
+          this.shield += 1.5;
+          this.emit('rune', 3);
+        }
         this.emit('death', u);
         if (u.boss) {
           this.threats.length = 0;
@@ -391,6 +452,21 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops, baseScor
             mark(0.71, 0.35, 0.9);
             mark(-0.71, 0.35, 0.9);
             mark(0, 0.48, 1.8);
+            break;
+          case 10:
+            for (let i = 0; i < 3; i++)
+              for (const side of [-1, 1]) mark(side * (0.76 - 0.34 * i), 0.24, i * 0.6, 32);
+            break;
+          case 11:
+            mark(this.x, 0.5, 0, 46);
+            mark(-this.x, 0.47, 0.86, 39);
+            break;
+          case 12:
+            for (const x of [-0.7, 0, 0.7]) mark(x, 0.24, 0, 28);
+            for (const x of [-0.35, 0.35]) mark(x, 0.31, 0.8, 33);
+            break;
+          case 13:
+            for (const [i, x] of [0.6, -0.3, 0, 0.3, -0.6].entries()) mark(x, 0.36, i * 0.43, 39);
             break;
           case 9:
             for (let i = 0; i < 4; i++) mark(i % 2 ? 0.46 : -0.46, 0.55, i * 0.74, 37);
@@ -521,7 +597,23 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops, baseScor
         strength = this.power() / speed;
       const count = Math.max(volley, Math.min(12, Math.ceil(this.followers / 6)));
       const total = count;
-      const damage = strength * (1 + this.weapon * 0.04) * (k === 'bow' && this.volley % 4 === 3 ? 2 : 1);
+      const proc = this.volley + 1;
+      if (this.rune === 1 && proc % 5 === 0) {
+        this.hp = Math.min(this.maxHP, this.hp + 0.03 * this.maxHP);
+        this.emit('rune', 1);
+      }
+      if (this.rune === 4 && proc % 6 === 0) {
+        this.rainCount += 8;
+        this.emit('rune', 4);
+      }
+      const fury = this.rune === 2 && proc % 4 === 0;
+      if (fury) this.emit('rune', 2);
+      const damage =
+        strength *
+        (1 + this.weapon * 0.04) *
+        (fury ? 1.65 : 1) *
+        (this.rage > 0 ? 1.55 : 1) *
+        (k === 'bow' && this.volley % 4 === 3 ? 2 : 1);
       this.charge();
       this.volley++;
       for (let j = 0; j < total; j++) {
@@ -542,28 +634,38 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops, baseScor
         if (!u) return;
       }
       const { kind: k, d } = p;
-      this.damage(u, d, k);
+      if (k === 'halo') this.hp = Math.min(this.maxHP, this.hp + 0.21);
+      if (k === 'tide' && !u.boss) {
+        u.y = Math.max(0.035, u.y - 0.035);
+        u.frost = 1.2;
+      }
+      if (k === 'nova') u.marks = ((u.marks || 0) + 1) % 3;
+      this.damage(u, d * (k === 'fang' && u.hp < u.max * 0.4 ? 2 : k === 'nova' && !u.marks ? 2.5 : 1), k);
       this.emit('impact', { u, p });
       if (k === 'venom' || k === 'flame' || k === 'sun') {
         u.dot += d * 0.42;
         u.burn = 2.15;
         if (k === 'flame') this.hp = Math.min(this.maxHP, this.hp + 0.16);
       }
-      if (k === 'bow' || k === 'venom' || k === 'sun') return;
+      if ((k === 'bow' || k === 'venom' || k === 'sun') && this.level.n <= 1000) return;
       if (k === 'moon') this.damage(u, d * 0.42, k);
       if (k === 'ice') u.frost = 2;
       if (k === 'stun' && !u.boss) u.freeze = 0.75;
-      const chain = k === 'chain' || k === 'bounce' || k === 'moon';
-      let left = k === 'chain' ? 4 : k === 'pierce' ? 6 : chain ? 2 : 8;
+      const chain = k === 'halo' || k === 'chain' || k === 'bounce' || k === 'moon';
+      let left = k === 'halo' ? 5 : k === 'chain' ? 4 : k === 'pierce' ? 6 : chain ? 2 : 8;
       let from = u;
       for (const v of this.units) {
         if (v === u || v.hp <= 0) continue;
         if (
           k === 'pierce'
             ? Math.abs(v.x - u.x) > 0.17 || v.y > u.y
-            : dist(v, from) > (chain ? 0.65 : k === 'rift' ? 0.55 : 0.39)
+            : dist2(v, from) > (chain ? 0.65 : k === 'rift' ? 0.55 : 0.39) ** 2
         )
           continue;
+        if (k === 'tide' && !v.boss) {
+          v.y = Math.max(0.035, v.y - 0.018);
+          v.frost = 0.8;
+        }
         if (k === 'ice') v.frost = 2;
         if (k === 'stun' && !v.boss) v.freeze = 0.65;
         if (k === 'rift' && !v.boss) v.x += (u.x - v.x) * 0.5;
@@ -571,7 +673,13 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops, baseScor
           this.emit('chain', { from, to: v, color: p.color });
           from = v;
         }
-        this.damage(v, d * (k === 'ice' ? 0.43 : k === 'pierce' ? 0.9 : 0.7), k);
+        this.damage(
+          v,
+          d *
+            (k === 'fang' && v.hp < v.max * 0.4 ? 2 : k === 'nova' && !u.marks ? 1.6 : 1) *
+            (k === 'ice' ? 0.43 : k === 'pierce' ? 0.9 : 0.7),
+          k,
+        );
         if (--left === 0) break;
       }
     }
@@ -579,7 +687,36 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops, baseScor
       if (this.status !== 'battle') return;
       this.time += dt;
       this.x += clamp(this.target - this.x, -2.8 * dt, 2.8 * dt);
-      for (const k of ['skill', 'shield', 'frenzy', 'immunity']) this[k] = Math.max(0, this[k] - dt);
+      this.skill = Math.max(0, this.skill - dt);
+      this.shield = Math.max(0, this.shield - dt);
+      this.frenzy = Math.max(0, this.frenzy - dt);
+      this.immunity = Math.max(0, this.immunity - dt);
+      if (this.rage > 0) this.rage -= dt;
+      if (this.solar > 0) {
+        this.solar -= dt;
+        if ((this.pulse -= dt) <= 0) {
+          this.pulse = 1.01;
+          this.hp = Math.min(this.maxHP, this.hp + 0.045 * this.maxHP);
+          const power = this.power() * 0.36;
+          for (const u of this.units) this.damage(u, power, 'skill');
+          this.emit('sunwave');
+        }
+      }
+      if (this.level.hazard && !this.boss && (this.hazardTimer -= dt) <= 0 && this.waveTimer > 1.5) {
+        const side = ++this.hazardCount % 2 ? 1 : -1;
+        this.waveTimer = Math.max(this.waveTimer, 3.8);
+        this.hazardTimer = 11 - (this.level.n - 1000) * 0.006;
+        // A visible safe side alternates with every surge.
+        const type = this.level.chapter;
+        if (type === 10) this.warn(side * 0.45, 0.54, 1.7, 24, null);
+        if (type === 11)
+          for (let i = 0; i < 3; i++) this.warn(side * (0.72 - i * 0.34), 0.27, 1.6 + i * 0.4, 23, null);
+        if (type === 12) for (const x of [-0.62, 0.62]) this.warn(x, 0.37, 1.45, 26, null);
+        if (type === 13)
+          for (let i = 0; i < 4; i++)
+            this.warn(side * (i % 2 ? 0.54 : -0.54), 0.38, 1.45 + i * 0.58, 27, null);
+        this.emit('hazard', this.level.hazard);
+      }
       if (this.skill === 0 && !this.notified) {
         this.notified = true;
         this.emit('ready');
@@ -591,7 +728,7 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops, baseScor
         this.warn(this.x, 0.21 + 0.00015 * l.n, 1.65 - l.n * 0.0006, 13 + l.n * 0.014, null);
         if (l.n >= 15) this.warn(this.x < 0 ? 0.61 : -0.61, 0.21, 1.55, 14, null);
         if (l.n > 150 && l.mode % 2) this.warn(this.x * 0.6, 0.29, 2.1, 18, null);
-        this.waveTimer = (l.mode === 3 ? 4 : 6.7) - l.n * 0.0019;
+        this.waveTimer = (l.mode === 3 ? 4 : 6.7) - Math.min(1000, l.n) * 0.0019;
       }
       for (const u of this.units) this.fight(u, dt);
       retain(this.threats, (a) => {
@@ -682,8 +819,13 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops, baseScor
       const gold =
         this.coins +
         Math.floor(l.gold * (won ? (first ? 1 : 0.48) : Math.min(0.4, (0.42 * this.kills) / l.count)));
-      save.gold += gold;
-      save.kills += this.kills;
+      if (!this.away) save.gold += gold;
+      if (!this.away) save.kills += this.kills;
+      if (this.away) {
+        if (won) save.expeditions[l.n] = Math.max(stars, save.expeditions[l.n] || 0);
+        this.status = 'settled';
+        return { away: true, won, first: false, stars, gold: 0, score: 0, gain: 0, promoted: false };
+      }
       const old = rating(save);
       const previous = bestScore(save, l.n);
       // A flawless run earns 100 extra points. Reinforcements cannot inflate this above the cap.
@@ -700,7 +842,7 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops, baseScor
         if (gain > 0 || (score === previous && (!prior || prior[3] > elapsed)))
           save.records[l.n] = [score, this.hero, this.startWeapon, elapsed, this.longest];
         save.stars[l.n - 1] = Math.max(stars, save.stars[l.n - 1] || 0);
-        save.next = Math.min(1000, save.stars.length + 1);
+        save.next = Math.min(limit, save.stars.length + 1);
       }
       this.status = 'settled';
       return { first, gold, stars, won, score, gain, promoted: rating(save).index > old.index };
