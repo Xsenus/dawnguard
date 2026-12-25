@@ -59,7 +59,11 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     created INTEGER NOT NULL, updated INTEGER NOT NULL
   ) STRICT;
   CREATE UNIQUE INDEX IF NOT EXISTS active_order ON orders(player,sku,mode) WHERE status IN ('pending','paid');
-  PRAGMA user_version=2;
+  CREATE TABLE IF NOT EXISTS ad_pacing(
+    player TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
+    wins INTEGER NOT NULL, last INTEGER NOT NULL
+  ) STRICT;
+  PRAGMA user_version=3;
   COMMIT;`);
   const query = (q) => db.prepare(q);
   const ledger = demo || test ? mode : 'live';
@@ -70,6 +74,33 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     query("SELECT sku FROM orders WHERE player=? AND status='paid' AND mode=? ORDER BY sku")
       .all(id, ledger)
       .map((r) => r.sku);
+  // Count only verified campaign wins, in the same transaction as the reward.
+  function victory(id, state) {
+    if (!ad || World.access(state, rights(id), 'ads')) return;
+    query('INSERT INTO ad_pacing VALUES(?,1,0) ON CONFLICT(player) DO UPDATE SET wins=min(wins+1,?)').run(
+      id,
+      World.adPolicy.wins,
+    );
+  }
+  function due(id) {
+    if (!ad || !id) return false;
+    const stat = query('SELECT wins,last FROM ad_pacing WHERE player=?').get(id);
+    return !!stat && World.dueAd(stat, Date.now());
+  }
+  function canShow(id) {
+    if (!ad) return false;
+    if (!id) return true;
+    const row = query('SELECT state FROM players WHERE id=?').get(id);
+    return !!row && !World.access(JSON.parse(row.state), rights(id), 'ads');
+  }
+  function claim(id) {
+    if (!ad) return null;
+    return atomic(() => {
+      if (!due(id) || !canShow(id)) return null;
+      query('UPDATE ad_pacing SET wins=0,last=? WHERE player=?').run(Date.now(), id);
+      return ad;
+    });
+  }
   function options(id) {
     const history = id
       ? query(
@@ -84,13 +115,14 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       terms,
       privacy,
       history,
-      ad: id && rights(id).includes('ads') ? null : ad,
+      ad: canShow(id) ? ad : null,
       products: World.products,
     };
   }
-  function checkout(profile, sku, email) {
+  function checkout(profile, sku, email, expectedPrice) {
     const item = World.products.find((p) => p[0] === sku);
     if (!enabled || !item || (sku === 'ads' && !ad)) fail(400, 'unavailable');
+    if (expectedPrice !== undefined && expectedPrice !== item[3]) fail(409, 'price');
     if (World.access(profile.state, profile.rights, sku)) fail(409, 'owned');
     if (
       !demo &&
@@ -199,6 +231,6 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       transition(query('SELECT * FROM orders WHERE invoice=? AND mode=?').get(invoice, ledger), 'revoked'),
     );
   }
-  return { options, rights, checkout, confirm, demoConfirm, revoke };
+  return { victory, due, claim, options, rights, checkout, confirm, demoConfirm, revoke };
 }
 module.exports = setup;

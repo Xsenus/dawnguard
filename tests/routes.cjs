@@ -32,4 +32,4 @@ for (let n = 1; n <= W.limit; n++) {
   assert.equal(b.finish(equipped).first, true);
 }
 assert.equal(equipped.stars.length, W.limit);
-console.log('Full Arsenal route cleared with Glaive and Echo from level 1.');
+console.log('Full Arsenal route cleared with Winter Scythe and Discharge from level 1.');

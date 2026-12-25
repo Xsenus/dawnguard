@@ -30,6 +30,7 @@ const Paint = (() => {
       ...names,
       l.region[2],
       ...(level >= 150 || save.hero >= 4 || save.weapon >= 12 || save.rune ? ['mythic'] : []),
+      ...(level >= 900 || save.hero >= 8 || save.weapon >= 16 ? ['sentinels'] : []),
       ...(l.tier === 3 && l.chapter < 9 ? ['lords'] : []),
     ];
     await Promise.all(requested.map(load));
@@ -185,7 +186,9 @@ const Paint = (() => {
     c.drawImage(bg, 0, 0, W, H);
     c.fillStyle =
       l.chapter >= 10
-        ? ['#7dfffb', '#f1feff', '#ffdb87', '#c1a8ff'][l.chapter - 10]
+        ? ['#7dfffb', '#f1feff', '#ffdb87', '#c1a8ff', '#a2ffb3', '#ffc7a6', '#ffa25c', '#b2efff'][
+            l.chapter - 10
+          ]
         : l.chapter === 4
           ? '#e1faff'
           : l.chapter === 3
@@ -194,7 +197,8 @@ const Paint = (() => {
     for (let i = 0; i < (economy ? 22 : 64); i++) {
       const [x, y, r, k] = motes[i];
       c.globalAlpha = 0.35 + 0.26 * Math.sin(k * 9 + b.time * 2);
-      const falling = l.chapter === 4 || l.chapter === 1 || l.chapter === 11;
+      const falling =
+        l.chapter === 4 || l.chapter === 1 || l.chapter === 11 || l.chapter === 15 || l.chapter === 17;
       c.beginPath();
       c.arc(
         x * W + 14 * Math.sin(b.time * 0.81 + r * 3),
@@ -207,7 +211,7 @@ const Paint = (() => {
     }
     c.globalAlpha = 1;
   }
-  const offsets = { guard: 0, horde: 16, relics: 32, mythic: 48 };
+  const offsets = { guard: 0, horde: 16, relics: 32, mythic: 48, sentinels: 64 };
   // Most soldiers occupy a small number of physical pixels. Cache one
   // antialiased raster per size band and draw it at native scale on the hot path.
   const soldiers = new Map();
@@ -218,10 +222,23 @@ const Paint = (() => {
     let stamp = soldiers.get(key);
     if (!stamp) {
       stamp = document.createElement('canvas');
-      stamp.width = stamp.height = px;
+      stamp.width = px;
+      stamp.height = px + Math.ceil(px * 0.18);
       const ctx = stamp.getContext('2d'),
         original = images[sheet],
         cell = original.width / 4;
+      // Stamp the contact shadow once. Drawing normal infantry now takes one blit.
+      const shade = ctx.createRadialGradient(px * 0.5, px, 0, px * 0.5, px, px * 0.49);
+      shade.addColorStop(0, '#080710dc');
+      shade.addColorStop(0.63, '#0e0a13a2');
+      shade.addColorStop(1, '#0c0a1000');
+      ctx.save();
+      ctx.translate(0, px);
+      ctx.scale(1, 0.3);
+      ctx.translate(0, -px);
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, px * 0.5, px, px);
+      ctx.restore();
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(
         original,
@@ -234,11 +251,12 @@ const Paint = (() => {
         px,
         px,
       );
+      if (soldiers.size >= 160) soldiers.delete(soldiers.keys().next().value);
       soldiers.set(key, stamp);
     }
     const tx = Math.round(x * ratio - px / 2),
       ty = Math.round(y * ratio - px);
-    c.drawImage(stamp, tx / ratio, ty / ratio, px / ratio, px / ratio);
+    c.drawImage(stamp, tx / ratio, ty / ratio, px / ratio, stamp.height / ratio);
   }
   function tile(sheet, idx, x, y, s) {
     const i = images[sheet],
@@ -329,10 +347,47 @@ const Paint = (() => {
     c.fillStyle = color;
     c.fillText(s, x, y, max);
   }
+  const panels = new Map();
+  function gatePanel(w, h, base, lightCol, lit) {
+    const key = base + String(lit) + String(economy);
+    let stamp = panels.get(key);
+    if (!stamp) {
+      stamp = document.createElement('canvas');
+      stamp.width = 568;
+      stamp.height = 192;
+      const q = stamp.getContext('2d');
+      q.translate(284, 168);
+      const back = q.createLinearGradient(0, -144, 0, 0);
+      back.addColorStop(0, base + 'ef');
+      back.addColorStop(0.66, base + 'bd');
+      back.addColorStop(1, lightCol + '70');
+      q.shadowColor = lightCol;
+      q.shadowBlur = economy ? 0 : lit ? 15 : 7;
+      q.lineWidth = lit ? 4 : 2;
+      q.strokeStyle = lightCol;
+      q.fillStyle = back;
+      q.beginPath();
+      q.moveTo(-256, 0);
+      q.lineTo(-256, -120);
+      q.lineTo(-184, -137);
+      q.lineTo(0, -144);
+      q.lineTo(184, -137);
+      q.lineTo(256, -120);
+      q.lineTo(256, 0);
+      q.closePath();
+      q.fill();
+      q.stroke();
+      panels.set(key, stamp);
+    }
+    c.drawImage(stamp, (-284 * w) / 512, (-168 * h) / 144, (568 * w) / 512, (192 * h) / 144);
+  }
   function gate(g, b) {
-    const y = screenY(g.y),
-      r = half(g.y),
-      u = Math.max(40, unit * scale(g.y)),
+    // Keep both choices readable below the HUD from the moment the gate appears.
+    const start = Math.min(0.35, Math.max(0.22, 145 / H));
+    const depth = start + ((g.y - 0.035) * (0.785 - start)) / 0.75;
+    const y = screenY(depth),
+      r = half(depth),
+      u = Math.max(40, unit * scale(depth)),
       w = r * 0.91;
     const h = Math.min(Math.max(54, u * 1.42), H * 0.17);
     g.options.forEach((o, i) => {
@@ -349,27 +404,7 @@ const Paint = (() => {
       const lit = (b.x >= 0 ? 1 : 0) === i;
       c.save();
       c.translate(x, y);
-      const back = c.createLinearGradient(0, -h, 0, 0);
-      back.addColorStop(0, base + 'ef');
-      back.addColorStop(0.66, base + 'bd');
-      back.addColorStop(1, lightCol + '70');
-      c.shadowColor = lightCol;
-      c.shadowBlur = economy ? 0 : lit ? 13 : 5;
-      c.lineWidth = lit ? 2.5 : 1.6;
-      c.strokeStyle = lightCol;
-      c.beginPath();
-      c.moveTo(-w / 2, 0);
-      c.lineTo(-w / 2, -h * 0.83);
-      c.lineTo(-w * 0.36, -h * 0.95);
-      c.lineTo(0, -h);
-      c.lineTo(w * 0.36, -h * 0.95);
-      c.lineTo(w / 2, -h * 0.83);
-      c.lineTo(w / 2, 0);
-      c.closePath();
-      c.fillStyle = back;
-      c.fill();
-      c.stroke();
-      c.shadowBlur = 0;
+      gatePanel(w, h, base, lightCol, lit);
       line(-w / 2, -3, w / 2, -3, lightCol, 1);
       for (const side of [-1, 1]) {
         const end = (side * w) / 2;
@@ -382,7 +417,13 @@ const Paint = (() => {
         }
       }
       if (o.kind === 'weapon')
-        tile(o.v >= 12 ? 'mythic' : 'relics', o.v >= 12 ? o.v - 8 : o.v, 0, -h * 0.38, h * 0.55);
+        tile(
+          o.v >= 16 ? 'sentinels' : o.v >= 12 ? 'mythic' : 'relics',
+          o.v >= 12 ? o.v - 8 : o.v,
+          0,
+          -h * 0.38,
+          h * 0.55,
+        );
       else words(a, 0, -h * 0.62, Math.min(h * 0.405, w * 0.27), '#fffce7', w * 0.93);
       words(t, 0, -h * 0.22, Math.max(12, Math.min(20, h * 0.21)), '#fffde5', w * 0.88);
       if (lit) {
@@ -409,16 +450,22 @@ const Paint = (() => {
     const phase = u.freeze > 0 ? 0 : b.time * (u.type === 4 ? 16 : 10) + u.id * 7;
     const step = Math.abs(Math.sin(phase));
     const idx = big ? l.bossSprite : u.type ? u.type + 3 : Math.floor(phase * 0.68) % 4;
-    shadowAt(x, y, s * 0.49, s * 0.145);
+    if (big || s * ratio > 112) shadowAt(x, y, s * 0.49, s * 0.145);
     if (u.frost > 0 || u.freeze > 0) light(x, y - s * 0.45, s * 0.79, '#75e0ff');
     if (u.dot > 0) light(x, y - s * 0.5, s * 0.66, '#ff6323');
-    if (big) light(x, y - s * 0.48, s * 0.78, l.tier === 3 ? '#ff7300' : '#95000b', 0.66);
+    if (big) {
+      const aura =
+        l.tier < 3 ? '#95000b' : ['#7df255', '#ff5544', '#ffbf40', '#459bfa'][l.chapter - 14] || '#ff7300';
+      light(x, y - s * 0.48, s * 0.78, aura, 0.52);
+    }
     const sheet =
-      big && l.tier === 3 && l.chapter >= 10
-        ? 'mythic'
-        : big && l.tier === 3 && l.chapter < 9
-          ? 'lords'
-          : 'horde';
+      big && l.tier === 3 && l.chapter >= 14
+        ? 'sentinels'
+        : big && l.tier === 3 && l.chapter >= 10
+          ? 'mythic'
+          : big && l.tier === 3 && l.chapter < 9
+            ? 'lords'
+            : 'horde';
     const elevation = step * s * (big ? 0.016 : 0.068);
     const recoil = Math.max(0, u.flash) * s;
     if (big && !reduced.matches) {
@@ -429,10 +476,10 @@ const Paint = (() => {
       c.rotate(Math.sin(phase * 0.4) * 0.025 + wind * 0.065);
       tile(sheet, idx, 0, 0, s * (1 + wind * 0.08));
       c.restore();
-      if (winding) light(x, y - s * 0.48, s * 0.57, '#ff440d', wind * 0.55);
+      if (winding) light(x, y - s * 0.48, s * 0.57, '#ff440d', wind * 0.26);
     } else if (big) tile(sheet, idx, x, y - elevation - recoil * 0.92, s);
     else soldier(sheet, idx, x, y - elevation - recoil * 0.92, s);
-    if (u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * 9);
+    if (u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * (big ? 2.4 : 9));
     if (!big && u.hp < u.max * 0.98 && s > 22) {
       const top = y - s * 1.07;
       c.fillStyle = '#220e16';
@@ -464,7 +511,7 @@ const Paint = (() => {
         base + (col - (Math.min(cols, amount - row * cols) - 1) * 0.5) * step + (row % 2 ? step * 0.12 : 0);
       let py = sy + s * (0.25 + row * 0.34) + Math.sin(i + b.time * 4) * 1.5;
       const sz = Math.min(unit * 0.85, step * 1.57);
-      shadowAt(px, py, sz * 0.4, sz * 0.16);
+      if (sz * ratio > 112) shadowAt(px, py, sz * 0.4, sz * 0.16);
       soldier('guard', Math.floor(b.time * 8 + i) % 4, px, py, sz);
     }
     for (const [j, key] of ['mage', 'guard', 'dwarf'].entries()) {
@@ -477,8 +524,39 @@ const Paint = (() => {
         tile('guard', [4, 5, 7][j], sx, sy + s * (i * 0.25 - 0.16 + j * 0.07), s * 0.78);
       }
     }
+    if (b.counter > 0) {
+      c.lineWidth = 2;
+      for (let j = 0; j < b.counter; j++)
+        oval(x, sy - s * (0.14 + j * 0.13), s * (0.68 + j * 0.08), s * 0.17, '#91ffdc', true);
+    }
+    if (b.turret > 0 || b.mirror > 0) {
+      for (const side of [-1, 1]) {
+        const px = x + side * s * 0.85;
+        if (b.turret > 0) {
+          c.save();
+          c.translate(px, sy - s * 0.24);
+          c.scale(-side, 1);
+          tile('sentinels', 10, 0, s * 0.14, s * 0.74);
+          c.restore();
+          if (b.turretTimer > 0.31) light(px - side * 0.26 * s, sy - s * 0.73, s * 0.45, '#ffb04e');
+        } else {
+          c.save();
+          c.globalAlpha = 0.5;
+          c.globalCompositeOperation = 'lighter';
+          const id = b.hero;
+          tile(
+            id >= 8 ? 'sentinels' : id >= 4 ? 'mythic' : 'guard',
+            id >= 4 ? id - 4 : id + 12,
+            px,
+            sy - s * 0.1,
+            s * 0.92,
+          );
+          c.restore();
+        }
+      }
+    }
     if (b.rune) {
-      const col = ['', '#87efff', '#ff6f56', '#ffdb54', '#d191ff'][b.rune];
+      const col = ['', '#87efff', '#ff6f56', '#ffdb54', '#d191ff', '#88ffc7', '#b2dbff'][b.rune];
       const a = reduced.matches ? 0 : b.time * 2;
       for (let j = 0; j < 2; j++) {
         const side = j ? 1 : -1;
@@ -506,7 +584,8 @@ const Paint = (() => {
       c.globalAlpha = 1 - 0.6 * fallTime;
     }
     if (!reduced.matches) c.rotate(lean * 0.105);
-    if (b.hero >= 4) tile('mythic', b.hero - 4, 0, 0, s * 1.28);
+    if (b.hero >= 8) tile('sentinels', b.hero - 4, 0, 0, s * 1.25);
+    else if (b.hero >= 4) tile('mythic', b.hero - 4, 0, 0, s * 1.28);
     else tile('guard', 12 + b.hero, 0, 0, s * 1.03);
     c.restore();
     if (recoil > 0) light(x, sy - s * 0.77, s * 0.42, World.weapons[b.weapon][5], recoil * 0.73);
@@ -542,7 +621,7 @@ const Paint = (() => {
     words(label, labelX, ty, f);
   }
   const clampSize = World.clamp;
-  const specials = { tide: 4, fang: 5, halo: 6, nova: 7 };
+  const specials = { tide: 4, fang: 5, halo: 6, nova: 7, lance: 9, sickle: 11 };
   function shot(p, b) {
     const x = screenX(p.x, p.y),
       y = screenY(p.y) - unit * scale(p.y) * 0.48;
@@ -556,10 +635,25 @@ const Paint = (() => {
     if (special && p.origin === 'hero') {
       c.save();
       c.translate(x, y);
-      const turn = p.kind === 'halo' ? b.time * 12 : Math.atan2(-dy, -dx) + Math.PI / 4;
+      const turn =
+        p.kind === 'sickle'
+          ? b.time * 16
+          : p.kind === 'halo'
+            ? b.time * 12
+            : Math.atan2(-dy, -dx) + Math.PI / 4;
       c.rotate(turn);
       light(0, 0, size * 0.8, p.color, 0.62);
-      tile('mythic', special, 0, size * 0.46, size * 0.92);
+      tile(special >= 8 ? 'sentinels' : 'mythic', special, 0, size * 0.46, size * 0.92);
+      c.restore();
+    } else if (p.kind === 'mortar') {
+      light(x, y, size * 0.8, '#ff6c26');
+      oval(x, y, size * 0.21, size * 0.21, '#441e16');
+      oval(x + 2, y - 2, size * 0.12, size * 0.12, '#ffc177');
+    } else if (p.kind === 'thorn') {
+      c.save();
+      c.translate(x, y);
+      c.rotate(Math.atan2(dy, dx));
+      oval(0, 0, size * 0.38, size * 0.075, '#caffad');
       c.restore();
     } else if (p.kind === 'flame' && p.origin === 'hero') {
       light(x, y, size * 0.7, '#ff560d', 0.92);
@@ -625,6 +719,7 @@ const Paint = (() => {
     light(px, py, unit * 0.48, '#ff4200');
     oval(px, py, unit * 0.075, unit * 0.112, '#ffeaa0');
   }
+  let lastBoss, lastSpark;
   function fx(event, v, b, effects) {
     function ring(px, py, col, s = 1) {
       particles.push({ x: px, y: py, col, s, ring: true, life: 0.36, max: 0.36 });
@@ -646,14 +741,28 @@ const Paint = (() => {
         particles.push(spark);
       }
     }
+    if (event === 'dodge') {
+      burst(b.x, 0.82, '#a8ffe1', 15);
+      ring(b.x, 0.82, '#5fffdc', 2);
+    }
     if (event === 'rune' || event === 'sunwave') {
-      const ink = event === 'sunwave' ? '#ffcd56' : ['', '#74f5ff', '#ff7968', '#ffcb5b', '#bd89ff'][v];
+      const ink =
+        event === 'sunwave'
+          ? '#ffcd56'
+          : ['', '#74f5ff', '#ff7968', '#ffcb5b', '#bd89ff', '#88ffc7', '#b2dbff'][v];
       ring(b.x, 0.81, ink, event === 'sunwave' ? 5 : 1.55);
       burst(b.x, 0.8, ink, 10);
     }
     if (event === 'impact') {
       const { p, u } = v;
-      if (['ice', 'blast', 'stun', 'rift', 'flame'].includes(p.kind)) ring(u.x, u.y, p.color, 0.74);
+      // Merge simultaneous hits on a large target into a single flash.
+      if (u.boss) {
+        if (u === lastBoss && b.time - lastSpark < 0.065) return;
+        lastBoss = u;
+        lastSpark = b.time;
+      }
+      if (['ice', 'blast', 'stun', 'rift', 'flame', 'mortar', 'sickle'].includes(p.kind))
+        ring(u.x, u.y, p.color, 0.74);
       burst(u.x, u.y - 0.019, p.color, 3);
     }
     if (event === 'shot') fireTime = b.time;
@@ -673,11 +782,13 @@ const Paint = (() => {
           age: 0,
           life: v.boss ? 0.8 : 0.32,
           sheet:
-            v.boss && b.level.tier === 3 && b.level.chapter >= 10
-              ? 'mythic'
-              : v.boss && b.level.tier === 3 && b.level.chapter < 9
-                ? 'lords'
-                : 'horde',
+            v.boss && b.level.tier === 3 && b.level.chapter >= 14
+              ? 'sentinels'
+              : v.boss && b.level.tier === 3 && b.level.chapter >= 10
+                ? 'mythic'
+                : v.boss && b.level.tier === 3 && b.level.chapter < 9
+                  ? 'lords'
+                  : 'horde',
           tile: v.boss
             ? b.level.bossSprite
             : v.type
@@ -755,7 +866,82 @@ const Paint = (() => {
     const sx = screenX(cast.x, 0.83),
       sy = screenY(0.83);
     c.globalAlpha = Math.min(1, (1.06 - t) * 3);
-    if (cast.hero >= 4) {
+    if (cast.hero >= 8) {
+      const f = Math.min(1, t),
+        col = cast.col;
+      const mx = screenX(0, 0.42),
+        my = screenY(0.42);
+      c.lineWidth = 1.6;
+      if (cast.hero === 8) {
+        for (let i = 0; i < 8; i++) {
+          const lane = (i - 3.5) * 0.24;
+          c.beginPath();
+          c.moveTo(sx, sy);
+          for (let j = 1; j <= 24; j++) {
+            const phase = j / 24,
+              py = 0.82 - 0.68 * phase * Math.min(1, f * 1.85);
+            const px = screenX(lane + 0.062 * Math.sin(phase * 14 + i + f * 4), py);
+            c.lineTo(px, py * H);
+          }
+          c.strokeStyle = i % 2 ? '#4efb88' : '#2dad65';
+          c.stroke();
+          const py = 0.82 - 0.68 * Math.min(1, f * 1.85);
+          light(screenX(lane, py), py * H, unit * 0.38, col);
+        }
+      } else if (cast.hero === 9) {
+        for (const side of [-1, 1])
+          for (let i = 0; i < 11; i++) {
+            const p = i / 11,
+              span = half(0.68) * Math.sin(f * 2.35);
+            const x = sx + side * span * (1 - p * 0.62),
+              y = sy - H * (0.6 - 0.42 * p) * f;
+            c.beginPath();
+            c.moveTo(sx, sy - unit * 0.43);
+            c.quadraticCurveTo(sx + side * span * 0.15, y + unit * 0.21, x, y);
+            c.quadraticCurveTo(x - side * unit * 0.34, y + unit * 1.2, sx, sy - unit * 0.43);
+            c.fillStyle = i % 2 ? '#ff8e4266' : '#ffce8088';
+            c.fill();
+            c.strokeStyle = '#ffedbd';
+            c.stroke();
+          }
+      } else if (cast.hero === 10) {
+        for (let j = 0; j < 5; j++) {
+          const q = World.clamp((f - j * 0.115) * 2.1, 0, 1);
+          if (q === 0) continue;
+          const x = screenX((((j * 3) % 5) - 2) * 0.34, 0.45),
+            y = my + Math.cos(j * 2.1) * H * 0.155;
+          line(x, y, x, y - H * 0.5 * (1 - q), col, 2);
+          const r = q * unit * 0.94;
+          light(x, y, r * 1.16, '#ff741f', 1 - q);
+          oval(x, y, r, r * 0.49, '#ffb64d', true);
+          for (let i = 0; i < 12; i++) {
+            const a = (i * Math.PI) / 6 + q;
+            line(
+              x + Math.cos(a) * r,
+              y + Math.sin(a) * r * 0.49,
+              x + Math.cos(a) * r * 1.14,
+              y + Math.sin(a) * r * 0.6,
+              col,
+              3,
+            );
+          }
+        }
+      } else {
+        const r = unit * (0.4 + 1.68 * f);
+        c.translate(mx, my);
+        c.rotate(f * 1.1);
+        for (let i = 0; i < 6; i++) {
+          c.rotate(Math.PI / 3);
+          line(0, 0, 0, -r, '#94d4ff', 3);
+          for (const side of [-1, 1])
+            for (let j = 1; j <= 3; j++)
+              line(0, -r * 0.2 * j, side * r * (0.27 - 0.04 * j), -r * (0.2 * j + 0.22), col, 2);
+          light(0, -r, unit * 0.38, col, 0.9);
+        }
+        oval(0, 0, r, r, col, true);
+        light(0, 0, r * 0.48, col, 0.72);
+      }
+    } else if (cast.hero >= 4) {
       const h = cast.hero,
         k = Math.min(1, t / 1.04),
         mid = screenY(0.4);

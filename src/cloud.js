@@ -4,6 +4,7 @@
 const Cloud = (() => {
   const enabled = !window.embedded && /^https?:$/.test(location.protocol) && window.top === window;
   const errors = {
+    price: 'Цена изменилась. Откройте лавку заново, чтобы проверить сумму.',
     unavailable: 'Сейчас покупка недоступна.',
     owned: 'Уже открыто. Обновите профиль.',
     email: 'Проверьте адрес для чека.',

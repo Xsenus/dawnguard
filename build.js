@@ -16,7 +16,7 @@ function embed(f) {
   return (memo[key] = url);
 }
 // Refer to shared textures by CSS variable, so each resource is encoded once.
-const textures = new Set(['guard.webp', 'relics.webp', 'cover.webp', 'mythic.webp']);
+const textures = new Set(['guard.webp', 'relics.webp', 'cover.webp', 'mythic.webp', 'sentinels.webp']);
 const variable = (name) => '--img-' + path.basename(name, '.webp');
 const css = read('style.css').replace(/url\(\s*['"]?(assets\/[^'")\s]+)['"]?\s*\)/g, (_, src) =>
   textures.has(path.basename(src)) ? 'var(' + variable(src) + ')' : 'url(' + embed(src) + ')',
@@ -34,6 +34,8 @@ for (const name of [
   'regions',
   'regions2',
   'regions3',
+  'regions4',
+  'sentinels',
   'mythic',
   'horde',
   'guard',

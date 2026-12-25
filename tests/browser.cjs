@@ -78,6 +78,24 @@ async function main() {
     }
     const a = await device(1280, 720);
     await a.snap('menu');
+    const guest = () =>
+      a.p.evaluate(() => [
+        localStorage.getItem('dawn.guards.save.v1'),
+        localStorage.getItem('dawn.guards.save.v1.run'),
+      ]);
+    const baseline = await guest();
+    await a.click('weapons');
+    await a.p.locator('[data-act=inspect][data-id="19"]').evaluate((n) => n.click());
+    await a.click('train');
+    await a.wait('#arena:not([hidden])');
+    await a.tick(330);
+    await a.wait('[data-act=returnKit]');
+    assert.equal(await a.p.textContent('#modalTitle'), 'Тренировка завершена');
+    await a.click('returnKit');
+    assert.match(await a.p.textContent('#paper .details'), /Коса зимы/);
+    await a.click('close');
+    assert.deepEqual(await guest(), baseline);
+    console.log('Locked weapon trial left guest progress and checkpoint intact');
     await a.auth('register');
     assert.equal((await a.p.textContent('#recoveryCode')).length, 43);
     await a.click('close');
@@ -130,10 +148,21 @@ async function main() {
     assert.equal(await b.p.textContent('.fight span'), 'Продолжить');
     await b.p.waitForTimeout(3100);
     await b.snap('resume');
-    await b.p.evaluate(
-      (id) => localStorage.setItem('dawn.ads.v1.' + id, JSON.stringify({ wins: 3, last: 0 })),
-      before.id,
-    );
+    // Training a locked hero must not replace the real cloud checkpoint.
+    await b.click('heroes');
+    await b.p.locator('[data-act=inspect][data-id="11"]').evaluate((n) => n.click());
+    await b.snap('heroes');
+    await b.click('train');
+    await b.wait('#arena:not([hidden])');
+    await b.tick(8);
+    await b.p.keyboard.press('Space');
+    await b.tick(6);
+    await b.snap('training');
+    await b.click('pause');
+    await b.click('returnKit');
+    await b.click('close');
+    assert.equal((await b.me()).checkpoint.steps, before.checkpoint.steps);
+    assert.equal(await b.p.textContent('.fight span'), 'Продолжить');
     await b.start();
     assert.equal(await b.p.textContent('#hp'), await a.p.textContent('#hp'));
     assert.equal(await b.p.textContent('#subLevel'), await a.p.textContent('#subLevel'));
@@ -144,8 +173,19 @@ async function main() {
     assert.equal(win.checkpoint, null);
     assert.ok(win.score > 0);
     assert.equal(win.victories, 1);
+    assert.equal(win.adDue, false);
+    for (let i = 2; i <= 4; i++) {
+      await b.click('retry');
+      await b.wait('#modal[hidden]');
+      await b.tick(470);
+      await b.wait('[data-act=advance]');
+      await b.state('online');
+      assert.equal((await b.me()).adDue, i === 4);
+    }
+    const best = (await b.me()).score;
     await b.click('advance');
     await b.wait('[data-act=skipAd]');
+    assert.equal((await a.me()).adDue, false);
     await b.snap('ad');
     await b.click('skipAd');
     await b.wait('#arena:not([hidden])');
@@ -205,8 +245,8 @@ async function main() {
     assert.deepEqual((await a.me()).rights, ['ads', 'arms', 'map']);
     await b.click('close');
     await b.click('map');
-    await b.p.selectOption('#regionJump', '13');
-    await b.p.locator('[data-act=pickLevel][data-id="1400"]').evaluate((n) => n.click());
+    await b.p.selectOption('#regionJump', '17');
+    await b.p.locator('[data-act=pickLevel][data-id="1800"]').evaluate((n) => n.click());
     await b.p.waitForTimeout(2800);
     await b.snap('expedition');
     await b.start();
@@ -214,11 +254,11 @@ async function main() {
     await b.click('pause');
     await b.state('online');
     const trial = await b.me();
-    assert.equal(trial.checkpoint.n, 1400);
+    assert.equal(trial.checkpoint.n, 1800);
     assert.equal(trial.state.next, 2);
-    assert.equal(trial.score, win.score);
+    assert.equal(trial.score, best);
     await b.click('home');
-    console.log('All demo purchases, cross-device ownership and level 1400 expedition passed');
+    console.log('All demo purchases, cross-device ownership and level 1800 expedition passed');
     await b.click('account');
     await b.click('logout');
     await b.state('guest');

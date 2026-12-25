@@ -23,6 +23,10 @@ const Sound = (() => {
     sun: [15.92394, 1.29241],
     rift: [17.31634, 0.76475],
     flame: [18.18109, 1.53072],
+    thorn: [7.91, 0.4],
+    lance: [12.61, 0.71],
+    mortar: [11.14, 1.04],
+    sickle: [9.99, 0.91],
     tide: [9.932, 0.82],
     fang: [8.495, 0.61],
     halo: [15.24, 0.53],
@@ -209,7 +213,18 @@ const Sound = (() => {
       node = ctx.createBufferSource(),
       gain = ctx.createGain();
     node.buffer = decoded;
-    node.playbackRate.value = rate * ({ tide: 0.72, fang: 0.78, halo: 1.28, nova: 1.32 }[key] || 1);
+    node.playbackRate.value =
+      rate *
+      ({
+        thorn: 0.8,
+        lance: 1.28,
+        mortar: 0.74,
+        sickle: 1.25,
+        tide: 0.72,
+        fang: 0.78,
+        halo: 1.28,
+        nova: 1.32,
+      }[key] || 1);
     gain.gain.value = level;
     node.connect(gain);
     let pos;
@@ -259,6 +274,10 @@ const Sound = (() => {
     play(key, key === 'tick' || key === 'open' ? 0.46 : 0.34, 0, 0.045, 'ui', 1, 'menu', true);
   }
   const weaponVolume = {
+    thorn: 0.2,
+    lance: 0.14,
+    mortar: 0.17,
+    sickle: 0.14,
     tide: 0.18,
     fang: 0.22,
     halo: 0.16,
@@ -281,6 +300,12 @@ const Sound = (() => {
     const x = b.x;
     const variance = () => 0.95 + Math.random() * 0.1;
     switch (k) {
+      case 'dodge':
+        play('equip', 0.3, x, 0.75, 'counter', 1.45);
+        break;
+      case 'rune':
+        if (v === 5) play('stun', 0.3, x, 0.6, 'ward', 1.4);
+        break;
       case 'shot':
         play(v, weaponVolume[v], x, ['sun', 'flame', 'blast'].includes(v) ? 0.38 : 0.145, 'shot', variance());
         break;
@@ -348,7 +373,20 @@ const Sound = (() => {
       }
       case 'skill':
         play(
-          ['arrows', 'stun', 'ice', 'quake', 'rift', 'roar', 'sun', 'chain'][b.hero],
+          [
+            'arrows',
+            'stun',
+            'ice',
+            'quake',
+            'rift',
+            'roar',
+            'sun',
+            'chain',
+            'thorn',
+            'eagle',
+            'mortar',
+            'sickle',
+          ][b.hero],
           b.hero === 3 ? 0.35 : 0.58,
           x,
           0,

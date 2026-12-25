@@ -14,7 +14,7 @@ function openProfiles(file, options = {}) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(file);
   db.exec('PRAGMA foreign_keys=ON;PRAGMA busy_timeout=3000;PRAGMA journal_mode=WAL;PRAGMA synchronous=FULL;');
-  if (db.prepare('PRAGMA user_version').get().user_version > 2)
+  if (db.prepare('PRAGMA user_version').get().user_version > 3)
     throw Error('Database schema newer than server');
   db.exec(`BEGIN IMMEDIATE;
  CREATE TABLE IF NOT EXISTS players(
@@ -66,10 +66,12 @@ function openProfiles(file, options = {}) {
     ).get(id);
     if (!row) fail(401, 'login');
     const rights = shop.rights(id);
+    const state = World.read(JSON.parse(row.state), rights);
     return {
       ...row,
       rights,
-      state: World.read(JSON.parse(row.state), rights),
+      adDue: !World.access(state, rights, 'ads') && shop.due(id),
+      state,
       checkpoint: JSON.parse(row.checkpoint),
     };
   }
@@ -183,8 +185,16 @@ function openProfiles(file, options = {}) {
       if (kind === 'fight' || kind === 'checkpoint') {
         if (kind === 'checkpoint') {
           if (checkpoint?.id === run.id && checkpoint.steps > run.steps) fail(409, 'changed');
-          checkpoint = { id: run.id, v: 1, setup: run.setup, n: run.n, steps: run.steps, moves: run.moves };
+          checkpoint = {
+            id: run.id,
+            v: run.v,
+            setup: run.setup,
+            n: run.n,
+            steps: run.steps,
+            moves: run.moves,
+          };
         } else {
+          if (result.won) shop.victory(id, s);
           if (result.won && World.ranked(p.state)) {
             const best = sql('SELECT score FROM results WHERE player=? AND level=?').get(id, run.n);
             if (!best || best.score < result.score) {

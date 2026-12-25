@@ -7,7 +7,7 @@ const Replay = (({ Battle, World }) => {
     return [s.hero, s.weapon, s.relic, ...s.levels, ...(s.rune ? [s.rune] : [])];
   }
   function create(n, s, id) {
-    return { v: 1, n, id, setup: setup(s), steps: 0, moves: [] };
+    return { v: 2, n, id, setup: setup(s), steps: 0, moves: [] };
   }
   function step(b, run, cast) {
     const target = Math.round(b.target * 1000000);
@@ -24,7 +24,8 @@ const Replay = (({ Battle, World }) => {
     };
     if (
       !r ||
-      r.v !== 1 ||
+      (r.v !== 2 && r.v !== 1) ||
+      (r.v === 1 && (r.n > 1400 || save.hero >= 8 || save.weapon >= 16 || save.rune > 4)) ||
       !Number.isInteger(r.n) ||
       r.n < 1 ||
       r.n > World.limit ||
@@ -40,7 +41,7 @@ const Replay = (({ Battle, World }) => {
       JSON.stringify(r.setup) !== JSON.stringify(setup(save))
     )
       bad();
-    const b = new Battle(r.n, save);
+    const b = new Battle(r.n, save, undefined, r.v);
     let at = 0;
     for (let i = 0; i < r.steps; i++) {
       if (b.status !== 'battle') bad();

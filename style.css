@@ -822,6 +822,10 @@ h2 + .rule {
     0 1px 8px #000;
   color: #ffecca;
 }
+#battleInfo {
+  padding: 3px 0 7px;
+  background: linear-gradient(90deg, transparent, #03131fcf 13%, #03131fcf 87%, transparent);
+}
 #subLevel {
   font:
     13px Golos,
@@ -2172,4 +2176,91 @@ body.low #modal {
   font: inherit;
   font-weight: 600;
   font-size: clamp(12px, 3vw, 19px);
+}
+
+.face.sentinel,
+.sprite.sentinels {
+  background-image: url('assets/sentinels.webp');
+  background-size: 400% 400%;
+}
+.face.sentinel {
+  border: none;
+  box-shadow: none;
+}
+#paper .heroes .face.sentinel {
+  border-radius: 50%;
+}
+.trainingSummary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin: 12px auto;
+}
+.trainingSummary :is(.face, .sprite) {
+  width: 66px;
+}
+.trial {
+  background: linear-gradient(#2c5665, #112d41);
+  color: #c3f6ff;
+  border-color: #65919f;
+}
+.runes {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.runes .sprite {
+  width: min(88%, 56px);
+}
+.runes button {
+  min-width: 0;
+  font-size: 13px;
+}
+#paper:has(.heroes, .weapons, .runes) .actions {
+  flex-wrap: wrap;
+}
+@media (min-width: 741px) {
+  .weapons {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .weapons button {
+    font-size: clamp(12px, 1.65vh, 16px);
+  }
+  #paper:has(.weapons, .runes, .heroes) {
+    width: min(860px, 96%);
+    padding-inline: clamp(16px, 3vw, 40px);
+  }
+  #paper .heroes .face {
+    width: clamp(58px, 9vh, 112px);
+  }
+  .heroes button {
+    padding-block: 8px;
+    gap: 3px;
+  }
+}
+@media (max-width: 740px) {
+  .runes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .runes button {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  #paper:has(.heroes, .weapons, .runes) .action {
+    min-width: 0;
+    font-size: 13px;
+    padding: 8px 10px;
+  }
+  #paper:has(.heroes, .weapons, .runes) .details .actions {
+    gap: 6px;
+  }
+  #paper:has(.weapons) .collection {
+    gap: 5px;
+  }
+  #paper:has(.weapons) .collection button {
+    padding: 5px 2px;
+    gap: 2px;
+  }
+  #paper .heroes .face {
+    width: clamp(44px, 13vw, 74px);
+  }
 }

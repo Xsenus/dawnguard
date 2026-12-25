@@ -69,7 +69,7 @@ async function test() {
       form: { OutSum, InvId, Shp_order, SignatureValue },
     });
     assert.equal(await notification.text(), 'OK' + InvId);
-    await page.click('[data-act=restoreBuys]');
+    // Wait for automatic delivery while the user stays in the shop.
     await page.waitForSelector('.offers [data-act=map]');
     assert.deepEqual(await rights(), ['map']);
     assert.deepEqual(errors, []);

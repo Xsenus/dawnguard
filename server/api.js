@@ -117,11 +117,16 @@ function api(store, origin) {
         cookie('');
         return send(200, { ok: true });
       }
+      if (url === '/api/ad') {
+        if (!id || data.player !== id) fail(401, 'login');
+        limit('ad:' + id, 15);
+        return send(200, { ad: store.shop.claim(id) });
+      }
       if (url === '/api/checkout' || url === '/api/demo') {
         if (!id || data.player !== id) fail(401, 'login');
         limit('order:' + id, 15);
         if (url === '/api/checkout')
-          return send(200, store.shop.checkout(store.profile(id), data.sku, data.email));
+          return send(200, store.shop.checkout(store.profile(id), data.sku, data.email, data.price));
         store.shop.demoConfirm(id, data.ref);
         return send(200, { profile: store.profile(id) });
       }
