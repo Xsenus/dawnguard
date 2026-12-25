@@ -15,9 +15,11 @@ function embed(f) {
     'data:' + mime + ';base64,' + fs.readFileSync(path.join(__dirname, 'assets', key)).toString('base64');
   return (memo[key] = url);
 }
-const css = read('style.css').replace(
-  /url\(\s*['"]?(assets\/[^'")\s]+)['"]?\s*\)/g,
-  (_, src) => 'url(' + embed(src) + ')',
+// Refer to shared textures by CSS variable, so each resource is encoded once.
+const textures = new Set(['guard.webp', 'relics.webp', 'cover.webp']);
+const variable = (name) => '--img-' + path.basename(name, '.webp');
+const css = read('style.css').replace(/url\(\s*['"]?(assets\/[^'")\s]+)['"]?\s*\)/g, (_, src) =>
+  textures.has(path.basename(src)) ? 'var(' + variable(src) + ')' : 'url(' + embed(src) + ')',
 );
 let html = read('index.html')
   .replace(/<link rel="preload"[^>]*>/g, '')
@@ -25,11 +27,35 @@ let html = read('index.html')
   .replace('assets/star.svg', () => embed('star.svg'))
   .replace(/<script src="([^"]+)"><\/script>/g, (_, src) => '<script>\n' + read(src) + '\n</script>');
 const files = {};
-for (const name of ['bridge', 'ice', 'fire', 'regions', 'regions2', 'horde', 'guard', 'relics', 'lords'])
+for (const name of [
+  'bridge',
+  'ice',
+  'fire',
+  'regions',
+  'regions2',
+  'horde',
+  'guard',
+  'relics',
+  'lords',
+  'cover',
+])
   files[name + '.webp'] = embed(name + '.webp');
 for (const name of fs.readdirSync(path.join(__dirname, 'assets/audio')))
   files['audio/' + name] = embed('audio/' + name);
-html = html.replace('</head>', () => '<script>window.embedded=' + JSON.stringify(files) + '</script></head>');
+const initStyles = [...textures]
+  .map(
+    (name) =>
+      'document.documentElement.style.setProperty("' +
+      variable(name) +
+      '","url("+window.embedded["' +
+      name +
+      '"]+")")',
+  )
+  .join('\n');
+html = html.replace(
+  '</head>',
+  () => '<script>window.embedded=' + JSON.stringify(files) + ';\n' + initStyles + '\n</script></head>',
+);
 const fontLicenses = ['cormorantgaramond', 'golostext']
   .map((name) => read('assets/fonts/' + name + '-LICENSE.txt'))
   .join('\n');

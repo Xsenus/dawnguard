@@ -271,6 +271,33 @@ const World = (() => {
     for (const unit of timeline) unit.life *= (l.hp * l.count) / sum;
     return timeline.sort((a, b) => a.t - b.t);
   }
+  // The rating is derived from the best clear on each level, never the number of retries.
+  const ranks = [
+    [0, 'Новобранец'],
+    [500, 'Дозорный'],
+    [2500, 'Страж'],
+    [10000, 'Рыцарь'],
+    [30000, 'Капитан'],
+    [60000, 'Защитник'],
+    [120000, 'Полководец'],
+    [220000, 'Маршал'],
+    [340000, 'Хранитель'],
+    [475000, 'Легенда Рассвета'],
+  ];
+  function baseScore(n, stars) {
+    return stars ? 100 + stars * 100 + (n % 100 === 0 ? 300 : n % 10 === 0 ? 100 : 0) : 0;
+  }
+  function bestScore(save, n) {
+    return save.records[n]?.[0] ?? baseScore(n, save.stars[n - 1]);
+  }
+  function rating(save) {
+    let score = 0;
+    for (let n = 1; n <= save.stars.length; n++) score += bestScore(save, n);
+    const index = ranks.findLastIndex(([min]) => score >= min);
+    const [floor, name] = ranks[index],
+      next = ranks[index + 1];
+    return { score, name, index, next, progress: next ? (score - floor) / (next[0] - floor) : 1 };
+  }
   const fresh = () => ({
     version: 1,
     next: 1,
@@ -285,6 +312,10 @@ const World = (() => {
     shake: true,
     tips: true,
     kills: 0,
+    records: {},
+    muted: false,
+    volumes: { music: 55, fx: 75, menu: 70, ambient: 42 },
+    quality: 'auto',
   });
   function read(o) {
     if (!o || o.version !== 1 || !Array.isArray(o.stars) || !Array.isArray(o.levels))
@@ -305,9 +336,40 @@ const World = (() => {
     if (heroes[data.hero][2] > data.next || weapons[data.weapon][1] > data.next)
       throw Error('Недоступный предмет');
     for (let k of ['music', 'fx', 'shake', 'tips']) data[k] = o[k] !== false;
+    data.muted = o.muted === true;
+    if (o.quality !== undefined) {
+      if (!['auto', 'high', 'low'].includes(o.quality)) throw Error('Качество графики');
+      data.quality = o.quality;
+    }
+    if (o.volumes !== undefined)
+      for (const key of Object.keys(data.volumes)) data.volumes[key] = valid(o.volumes?.[key], 100);
+    if (o.records !== undefined) {
+      if (!o.records || typeof o.records !== 'object' || Array.isArray(o.records)) throw Error('Рекорды');
+      for (const [key, r] of Object.entries(o.records)) {
+        const n = valid(Number(key), data.stars.length, 1);
+        if (String(n) !== key || !Array.isArray(r) || r.length !== 5) throw Error('Рекорд');
+        const base = baseScore(n, data.stars[n - 1]);
+        data.records[n] = [
+          valid(r[0], base + 100, base),
+          valid(r[1], heroes.length - 1),
+          valid(r[2], weapons.length - 1),
+          valid(r[3], 1e9, 1),
+          valid(r[4], 1e7),
+        ];
+      }
+    }
+    // Convert pre-mixer sound switches without losing the user's choice.
+    if (!data.music && !data.fx) data.muted = true;
+    else if (!data.music) data.volumes.music = 0;
+    else if (!data.fx) data.volumes.menu = data.volumes.fx = data.volumes.ambient = 0;
+    data.music = data.fx = true;
     return data;
   }
   return {
+    ranks,
+    baseScore,
+    bestScore,
+    rating,
     regions,
     heroes,
     weapons,

@@ -1,19 +1,64 @@
 'use strict';
 const Paint = (() => {
-  const names = ['horde', 'lords', 'guard', 'relics', 'bridge', 'regions', 'regions2', 'ice', 'fire'];
+  const names = ['horde', 'guard', 'relics'];
   const images = {};
   const field = document.querySelector('#field'),
     c = field.getContext('2d', { alpha: false });
   const dust = document.querySelector('#dust'),
     dc = dust.getContext('2d');
   const media = (key) => window.embedded?.[key] || 'assets/' + key;
-  const ready = Promise.all(
-    names.map((name) => {
-      const i = (images[name] = new Image());
-      i.src = media(name + '.webp');
-      return i.decode();
-    }),
-  );
+  const loads = new Map();
+  function load(name) {
+    if (!loads.has(name)) {
+      const image = (images[name] = new Image());
+      image.src = media(name + '.webp');
+      loads.set(
+        name,
+        image.decode().catch((err) => {
+          if (images[name] === image) loads.delete(name);
+          throw err;
+        }),
+      );
+    }
+    return loads.get(name);
+  }
+  let generation = 0;
+  async function prepare(level) {
+    const request = ++generation;
+    const l = World.stage(level);
+    const requested = [...names, l.region[2], ...(l.tier === 3 && l.chapter < 9 ? ['lords'] : [])];
+    await Promise.all(requested.map(load));
+    if (request !== generation) return;
+    for (const key of loads.keys())
+      if (!requested.includes(key)) {
+        loads.delete(key);
+        delete images[key];
+      }
+  }
+  const ready = Promise.all([...names, 'bridge'].map(load));
+  ready.catch(() => {});
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const tiles = new Map(),
+    lights = new Map(),
+    layers = [],
+    maxCorpses = 20;
+  let corpses = [],
+    cast = null,
+    fireTime = -10,
+    lean = 0,
+    fallTime = 0,
+    mode = 'auto',
+    economy = false,
+    slow = 0,
+    frames = 0;
+  function quality(value) {
+    const low = value === 'low';
+    if (value === mode) return;
+    mode = value;
+    economy = low;
+    slow = frames = 0;
+    size();
+  }
   let W,
     H,
     unit,
@@ -34,14 +79,17 @@ const Paint = (() => {
   function size() {
     W = innerWidth;
     H = innerHeight;
-    ratio = Math.min(devicePixelRatio || 1, 2, Math.max(1, 1900 / W));
+    const pixels = economy ? 740000 : mode === 'high' ? 3600000 : 2000000;
+    ratio = Math.min(devicePixelRatio || 1, economy ? 1 : 2, Math.sqrt(pixels / (W * H)));
+    document.body.classList.toggle('low', economy);
     for (const [el, ct] of [
       [field, c],
       [dust, dc],
     ]) {
-      el.width = Math.round(W * ratio);
-      el.height = Math.round(H * ratio);
-      ct.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const scale = el === dust ? Math.min(ratio, 1, Math.sqrt(600000 / (W * H))) : ratio;
+      el.width = Math.round(W * scale);
+      el.height = Math.round(H * scale);
+      ct.setTransform(scale, 0, 0, scale, 0, 0);
     }
     unit = Math.min(W * 0.134, H * 0.094);
     zoom = Math.max(1, Math.min(1.47, 1.58 - (W / H) * 0.37));
@@ -50,7 +98,7 @@ const Paint = (() => {
   size();
   window.addEventListener('resize', size);
   function idle(t) {
-    if (t - lastDust < 0.033) return;
+    if (reduced.matches || t - lastDust < (economy ? 0.067 : 0.033)) return;
     lastDust = t;
     dc.clearRect(0, 0, W, H);
     dc.fillStyle = '#ffcf68';
@@ -113,7 +161,8 @@ const Paint = (() => {
     }
     c.drawImage(bg, 0, 0, W, H);
     c.fillStyle = l.chapter === 4 ? '#e1faff' : l.chapter === 3 ? '#aeff82' : '#ffd788';
-    for (const [x, y, r, k] of motes) {
+    for (let i = 0; i < (economy ? 22 : 64); i++) {
+      const [x, y, r, k] = motes[i];
       c.globalAlpha = 0.35 + 0.26 * Math.sin(k * 9 + b.time * 2);
       const falling = l.chapter === 4 || l.chapter === 1;
       c.beginPath();
@@ -137,6 +186,23 @@ const Paint = (() => {
     if (sheet === 'guard' && idx >= 8) {
       if (idx < 12) h = 227;
       else ((sy = 854), (h = 395));
+    }
+    // Most characters are drawn at a small fraction of the sprite sheet's size.
+    // Reuse a downscaled copy to keep mobile draw calls inexpensive.
+    if (sheet !== 'lords' && s * ratio <= 108) {
+      const id = idx + { guard: 0, horde: 16, relics: 32 }[sheet];
+      let image = tiles.get(id);
+      if (!image) {
+        image = document.createElement('canvas');
+        image.width = 108;
+        image.height = Math.ceil((108 * h) / cell);
+        const ctx = image.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(i, cell * (idx % n) + 2, sy + 2, cell - 4, h - 4, 0, 0, image.width, image.height);
+        tiles.set(id, image);
+      }
+      c.drawImage(image, x - s / 2, y - (s * h) / cell, s, (s * h) / cell);
+      return;
     }
     c.drawImage(
       i,
@@ -170,14 +236,23 @@ const Paint = (() => {
     c.stroke();
   }
   function light(x, y, r, col, amt = 0.72) {
-    const g = c.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, col);
-    g.addColorStop(1, col + '00');
+    // Reuse a 64-pixel light texture per colour for all projectiles and impacts.
+    let sprite = lights.get(col);
+    if (!sprite) {
+      sprite = document.createElement('canvas');
+      sprite.width = sprite.height = 64;
+      const ctx = sprite.getContext('2d'),
+        g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, col);
+      g.addColorStop(1, col + '00');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 64, 64);
+      lights.set(col, sprite);
+    }
     c.save();
     c.globalAlpha = amt;
     c.globalCompositeOperation = 'lighter';
-    c.fillStyle = g;
-    c.fillRect(x - r, y - r, r * 2, r * 2);
+    c.drawImage(sprite, x - r, y - r, 2 * r, 2 * r);
     c.restore();
   }
   function words(s, x, y, size, color = '#ffeed1', max = 900) {
@@ -216,7 +291,7 @@ const Paint = (() => {
       back.addColorStop(0.66, base + 'bd');
       back.addColorStop(1, lightCol + '70');
       c.shadowColor = lightCol;
-      c.shadowBlur = lit ? 13 : 5;
+      c.shadowBlur = economy ? 0 : lit ? 13 : 5;
       c.lineWidth = lit ? 2.5 : 1.6;
       c.strokeStyle = lightCol;
       c.beginPath();
@@ -276,7 +351,17 @@ const Paint = (() => {
     if (big) light(x, y - s * 0.48, s * 0.78, l.tier === 3 ? '#ff7300' : '#95000b', 0.66);
     const sheet = big && l.tier === 3 && l.chapter < 9 ? 'lords' : 'horde';
     const elevation = step * s * (big ? 0.016 : 0.068);
-    tile(sheet, idx, x, y - elevation, s);
+    const recoil = Math.max(0, u.flash) * s;
+    if (big && !reduced.matches) {
+      const winding = u.attack < 0.55 && u.freeze <= 0;
+      const wind = winding ? Math.sin((u.attack / 0.55) * Math.PI) : 0;
+      c.save();
+      c.translate(x, y - elevation - recoil * 0.25);
+      c.rotate(Math.sin(phase * 0.4) * 0.025 + wind * 0.065);
+      tile(sheet, idx, 0, 0, s * (1 + wind * 0.08));
+      c.restore();
+      if (winding) light(x, y - s * 0.48, s * 0.57, '#ff440d', wind * 0.55);
+    } else tile(sheet, idx, x, y - elevation - recoil * 0.92, s);
     if (u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * 9);
     if (!big && u.hp < u.max * 0.98 && s > 22) {
       const top = y - s * 1.07;
@@ -291,7 +376,7 @@ const Paint = (() => {
       x = screenX(b.x, y),
       sy = screenY(y),
       s = unit;
-    const amount = Math.min(46, b.followers),
+    const amount = Math.min(economy ? 30 : 46, b.followers),
       cols = Math.min(10, Math.ceil(Math.sqrt(amount * 2)));
     const step = Math.min(unit * 0.53, (W * 0.48) / Math.max(1, cols));
     const base = World.clamp(
@@ -327,7 +412,22 @@ const Paint = (() => {
       oval(x, sy - 0.5 * s, s * 0.84, s, '#96edff', true);
     }
     light(x, sy - 0.34 * s, s * 0.65, ink, 0.44);
-    tile('guard', 12 + b.hero, x, sy, s * 1.03);
+    const recoil = Math.max(0, 1 - (b.time - fireTime) * 9);
+    const t = cast ? cast.age : 1;
+    const rise = t < 0.48 ? Math.sin((Math.PI * t) / 0.48) : 0;
+    c.save();
+    c.translate(x, sy + s * (0.05 * recoil - 0.14 * rise));
+    if (fallTime > 0 && !reduced.matches) {
+      c.rotate(fallTime ** 2 * 1.22);
+      c.globalAlpha = 1 - 0.6 * fallTime;
+    }
+    if (!reduced.matches) c.rotate(lean * 0.105);
+    tile('guard', 12 + b.hero, 0, 0, s * 1.03);
+    c.restore();
+    if (recoil > 0) light(x, sy - s * 0.77, s * 0.42, World.weapons[b.weapon][5], recoil * 0.73);
+    if (b.hp <= 0) {
+      light(x, sy - s * 0.47, s * 1.4, '#ff2209', 0.44);
+    }
     for (let i = 0; i < Math.min(4, b.eagle); i++) {
       const sx = World.clamp(
         x + Math.cos(b.time * 1.64 + i * Math.PI * 0.71) * s * 1.65,
@@ -364,9 +464,7 @@ const Paint = (() => {
       dy = y - (screenY(p.u.y) - unit * 0.38);
     const d = Math.hypot(dx, dy) || 1;
     const size = unit * 0.44;
-    const grad = c.createLinearGradient(x, y, x + (dx * size) / d, y + (dy * size) / d);
-    grad.addColorStop(0, p.color);
-    grad.addColorStop(1, p.color + '00');
+    const grad = p.color;
     line(x, y, x + (dx * size) / d, y + (dy * size) / d, grad, Math.max(2, unit * 0.053));
     if (p.kind === 'flame' && p.origin === 'hero') {
       light(x, y, size * 0.7, '#ff560d', 0.92);
@@ -377,8 +475,29 @@ const Paint = (() => {
       c.rotate(b.time * 18);
       tile('relics', { moon: 8, bounce: 2, stun: 7 }[p.kind], 0, size * 0.38, size * 0.76);
       c.restore();
+    } else if (p.kind === 'bow' || p.kind === 'pierce' || p.kind === 'venom') {
+      const steel = p.kind === 'pierce',
+        w = steel ? 4 : 2.6;
+      c.save();
+      c.translate(x, y);
+      c.rotate(Math.atan2(dy, dx));
+      c.fillStyle = p.kind === 'venom' ? '#adff4c' : '#fffad1';
+      c.beginPath();
+      c.moveTo(-w * 2, 0);
+      c.lineTo(w, w);
+      c.lineTo(w, -w);
+      c.fill();
+      if (!economy) {
+        line(size, 0, size * 1.3, -w, p.color, 1.4);
+        line(size, 0, size * 1.3, w, p.color, 1.4);
+      }
+      c.restore();
     } else {
-      light(x, y, unit * 0.13, p.color, 0.84);
+      light(x, y, unit * 0.24, p.color, 0.84);
+      if (!economy && (p.kind === 'rift' || p.kind === 'ice' || p.kind === 'blast')) {
+        c.lineWidth = 1.6;
+        oval(x, y, unit * 0.1, unit * 0.1, p.color, true);
+      }
       oval(x, y, 2.4, 2.4, '#ffffe8');
     }
   }
@@ -416,7 +535,7 @@ const Paint = (() => {
       particles.push({ x: px, y: py, col, s, ring: true, life: 0.36, max: 0.36 });
     }
     function burst(px, py, col, n) {
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < (economy ? Math.ceil(n * 0.36) : n); i++) {
         const a = Math.random() * Math.PI * 2,
           f = Math.random() * 0.32 + 0.036,
           t = Math.random() * 0.37 + 0.22;
@@ -436,7 +555,38 @@ const Paint = (() => {
       if (['ice', 'blast', 'stun', 'rift', 'flame'].includes(p.kind)) ring(u.x, u.y, p.color, 0.74);
       burst(u.x, u.y - 0.019, p.color, 3);
     }
-    if (event === 'death') burst(v.x, v.y - 0.018, '#ffce72', 7);
+    if (event === 'shot') fireTime = b.time;
+    if (event === 'lost') {
+      burst(b.x, 0.81, '#ff9944', 32);
+      ring(b.x, 0.82, '#e56b40', 2);
+    }
+    if (event === 'death') {
+      burst(v.x, v.y - 0.018, '#ffce72', 7);
+      if (!reduced.matches) {
+        if (corpses.length >= (economy ? 8 : maxCorpses)) corpses.shift();
+        corpses.push({
+          x: v.x,
+          y: v.y,
+          id: v.id,
+          big: v.boss,
+          age: 0,
+          life: v.boss ? 0.8 : 0.32,
+          sheet: v.boss && b.level.tier === 3 && b.level.chapter < 9 ? 'lords' : 'horde',
+          tile: v.boss
+            ? b.level.bossSprite
+            : v.type
+              ? v.type + 3
+              : Math.floor((b.time * 10 + v.id * 7) * 0.68) % 4,
+          scale: v.boss
+            ? 2.55 + 0.45 * b.level.tier
+            : v.type === 8 || v.type === 5
+              ? 1.24
+              : v.type === 4
+                ? 0.75
+                : 0.96,
+        });
+      }
+    }
     if (event === 'hurt') {
       shakes = 0.22;
       flash = 0.39;
@@ -456,21 +606,110 @@ const Paint = (() => {
       ring(v.x, v.y, '#fff2a3', 4);
     }
     if (event === 'skill') {
+      cast = { age: 0, hero: b.hero, col: v[7], x: b.x };
       shakes = 0.3;
       for (let i = 0; i < 18; i++) burst(Math.random() * 1.7 - 0.85, Math.random() * 0.8, v[7], 7);
       ring(b.x, 0.79, v[7], 9);
       particles.push({ cover: true, life: 0.55, max: 0.55, col: v[7] });
     }
-    if (!effects) shakes = 0;
+    if (!effects || reduced.matches) shakes = 0;
     if (particles.length > 460) particles.splice(0, particles.length - 460);
   }
+  function aftermath(dt) {
+    let write = 0;
+    for (const p of corpses) {
+      const age = (p.age += dt) / p.life;
+      if (age >= 1) continue;
+      corpses[write++] = p;
+      const size = unit * scale(p.y) * p.scale,
+        side = p.id % 2 === 0 ? -1 : 1;
+      const x = screenX(p.x, p.y) + size * age * side * (p.big ? 0.08 : 0.21);
+      const y = screenY(p.y) - Math.sin(age * Math.PI) * size * 0.11 + size * 0.1 * age;
+      c.save();
+      c.globalAlpha = 1 - age * age;
+      c.translate(x, y);
+      c.rotate(side * age * age * (p.big ? 0.88 : 1.55));
+      tile(p.sheet, p.tile, 0, 0, size * (1 - age * 0.2));
+      c.restore();
+      if (p.big) light(x, y - size * 0.5, size * 1.2, '#ffb74c', Math.sin(age * Math.PI) * 0.67);
+    }
+    corpses.length = write;
+  }
+  function magic(dt) {
+    if (!cast) return;
+    const t = (cast.age += dt);
+    if (t > 1.06) {
+      cast = null;
+      return;
+    }
+    if (reduced.matches) return;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    const sx = screenX(cast.x, 0.83),
+      sy = screenY(0.83);
+    c.globalAlpha = Math.min(1, (1.06 - t) * 3);
+    if (cast.hero === 0) {
+      for (let j = 0; j < (economy ? 12 : 30); j++) {
+        const d = (t - (j % 7) * 0.064) * 1.7;
+        if (d <= 0 || d > 1) continue;
+        const x = screenX(((j * 19) % 31) / 16 - 0.91, 0.46),
+          y = H * (0.07 + d * (0.28 + (j % 4) * 0.115));
+        line(x, y, x + 16, y - H * 0.13, '#fff6b8', 2);
+        light(x, y, unit * 0.24, '#ffbc5f', 0.68);
+      }
+    } else if (cast.hero === 1) {
+      for (let j = 0; j < 3; j++) {
+        const k = Math.max(0, t - j * 0.11);
+        c.lineWidth = 2;
+        oval(sx, sy - unit * 0.54, unit * (0.7 + k), unit * (0.77 + k), cast.col, true);
+      }
+      tile('relics', 14, sx, sy - unit * 0.8, unit * (0.66 + 0.6 * t));
+    } else {
+      const ice = cast.hero === 2;
+      for (let j = 0; j < 14; j++) {
+        const f = 0.835 - t * 0.85 + 0.035 * Math.sin(j * 17);
+        if (f < 0) continue;
+        const x = screenX((j - 6.5) / 7, f),
+          y = screenY(f),
+          s = unit * (0.6 + 0.32 * Math.sin(j + t * 13));
+        light(x, y, s, cast.col, 0.5);
+        if (ice) {
+          c.beginPath();
+          c.moveTo(x - s * 0.15, y);
+          c.lineTo(x + s * 0.18, y - s);
+          c.lineTo(x + s * 0.14, y);
+          c.closePath();
+          c.fillStyle = '#bcffffb3';
+          c.fill();
+        } else if (j % 2 === 0) tile('relics', 11, x, y, s);
+      }
+    }
+    c.restore();
+  }
   function paint(b, dt) {
+    // Smooth out short frame spikes, then keep the lower budget until the quality setting changes.
+    if (mode === 'auto' && !economy && dt > 0) {
+      if (dt > 0.029) slow++;
+      if (++frames === 90) {
+        if (slow >= 45) {
+          economy = true;
+          size();
+        }
+        slow = frames = 0;
+      }
+    }
+    lean += (World.clamp((b.target - b.x) * 6, -1, 1) - lean) * Math.min(1, dt * 12);
+
     c.save();
     shakes = Math.max(0, shakes - dt);
     if (shakes > 0) c.translate((Math.random() - 0.5) * 24 * shakes, (Math.random() - 0.5) * 24 * shakes);
     background(b);
     for (const a of b.threats) threat(a, b);
-    for (const u of b.units.slice().sort((a, d) => a.y - d.y)) enemy(u, b);
+    aftermath(dt);
+    layers.length = 0;
+    for (const u of b.units) layers.push(u);
+    layers.sort((a, d) => a.y - d.y);
+    for (const u of layers) enemy(u, b);
     for (const p of b.shots) shot(p, b);
     for (const o of b.drops) {
       const x = screenX(o.x, o.y),
@@ -489,11 +728,15 @@ const Paint = (() => {
       );
     }
     if (b.gate) gate(b.gate, b);
+    if (b.hp <= 0) fallTime = Math.min(1, fallTime + dt / 0.6);
     friends(b);
+    magic(dt);
     c.globalCompositeOperation = 'lighter';
-    particles = particles.filter((p) => {
+    let live = 0;
+    for (const p of particles) {
       p.life -= dt;
-      if (p.life <= 0) return false;
+      if (p.life <= 0) continue;
+      particles[live++] = p;
       const k = p.life / p.max;
       c.globalAlpha = k;
       if (p.cover) {
@@ -521,8 +764,8 @@ const Paint = (() => {
           y = screenY(p.y);
         line(x, y, x + p.vx * 27, y + p.vy * 22, p.col, 2.5 * k);
       }
-      return true;
-    });
+    }
+    particles.length = live;
     c.restore();
     if (flash > 0) {
       c.fillStyle = 'rgba(230,20,20,' + flash * 0.48 + ')';
@@ -531,8 +774,12 @@ const Paint = (() => {
     }
   }
   function clear() {
-    particles = [];
+    particles.length = corpses.length = layers.length = 0;
+    cast = null;
+    lean = 0;
+    fallTime = 0;
+    fireTime = -10;
     shakes = flash = 0;
   }
-  return { ready, idle, paint, fx, clear, media, aim: (x) => (x - W / 2) / half(0.823) };
+  return { ready, prepare, quality, idle, paint, fx, clear, media, aim: (x) => (x - W / 2) / half(0.823) };
 })();

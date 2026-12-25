@@ -1,0 +1,201 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const World = require('../src/world.js');
+const Battle = require('../src/battle.js');
+const { simulate } = require('./balance.js');
+test('legacy saves keep medals and audio preferences, and have a starting score', () => {
+  const old = {
+    ...World.fresh(),
+    stars: [3, 2, 1],
+    records: undefined,
+    volumes: undefined,
+    music: false,
+    fx: true,
+  };
+  const save = World.read(JSON.parse(JSON.stringify(old)));
+  assert.equal(World.rating(save).score, 900);
+  assert.equal(save.volumes.music, 0);
+  assert.equal(save.volumes.menu, 70);
+  assert.equal(World.read({ ...old, fx: false }).muted, true);
+  assert.equal(World.read({ ...old, music: true, fx: false }).volumes.fx, 0);
+  assert.equal(World.read({ ...old, music: true, fx: false }).volumes.ambient, 0);
+  assert.deepEqual(World.read(save), save);
+});
+test('one best run per level, no double reward, tiebreaker favours the faster clear', () => {
+  const save = World.fresh();
+  function finish(health, time) {
+    const b = simulate(1, save);
+    b.time = time;
+    b.hp = health;
+    b.escapes = 0;
+    b.longest = 76;
+    return b.finish(save);
+  }
+  const weak = finish(35, 52);
+  assert.equal(weak.score, 274);
+  assert.equal(weak.gain, weak.score);
+  const first = finish(100, 50);
+  assert.equal(first.score, 500);
+  assert.equal(first.gain, 226);
+  assert.ok(first.promoted);
+  assert.equal(finish(100, 33).gain, 0);
+  assert.equal(finish(99, 60).gain, 0);
+  assert.equal(finish(25, 11).gain, 0);
+  assert.equal(save.records[1][3], 33000);
+  assert.equal(World.rating(save).score, 500);
+  assert.equal(World.rating(save).index, 1);
+  assert.equal(World.baseScore(10, 3), 500);
+  assert.equal(World.baseScore(100, 3), 700);
+  const lost = simulate(1000, save, false);
+  assert.equal(lost.finish(save).gain, 0);
+  assert.equal(World.rating(save).score, 500);
+});
+test('full roster of personal records fits export limit and rejects invalid imports', () => {
+  const save = World.fresh();
+  save.stars = Array(1000).fill(3);
+  save.next = 1000;
+  for (let n = 1; n <= 1000; n++) save.records[n] = [World.baseScore(n, 3) + 100, 0, 0, 40000, 75 + n];
+  const text = JSON.stringify(save);
+  assert.ok(text.length < 100000);
+  assert.deepEqual(World.read(JSON.parse(text)), save);
+  assert.equal(World.rating(save).score, 512000);
+  assert.equal(World.rating(save).next, undefined);
+  for (const records of [
+    { 1001: [1, 1, 1, 1, 1] },
+    { 3: [501, 0, 1, 2, 3] },
+    { 1: [500, 0, 12, 100, 100] },
+    { 1: [500, 4, 0, 100, 100] },
+  ]) {
+    assert.throws(() => World.read({ ...save, records }));
+  }
+  assert.throws(() => World.read({ ...save, volumes: { ...save.volumes, fx: 101 } }));
+  assert.throws(() => World.read({ ...save, quality: 'bad' }));
+});
+test('injury breaks the streak, absorbing a hit keeps it and signals the shield', () => {
+  const events = [];
+  const b = new Battle(1, World.fresh(), (k) => events.push(k));
+  b.damage(b.units[0], 10000, 'bow');
+  b.damage(b.units[1], 10000, 'bow');
+  b.shield = 1;
+  b.hurt(20);
+  assert.equal(b.streak, 2);
+  assert.ok(events.includes('block'));
+  b.shield = 0;
+  b.hurt(20);
+  assert.equal(b.streak, 0);
+  assert.equal(b.longest, 2);
+});
+test('out-of-order background decoding cannot evict the latest battlefield', async () => {
+  const decoders = new Map();
+  class Image {
+    decode() {
+      return new Promise((resolve) => decoders.set(this.src, resolve));
+    }
+  }
+  const canvas = { getContext: () => ({ setTransform() {} }) };
+  const context = {
+    World,
+    Image,
+    document: {
+      querySelector: () => canvas,
+      createElement: () => canvas,
+      body: { classList: { toggle() {} } },
+    },
+    window: { addEventListener() {} },
+    matchMedia: () => ({ matches: false }),
+    innerWidth: 1280,
+    innerHeight: 720,
+    devicePixelRatio: 1,
+  };
+  const paint = vm.runInNewContext(
+    fs
+      .readFileSync(require.resolve('../src/paint.js'), 'utf8')
+      .replace(/return\s*\{\s*ready,/, 'return {images,ready,') + '\nPaint;',
+    context,
+  );
+  const ice = paint.prepare(450),
+    last = paint.prepare(1000);
+  for (const [key, done] of decoders) if (!key.endsWith('ice.webp') && !key.endsWith('bridge.webp')) done();
+  await last;
+  decoders.get('assets/ice.webp')();
+  decoders.get('assets/bridge.webp')();
+  await Promise.all([ice, paint.ready]);
+  assert.ok(paint.images.regions2);
+  assert.equal(paint.images.ice, undefined);
+});
+test('sound bank covers all 12 weapons, prevents overlapping bursts and stops marching when paused', async () => {
+  const sources = [];
+  const param = () => ({ setTargetAtTime() {} });
+  const node = () => ({ connect() {}, disconnect() {}, gain: param(), pan: param() });
+  class AudioContext {
+    currentTime = 1;
+    state = 'running';
+    createGain = node;
+    createMediaElementSource = node;
+    createStereoPanner = node;
+    createDynamicsCompressor = () => ({
+      ...node(),
+      threshold: {},
+      knee: {},
+      ratio: {},
+      attack: {},
+      release: {},
+    });
+    decodeAudioData = async () => ({});
+    resume = async () => {};
+    createBufferSource() {
+      const src = {
+        ...node(),
+        playbackRate: {},
+        start(t, offset, duration) {
+          this.offset = offset;
+          this.duration = duration;
+        },
+        stop() {
+          this.stopped = true;
+          this.onended?.();
+        },
+      };
+      sources.push(src);
+      return src;
+    }
+  }
+  const context = {
+    window: { AudioContext },
+    document: { hidden: false },
+    Paint: { media: (key) => key },
+    Audio: class {
+      paused = true;
+      pause() {
+        this.paused = true;
+      }
+      async play() {
+        this.paused = false;
+      }
+    },
+    fetch: async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(16) }),
+    setTimeout: () => 0,
+    clearTimeout() {},
+  };
+  const engine = vm.runInNewContext(
+    fs.readFileSync(require.resolve('../src/sound.js'), 'utf8') + '\nSound;',
+    context,
+  );
+  const save = World.fresh();
+  engine.init();
+  engine.update(save, 'army');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(sources[0].loop);
+  for (const w of World.weapons) engine.play(w[6], 0.2);
+  assert.equal(new Set(sources.slice(1).map((s) => s.offset)).size, 12);
+  for (const s of sources.slice(1)) assert.ok(s.offset > 0 && s.duration > 0);
+  for (let i = 0; i < 100; i++) engine.battle('death', { type: 0, x: 0 }, { x: 0 });
+  assert.equal(sources.length, 14);
+  engine.update(save, 'pause');
+  assert.ok(sources.every((s) => s.stopped));
+  engine.update({ ...save, muted: true }, 'army');
+  engine.battle('shot', 'bow', { x: 0 });
+  assert.equal(sources.length, 14);
+});

@@ -1,6 +1,12 @@
 'use strict';
-const Battle = (({ clamp, stage, army, random, weapons, heroes, troops }) => {
+const Battle = (({ clamp, stage, army, random, weapons, heroes, troops, baseScore, bestScore, rating }) => {
   const dist = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) * 2);
+  // The simulation owns these arrays. Compact them without allocating a new array every tick.
+  function retain(list, keep) {
+    let write = 0;
+    for (let i = 0; i < list.length; i++) if (keep(list[i])) list[write++] = list[i];
+    list.length = write;
+  }
   const gateLabels = {
     add: 'Лучники',
     mul: 'Лучники',
@@ -76,6 +82,7 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops }) => {
     constructor(n, save, emit = () => {}) {
       const l = (this.level = stage(n));
       this.schedule = army(l);
+      this.gateIndex = 0;
       this.r = random(l.seed ^ 1736);
       this.emit = emit;
       this.choices = gates(l);
@@ -108,6 +115,9 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops }) => {
       this.haste = 1;
       this.coins = 0;
       this.kills = 0;
+      this.streak = 0;
+      this.longest = 0;
+      this.startWeapon = save.weapon;
       this.escapes = 0;
       this.shot = 0;
       this.volley = 0;
@@ -200,7 +210,8 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops }) => {
       }
     }
     activateGate() {
-      const gate = (this.gate = this.choices.find((g) => !g.passed && this.time >= g.t));
+      const next = this.choices[this.gateIndex];
+      const gate = (this.gate = next && this.time >= next.t ? next : null);
       if (!gate) return;
       gate.y = 0.035 + (this.time - gate.t) * 0.207;
       const i = this.x >= 0 ? 1 : 0;
@@ -208,6 +219,7 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops }) => {
       if (gate.y >= 0.785) {
         this.collect(o);
         gate.passed = true;
+        this.gateIndex++;
         this.gate = null;
       }
     }
@@ -257,6 +269,7 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops }) => {
     skillCast() {
       if (this.skill > 0 || this.status !== 'battle') return;
       this.skill = this.skillMax;
+      this.notified = false;
       const h = this.hero;
       const strike = this.power() * [1.65, 1.25, 1.45, 2][h];
       if (h === 0) this.frenzy = 5;
@@ -299,6 +312,7 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops }) => {
       u.flash = 0.07;
       if (u.hp <= 0) {
         this.kills++;
+        this.longest = Math.max(this.longest, ++this.streak);
         this.emit('death', u);
         if (u.boss) {
           this.threats.length = 0;
@@ -315,14 +329,20 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops }) => {
       }
     }
     hurt(d, breach = false) {
-      if (this.shield > 0 || (!breach && this.immunity > 0)) return;
+      if (this.shield > 0) {
+        this.emit('block');
+        return;
+      }
+      if (!breach && this.immunity > 0) return;
       d = (d * (1 + this.level.n * 0.00135)) / (1 + 0.18 * this.guard);
       this.hp = Math.max(0, this.hp - d);
       if (!breach) this.immunity = 0.55;
       if (this.followers > 0) this.followers = Math.max(0, this.followers - Math.ceil(this.followers * 0.09));
+      this.streak = 0;
       this.emit('hurt', d);
     }
     warn(x, radius, time, damage, source) {
+      this.emit('warn', x);
       this.threats.push({ x: clamp(x, -0.86, 0.86), radius, life: time, max: time, damage, source });
     }
     bossAttack(u) {
@@ -454,6 +474,7 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops }) => {
         if (u.type !== 7 || Math.abs(this.x - u.x) < 0.4) this.hurt(8 * troops[u.type][3], true);
         u.hp = 0;
         this.escapes++;
+        this.streak = 0;
         this.emit('breach', u);
       }
     }
@@ -490,6 +511,7 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops }) => {
       };
       u.incoming = (u.incoming || 0) + d;
       this.shots.push(shot);
+      if (origin !== 'hero' && origin !== 'sky') this.emit('ally', origin);
     }
     shoot() {
       const w = weapons[this.weapon],
@@ -558,6 +580,10 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops }) => {
       this.time += dt;
       this.x += clamp(this.target - this.x, -2.8 * dt, 2.8 * dt);
       for (const k of ['skill', 'shield', 'frenzy', 'immunity']) this[k] = Math.max(0, this[k] - dt);
+      if (this.skill === 0 && !this.notified) {
+        this.notified = true;
+        this.emit('ready');
+      }
       this.spawn();
       this.activateGate();
       if (this.level.n > 1 && (this.waveTimer -= dt) <= 0 && !this.boss) {
@@ -568,13 +594,13 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops }) => {
         this.waveTimer = (l.mode === 3 ? 4 : 6.7) - l.n * 0.0019;
       }
       for (const u of this.units) this.fight(u, dt);
-      this.threats = this.threats.filter((a) => {
+      retain(this.threats, (a) => {
         if ((a.life -= dt) > 0) return true;
         if (Math.abs(this.x - a.x) < a.radius) this.hurt(a.damage);
         this.emit('land', a);
         return false;
       });
-      this.drops = this.drops.filter((o) => {
+      retain(this.drops, (o) => {
         o.y += dt * 0.24;
         if (o.y < 0.752) return true;
         if (Math.abs(o.x - this.x) < 0.29) {
@@ -586,7 +612,7 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops }) => {
         }
         return o.y < 0.865;
       });
-      this.shots = this.shots.filter((p) => {
+      retain(this.shots, (p) => {
         p.life -= dt;
         if (p.life <= 0) {
           this.strike(p);
@@ -597,9 +623,10 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops }) => {
         p.y = p.startY + (p.u.y - p.startY) * f;
         return true;
       });
-      this.units = this.units.filter((u) => u.hp > 0);
+      retain(this.units, (u) => u.hp > 0);
       if (this.hp <= 0) {
         this.status = 'lost';
+        this.emit('lost');
         return;
       }
       if (this.boss && !this.units.length) {
@@ -657,12 +684,26 @@ const Battle = (({ clamp, stage, army, random, weapons, heroes, troops }) => {
         Math.floor(l.gold * (won ? (first ? 1 : 0.48) : Math.min(0.4, (0.42 * this.kills) / l.count)));
       save.gold += gold;
       save.kills += this.kills;
+      const old = rating(save);
+      const previous = bestScore(save, l.n);
+      // A flawless run earns 100 extra points. Reinforcements cannot inflate this above the cap.
+      const score = won
+        ? baseScore(l.n, stars) +
+          Math.round((this.hp / this.maxHP) * 40) +
+          Math.min(40, Math.floor((this.longest * 40) / l.count)) +
+          (this.escapes === 0 ? 20 : 0)
+        : 0;
+      const gain = Math.max(0, score - previous);
       if (won) {
+        const elapsed = Math.max(1, Math.round(this.time * 1000));
+        const prior = save.records[l.n];
+        if (gain > 0 || (score === previous && (!prior || prior[3] > elapsed)))
+          save.records[l.n] = [score, this.hero, this.startWeapon, elapsed, this.longest];
         save.stars[l.n - 1] = Math.max(stars, save.stars[l.n - 1] || 0);
         save.next = Math.min(1000, save.stars.length + 1);
       }
       this.status = 'settled';
-      return { first, gold, stars, won };
+      return { first, gold, stars, won, score, gain, promoted: rating(save).index > old.index };
     }
   }
   return Combat;

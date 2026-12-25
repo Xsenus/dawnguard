@@ -17,6 +17,7 @@
       <header>
         <button id="persona" data-act="heroes" title="Выбор героя"></button>
         <div class="utilities">
+          <button class="counter" id="rank" data-act="ranks" aria-label="Рейтинг и рекорды"></button>
           <span class="counter" title="Золото" id="coins"></span>
           <span class="counter" title="Звёзды кампании" id="stars"></span>
           <button class="round" data-act="sound" aria-label="Звук"></button>
@@ -72,8 +73,9 @@
           <button class="round" data-act="pause" aria-label="Пауза" data-icon="pause"></button>
         </div>
       </div>
-      <div id="bossHp" hidden><div id="bossTitle"></div><div class="bar red"><i></i></div></div>
+      <div id="bossHp" hidden><div id="bossTitle"></div><div class="bar red"><i id="bossBar"></i></div></div>
       <div id="loot"></div>
+      <div id="streak" hidden></div>
       <div id="squad"></div>
       <div id="hint"></div>
       <button id="cast" data-act="cast" aria-label="Умение героя"><i></i><b></b><small></small></button>
@@ -85,6 +87,7 @@
   <script src="src/world.js"></script>
   <script src="src/battle.js"></script>
   <script src="src/paint.js"></script>
+  <script src="src/sound.js"></script>
   <script src="src/app.js"></script>
 </body>
 </html>

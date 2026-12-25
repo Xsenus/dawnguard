@@ -1,0 +1,372 @@
+'use strict';
+// All one-shots and the marching ambience share one decoded recording.
+// Times are in seconds, with silent guards between clips.
+const Sound = (() => {
+  const clips = {
+    tick: [0.1, 0.19297],
+    open: [0.39297, 0.66803],
+    close: [1.161, 0.50219],
+    locked: [1.76319, 0.49241],
+    coin: [2.35559, 2.06],
+    equip: [4.51559, 0.65134],
+    forge: [5.26694, 0.75],
+    pick: [6.11694, 1.67],
+    bow: [7.88694, 0.48],
+    pierce: [8.46694, 0.71469],
+    bounce: [9.28163, 0.51997],
+    ice: [9.90159, 1.10056],
+    blast: [11.10216, 1.32659],
+    chain: [12.52875, 0.86209],
+    venom: [13.49084, 0.31],
+    stun: [13.90084, 1.20931],
+    moon: [15.21016, 0.61378],
+    sun: [15.92394, 1.29241],
+    rift: [17.31634, 0.76475],
+    flame: [18.18109, 1.53072],
+    grunt: [19.81181, 0.87366],
+    snarl: [20.78547, 0.96016],
+    wolf: [21.84562, 0.93337],
+    eagle: [22.879, 1.18497],
+    slain: [24.16397, 1.92328],
+    impact: [26.18725, 0.42],
+    break: [26.70725, 1.73],
+    rock: [28.53725, 2.27734],
+    horn: [30.91459, 1.9435],
+    quake: [32.95809, 2.25216],
+    warning: [35.31025, 0.85094],
+    arrows: [36.26119, 1.79113],
+    roar: [38.15231, 2.54309],
+    victory: [40.79541, 3.31219],
+    defeat: [44.20759, 2.51569],
+    march: [46.82328, 13.5],
+  };
+  const voices = new Set(),
+    recent = new Map(),
+    groups = {},
+    tracks = {};
+  let ctx,
+    decoded,
+    decoding,
+    bus,
+    storm,
+    settings,
+    situation = '',
+    loading,
+    failed = false,
+    muted = true;
+  const volume = (param, v, fade = 0.025) => param.setTargetAtTime(v, ctx.currentTime, fade);
+  function load() {
+    if (!loading)
+      loading = fetch(Paint.media('audio/realm.mp3')).then((r) => {
+        if (!r.ok) throw Error('audio');
+        return r.arrayBuffer();
+      });
+    return loading;
+  }
+  function init() {
+    if (ctx) {
+      if (ctx.state !== 'running') ctx.resume().catch(() => {});
+      return;
+    }
+    const Engine = window.AudioContext || window.webkitAudioContext;
+    if (!Engine || failed) return;
+    try {
+      ctx = new Engine({ latencyHint: 'interactive' });
+      bus = ctx.createDynamicsCompressor();
+      bus.threshold.value = -11;
+      bus.knee.value = 9;
+      bus.ratio.value = 5;
+      bus.attack.value = 0.005;
+      bus.release.value = 0.15;
+      bus.connect(ctx.destination);
+      for (const key of ['music', 'fx', 'menu', 'ambient']) {
+        const g = (groups[key] = ctx.createGain());
+        g.gain.value = 0;
+        g.connect(bus);
+      }
+      for (const name of ['dawn', 'siege']) {
+        const audio = new Audio(Paint.media('audio/' + name + '.mp3'));
+        audio.loop = true;
+        audio.preload = 'auto';
+        const source = ctx.createMediaElementSource(audio),
+          fade = ctx.createGain();
+        fade.gain.value = 0;
+        source.connect(fade);
+        fade.connect(groups.music);
+        tracks[name] = { audio, fade, timer: 0 };
+      }
+      ctx.resume().catch(() => {});
+      decoding = load()
+        .then((a) => ctx.decodeAudioData(a))
+        .then((buf) => {
+          decoded = buf;
+          ambience();
+        })
+        .catch(() => {
+          failed = true;
+        });
+    } catch {
+      failed = true;
+    }
+  }
+  // Start fetching the single shared effect bank independently of the first tap.
+  load().catch(() => {
+    loading = null;
+  });
+  function ambience() {
+    if (!decoded || !settings) return;
+    const marching = !muted && situation === 'army' && settings.fx && settings.volumes.ambient > 0;
+    if (marching && !storm) {
+      const [off, len] = clips.march;
+      storm = ctx.createBufferSource();
+      storm.buffer = decoded;
+      storm.loop = true;
+      storm.loopStart = off;
+      storm.loopEnd = off + len;
+      storm.connect(groups.ambient);
+      storm.start(0, off);
+    } else if (!marching && storm) {
+      storm.stop();
+      storm.disconnect();
+      storm = null;
+    }
+  }
+  function update(save, state) {
+    settings = save;
+    situation = state;
+    muted = document.hidden || save.muted;
+    if (!bus || !groups.ambient) return;
+    const paused = state === 'pause',
+      music = save.music && !muted && !paused;
+    for (const [key, group] of Object.entries(groups)) {
+      const on = key === 'music' ? music : save.fx && !muted && (key === 'menu' || !paused);
+      volume(group.gain, on ? save.volumes[key] / 100 : 0);
+    }
+    for (const v of voices)
+      if (
+        (v.lane === 'test' && state !== 'mixer' && state !== 'menu') ||
+        muted ||
+        (paused && v.group !== 'menu') ||
+        (!save.fx && v.group !== 'music') ||
+        (state === 'menu' && v.group === 'fx') ||
+        ((state === 'army' || state === 'menu') && v.group === 'music')
+      )
+        v.node.stop();
+    const song =
+      music && state !== 'end' && save.volumes.music > 0 ? (state === 'boss' ? 'siege' : 'dawn') : '';
+    for (const [name, track] of Object.entries(tracks)) {
+      const on = name === song;
+      const target = on ? (name === 'siege' ? 0.52 : state === 'menu' ? 0.66 : 0.43) : 0;
+      volume(track.fade.gain, target, song ? 0.18 : 0.04);
+      clearTimeout(track.timer);
+      if (on) {
+        if (track.audio.paused) track.audio.play().catch(() => {});
+      } else if (!song) track.audio.pause();
+      else track.timer = setTimeout(() => track.audio.pause(), 850);
+    }
+    ambience();
+  }
+  function play(
+    key,
+    level = 0.4,
+    pan = 0,
+    cooldown = 0,
+    lane = key,
+    rate = 1,
+    group = 'fx',
+    priority = false,
+  ) {
+    if (
+      muted ||
+      !ctx ||
+      !settings ||
+      !settings.volumes[group] ||
+      !(group === 'music' ? settings.music : settings.fx)
+    )
+      return;
+    if (!decoded) {
+      if (group === 'menu' && decoding && !failed) {
+        const time = performance.now();
+        decoding.then(() => {
+          if (decoded && performance.now() - time < 430)
+            play(key, level, pan, cooldown, lane, rate, group, priority);
+        });
+      }
+      return;
+    }
+    const time = ctx.currentTime;
+
+    if (time - (recent.get(lane) ?? -10) < cooldown) return;
+    if (voices.size >= 16 && !priority) return;
+    if (voices.size >= 22) return;
+    if (lane === 'test') for (const sound of voices) if (sound.lane === 'test') sound.node.stop();
+    recent.set(lane, time);
+    const [offset, length] = clips[key],
+      node = ctx.createBufferSource(),
+      gain = ctx.createGain();
+    node.buffer = decoded;
+    node.playbackRate.value = rate;
+    gain.gain.value = level;
+    node.connect(gain);
+    let pos;
+    if (pan && ctx.createStereoPanner) {
+      pos = ctx.createStereoPanner();
+      pos.pan.value = Math.max(-0.75, Math.min(0.75, pan * 0.62));
+      gain.connect(pos);
+      pos.connect(groups[group]);
+    } else gain.connect(groups[group]);
+    const v = { node, group, lane };
+    voices.add(v);
+    node.onended = () => {
+      voices.delete(v);
+      node.disconnect();
+      gain.disconnect();
+      pos?.disconnect();
+    };
+    if (lane === 'test' && key === 'march') gain.gain.setTargetAtTime(0, time + 1, 0.05);
+    node.start(0, offset, lane === 'test' && key === 'march' ? 1.3 : length);
+  }
+  const uiMap = {
+    start: 'equip',
+    retry: 'equip',
+    advance: 'equip',
+    home: 'close',
+    close: 'close',
+    resume: 'close',
+    backup: 'open',
+    map: 'open',
+    load: 'open',
+    pause: 'open',
+    heroes: 'open',
+    weapons: 'equip',
+    treasury: 'coin',
+    settings: 'open',
+    forge: 'open',
+    guide: 'open',
+    ranks: 'open',
+    relic: 'pick',
+    buy: 'forge',
+    equip: 'equip',
+    accept: 'pick',
+  };
+  function ui(act) {
+    if (act === 'cast' || act === 'sound' || act === 'audition') return;
+    const key = uiMap[act] || 'tick';
+    play(key, key === 'tick' || key === 'open' ? 0.46 : 0.34, 0, 0.045, 'ui', 1, 'menu', true);
+  }
+  const weaponVolume = {
+    bow: 0.23,
+    pierce: 0.32,
+    bounce: 0.25,
+    ice: 0.18,
+    blast: 0.22,
+    chain: 0.2,
+    venom: 0.26,
+    stun: 0.22,
+    moon: 0.21,
+    sun: 0.085,
+    rift: 0.23,
+    flame: 0.13,
+  };
+  function battle(k, v, b) {
+    if (!settings?.fx || muted) return;
+    const x = b.x;
+    const variance = () => 0.95 + Math.random() * 0.1;
+    switch (k) {
+      case 'shot':
+        play(v, weaponVolume[v], x, ['sun', 'flame', 'blast'].includes(v) ? 0.38 : 0.145, 'shot', variance());
+        break;
+      case 'ally':
+        play({ eagle: 'bounce', dwarf: 'pierce', mage: 'chain' }[v], 0.08, x, 1.3, 'ally-' + v, 1.22);
+        break;
+      case 'impact':
+        if (v.u.hp > 0)
+          play(
+            v.u.type === 1 ? 'forge' : 'impact',
+            v.u.type === 1 ? 0.1 : 0.18,
+            v.u.x,
+            0.21,
+            'impact',
+            variance(),
+          );
+        break;
+      case 'death': {
+        if (v.boss) break;
+        const name = ['grunt', 'break', 'snarl', 'snarl', 'wolf', 'grunt', 'grunt', 'rock', 'roar'][v.type];
+        play(
+          name,
+          name === 'break' ? 0.23 : 0.115,
+          v.x,
+          0.39,
+          'death',
+          v.type === 8 || v.type === 5 ? 0.77 : variance(),
+        );
+        break;
+      }
+      case 'hurt':
+        play('break', 0.44, x, 0.35, 'hurt', 0.9, 'fx', true);
+        break;
+      case 'breach':
+        play('impact', 0.42, v.x, 0.34, 'breach', 0.64);
+        break;
+      case 'block':
+        play('stun', 0.19, x, 0.6, 'block', 1.21);
+        break;
+      case 'warn':
+        if (Math.abs(v - x) < 0.4) play('warning', 0.105, v, 0.99, 'danger', 0.79, 'fx', true);
+        break;
+      case 'land':
+        play('rock', 0.17, v.x, 0.6, 'land', 1.24);
+        break;
+      case 'coin':
+        play('coin', 0.38, v.x, 0.28);
+        break;
+      case 'gate': {
+        const name =
+          {
+            weapon: 'equip',
+            drain: 'break',
+            guard: 'forge',
+            mage: 'ice',
+            dwarf: 'pierce',
+            eagle: 'eagle',
+            ward: 'stun',
+            rain: 'arrows',
+            mul: v.v === 100 ? 'arrows' : 'pick',
+            speed: 'bounce',
+          }[v.kind] || 'pick';
+        play(name, name === 'eagle' ? 0.18 : 0.34, x, 0.14, 'gate', 1, 'fx', true);
+        break;
+      }
+      case 'skill':
+        play(
+          ['arrows', 'stun', 'ice', 'quake'][b.hero],
+          b.hero === 3 ? 0.35 : 0.58,
+          x,
+          0,
+          'skill',
+          0.86,
+          'fx',
+          true,
+        );
+        break;
+      case 'ready':
+        play('tick', 0.25, 0, 1, 'ready', 1.3);
+        break;
+      case 'boss':
+        play('horn', 0.43, 0, 1, 'boss', 1, 'fx', true);
+        play('roar', 0.23, 0, 1, 'roar', 0.92);
+        break;
+      case 'fall':
+        play('slain', 0.39, v.x, 0, 'fall', 0.87, 'fx', true);
+        break;
+      case 'lost':
+        play('rock', 0.44, x, 0, 'lost', 0.78, 'fx', true);
+        break;
+    }
+  }
+  function finish(won) {
+    play(won ? 'victory' : 'defeat', won ? 0.56 : 0.4, 0, 0, 'finish', 1, 'music', true);
+  }
+  return { init, update, ui, battle, finish, play };
+})();

@@ -25,7 +25,8 @@
   const face = (i) => '<span class="face" ' + position(i, 2) + '></span>';
   const btn = (act, txt, cls = 'action', extra = '') =>
     '<button class="' + cls + '" data-act="' + act + '" ' + extra + '>' + txt + '</button>';
-  const amount = (n) => n.toLocaleString('ru-RU');
+  const numberFormat = new Intl.NumberFormat('ru-RU');
+  const amount = (n) => numberFormat.format(n);
   const star = '<i class="star" aria-hidden="true">★</i>';
   const coin = sprite(12);
   const el = {
@@ -42,10 +43,8 @@
     screen = 'home',
     currentChapter = 0,
     focusId = 0;
-  let lastAudio,
-    soundOn = true,
-    playing = '',
-    unlockedAudio = false,
+  let settlement,
+    finishDelay = 0,
     paused = false,
     pressed = new Set(),
     back = null,
@@ -78,47 +77,33 @@
     }
   }
   level = save.next;
-  soundOn = save.music || save.fx;
-  const music = {};
-  const clips = {};
-  function enableAudio() {
-    if (unlockedAudio) return;
-    unlockedAudio = true;
-    for (const key of ['dawn', 'siege']) {
-      const a = (music[key] = new Audio(Paint.media('audio/' + key + '.mp3')));
-      a.loop = true;
-      a.volume = key === 'siege' ? 0.36 : 0.42;
-    }
-    for (const key of ['pick', 'bow', 'hit', 'roar', 'blast']) {
-      clips[key] = { audio: new Audio(Paint.media('audio/' + key + '.mp3')), t: -1e4 };
-    }
-    syncMusic();
-  }
+  const badge =
+    '<svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path fill="#f3d288" stroke="#ad712f" d="M8 3h16v3h6c0 7-3 10-9 10l-3 3v4l6 3v2H8v-2l6-3v-4l-3-3C5 16 2 13 2 6h6zM8 8H5q0 4 4 5zm16 0-1 5q4-1 4-5z" fill-rule="evenodd"/><path fill="#66411f" d="m16 5 1.5 3.2 3.5.4-2.5 2.5.6 3.5-3.1-1.7-3.1 1.7.6-3.5L11 8.6l3.5-.4z"/></svg>';
   function syncMusic() {
     for (const e of all('[data-act="sound"]')) {
-      e.innerHTML = icon(soundOn ? 'volume' : 'mute');
-      e.setAttribute('aria-label', soundOn ? 'Выключить звук' : 'Включить звук');
+      e.innerHTML = icon(save.muted ? 'mute' : 'volume');
+      e.setAttribute('aria-label', save.muted ? 'Включить звук' : 'Выключить звук');
     }
-    if (!unlockedAudio) return;
-    let key = match?.boss && match.status === 'battle' ? 'siege' : 'dawn';
-    if (!save.music || !soundOn || document.hidden || paused) key = '';
-    if (paused || !soundOn || !save.fx || document.hidden)
-      for (const item of Object.values(clips)) item.audio.pause();
-    if (playing === key && (!key || !music[key].paused)) return;
-    if (playing) music[playing].pause();
-    playing = key;
-    if (key) music[key].play().catch(() => {});
+    Sound.update(
+      save,
+      paused
+        ? screen === 'settings'
+          ? 'mixer'
+          : 'pause'
+        : !match
+          ? 'menu'
+          : match.status !== 'battle'
+            ? 'end'
+            : match.boss
+              ? 'boss'
+              : 'army',
+    );
   }
-  const limits = { pick: 240, hit: 200, bow: 200, blast: 500, roar: 1400 };
-  function play(key, volume = 1) {
-    const clip = clips[key],
-      t = performance.now();
-    if (!soundOn || !save.fx || !clip || t - clip.t < limits[key]) return;
-    clip.t = t;
-    const a = clip.audio;
-    a.volume = volume;
-    a.currentTime = 0;
-    a.play().catch(() => {});
+  let initialized = false;
+  function enableAudio() {
+    initialized = true;
+    Sound.init();
+    syncMusic();
   }
   function refresh() {
     $('#persona').innerHTML =
@@ -130,6 +115,9 @@
       '</b><small>' +
       heroes[save.hero][1] +
       '</small></div>';
+    const rating = World.rating(save);
+    $('#rank').innerHTML = badge + '<span>Рейтинг</span><strong>' + amount(rating.score) + '</strong>';
+    $('#rank').title = rating.name + ' · ' + amount(rating.score);
     $('#coins').innerHTML = coin + amount(save.gold);
     $('#stars').innerHTML = star + amount(save.stars.reduce((sum, n) => sum + n, 0));
     $('#stageName').textContent = 'Уровень ' + level + '  ·  ' + stage(level).region[0];
@@ -206,7 +194,8 @@
         ['', 'Босс', 'Вождь', 'Супербосс'][l.tier] +
         ' — ' +
         l.boss +
-        '</strong>'
+        '</strong>' +
+        (World.bestScore(save, level) ? '<br>Личный рекорд · ' + World.bestScore(save, level) + ' очк.' : '')
       : 'Победите в битве ' + currentChapter * 100 + ', чтобы открыть рубеж';
     modal(
       'map',
@@ -276,6 +265,12 @@
         '</h3><p>' +
         (hero ? it[4] : it[2]) +
         '</p><div class="actions">' +
+        btn(
+          'audition',
+          icon('volume') + 'Послушать',
+          'action audition',
+          'aria-label="Послушать ' + (hero ? it[3] : it[0]) + '"',
+        ) +
         (allowed
           ? btn('equip', current === focusId ? 'Вернуться' : 'Выбрать', 'action primary')
           : '<strong>Откроется на уровне ' + req + '</strong>') +
@@ -356,8 +351,7 @@
   }
   function settings() {
     const list = [
-      ['music', 'Музыка'],
-      ['fx', 'Звуки боя'],
+      ['muted', 'Без звука'],
       ['shake', 'Тряска камеры'],
       ['tips', 'Подсказки в бою'],
     ]
@@ -374,23 +368,173 @@
       'settings',
       'Настройки',
       '<div class="column">' +
+        Object.entries({ music: 'Музыка', fx: 'Бой', menu: 'Меню', ambient: 'Окружение' })
+          .map(
+            ([k, t]) =>
+              '<label class="volume">' +
+              t +
+              '<input type="range" aria-label="' +
+              t +
+              '" min="0" max="100" step="1" value="' +
+              save.volumes[k] +
+              '" data-volume="' +
+              k +
+              '"><output>' +
+              save.volumes[k] +
+              '%</output></label>',
+          )
+          .join('') +
+        '<label class="quality">Графика<select id="quality">' +
+        ['Авто', 'Высокая', 'Экономная']
+          .map(
+            (t, i) =>
+              '<option value="' +
+              ['auto', 'high', 'low'][i] +
+              '" ' +
+              (save.quality === ['auto', 'high', 'low'][i] ? 'selected' : '') +
+              '>' +
+              t +
+              '</option>',
+          )
+          .join('') +
+        '</select></label>' +
         list +
-        '</div><div class="rule" style="margin:22px auto"></div><p><strong>Сохранение</strong><br>Побед — ' +
-        save.stars.length +
-        ' · Врагов побеждено — ' +
-        amount(save.kills) +
-        '</p><p class="hint">Прогресс хранится в этом браузере. Скачайте копию для переноса на другое устройство.</p><div class="actions">' +
-        btn('backup', 'Скачать копию') +
-        btn('load', 'Загрузить') +
-        '</div>',
+        '</div>' +
+        (paused
+          ? '<div class="actions">' + btn('close', 'К паузе', 'action primary') + '</div>'
+          : '<div class="rule" style="margin:22px auto"></div><p><strong>Сохранение</strong><br>Побед — ' +
+            save.stars.length +
+            ' · Врагов побеждено — ' +
+            amount(save.kills) +
+            '</p><p class="hint">Прогресс хранится в этом браузере. Скачайте копию для переноса на другое устройство.</p><div class="actions">' +
+            btn('backup', 'Скачать копию') +
+            btn('load', 'Загрузить') +
+            '</div>'),
       true,
+    );
+  }
+  el.paper.addEventListener('input', (e) => {
+    const key = e.target.dataset.volume;
+    if (!key) return;
+    const value = Number(e.target.value);
+    save.volumes[key] = value;
+    e.target.nextElementSibling.textContent = value + '%';
+    if (value > 0) {
+      save.muted = false;
+      el.paper.querySelector('[data-key="muted"]').setAttribute('aria-checked', 'false');
+    }
+    syncMusic();
+  });
+  el.paper.addEventListener('change', (e) => {
+    const key = e.target.dataset.volume;
+    if (key) {
+      store();
+      if (key !== 'music')
+        Sound.play({ fx: 'bow', menu: 'open', ambient: 'march' }[key], 0.36, 0, 0.2, 'test', 1, key, true);
+    } else if (e.target.id === 'quality') {
+      save.quality = e.target.value;
+      store();
+      Paint.quality(save.quality);
+      Sound.ui('toggle');
+    }
+  });
+  function ranks(sort = 'best') {
+    const rank = World.rating(save),
+      total = save.stars.length,
+      perfect = save.stars.filter((i) => i === 3).length;
+    const list = Object.entries(save.records).map(([n, r]) => ({
+      n: Number(n),
+      score: r[0],
+      hero: r[1],
+      weapon: r[2],
+      ms: r[3],
+      chain: r[4],
+    }));
+    list.sort((a, b) =>
+      sort === 'chain'
+        ? b.chain - a.chain || b.score - a.score
+        : sort === 'speed'
+          ? a.ms - b.ms
+          : b.score - a.score || a.ms - b.ms,
+    );
+    const rows = list
+      .slice(0, 10)
+      .map((r, i) =>
+        btn(
+          'pickRecord',
+          '<b>' +
+            (i + 1) +
+            '</b>' +
+            face(r.hero) +
+            '<div>Уровень ' +
+            r.n +
+            '<small>' +
+            heroes[r.hero][0] +
+            ' · ' +
+            weapons[r.weapon][0] +
+            '</small></div><strong>' +
+            amount(r.score) +
+            '<small>' +
+            (r.ms / 1000).toFixed(1).replace('.', ',') +
+            ' с · ×' +
+            r.chain +
+            '</small></strong>',
+          'rankrow',
+          'data-id="' + r.n + '"',
+        ),
+      )
+      .join('');
+    modal(
+      'ranks',
+      'Зал славы',
+      '<div class="banner">' +
+        badge +
+        '<div><h3>' +
+        rank.name +
+        '</h3><div class="bar"><i style="width:' +
+        rank.progress * 100 +
+        '%"></i></div><small>' +
+        (rank.next
+          ? 'До звания «' + rank.next[1] + '» ещё ' + amount(rank.next[0] - rank.score) + ' очк.'
+          : 'Высшее звание') +
+        '</small></div><strong>' +
+        amount(rank.score) +
+        '<small>Рейтинг</small></strong></div>' +
+        '<div class="medals"><div>' +
+        total +
+        '<small>Победы</small></div><div>' +
+        perfect +
+        '<small>На 3 звезды</small></div><div>' +
+        Math.floor(total / 100) +
+        '<small>Супербоссы</small></div></div>' +
+        '<h3>Личные рекорды</h3><div class="sort">' +
+        [
+          ['best', 'Очки'],
+          ['chain', 'Серия'],
+          ['speed', 'Время'],
+        ]
+          .map(([key, title]) =>
+            btn(
+              'sort',
+              title,
+              key === sort ? 'selected' : '',
+              'data-sort="' + key + '" aria-pressed="' + (key === sort) + '"',
+            ),
+          )
+          .join('') +
+        '</div>' +
+        (rows
+          ? '<p class="hint">Нажмите на запись, чтобы переиграть уровень.</p>' + rows
+          : '<p>Здесь появятся десять лучших боёв. Пройдите уровень, чтобы записать свой результат.</p>') +
+        '<details><summary>Как растёт рейтинг</summary><p>В зачёт идёт лучший результат каждого уровня. За победу вы получаете 100 очков, за каждую звезду ещё 100, за вождя 100, за супербосса 300. Остаток здоровья и лучшая серия без урона и прорывов дают до 40 очков каждый. Ещё 20 вы получаете за бой без прорывов.</p><p>При равном счёте сохраняется более быстрая победа. Уровни из старых сохранений дают базовые очки до переигрывания. Таблица хранится в вашем сохранении.</p></details>',
+      false,
     );
   }
   function guide() {
     modal(
       'guide',
       'Как играть',
-      '<div class="guidetext"><p><strong>Защищайте мост.</strong> Ведите отряд мышью, пальцем, клавишами A и D или стрелками. Отряд стреляет сам, точнее всего прямо перед собой. Прорыв орков к нижнему краю отнимает здоровье.</p><p><strong>Выбирайте ворота.</strong> Встаньте слева или справа до того, как ворота дойдут до отряда. Золотой указатель отмечает выбор. Попадания повышают бонус лучников и уменьшают штраф красных ворот. Множитель действует на лучников. В каждой десятой битве последние ворота дают выбор между умножением числа лучников в 100 раз с градом стрел и щитом на 12 секунд.</p><p><strong>Собирайте союзников.</strong> Маги бьют цепной молнией, гномы стреляют взрывными снарядами, орлы поражают несколько целей, рыцари снижают урон. Ловите награды, которые выпадают из врагов.</p><p><strong>Уклоняйтесь</strong> от красных полос. Нажмите пробел или значок справа внизу, чтобы применить умение. Пауза — Esc или P.</p><p>В каждой битве есть босс, в каждой десятой — вождь, в каждой сотой — супербосс. Сохраните 40% здоровья для двух звёзд и 80% для трёх. За золото усиливайте армию в кузнице.</p></div><div class="actions">' +
+      '<div class="guidetext"><p><strong>Защищайте мост.</strong> Ведите отряд мышью, пальцем, клавишами A и D или стрелками. Отряд стреляет сам, точнее всего прямо перед собой. Прорыв орков к нижнему краю отнимает здоровье.</p><p><strong>Выбирайте ворота.</strong> Встаньте слева или справа до того, как ворота дойдут до отряда. Золотой указатель отмечает выбор. Попадания повышают бонус лучников и уменьшают штраф красных ворот. Множитель действует на лучников. В каждой десятой битве последние ворота дают выбор между умножением числа лучников в 100 раз с градом стрел и щитом на 12 секунд.</p><p><strong>Собирайте союзников.</strong> Маги бьют цепной молнией, гномы стреляют взрывными снарядами, орлы поражают несколько целей, рыцари снижают урон. Ловите награды, которые выпадают из врагов.</p><p><strong>Уклоняйтесь</strong> от красных полос. Нажмите пробел или значок справа внизу, чтобы применить умение. Пауза — Esc или P, звук — M.</p><p>В каждой битве есть босс, в каждой десятой — вождь, в каждой сотой — супербосс. Сохраните 40% здоровья для двух звёзд и 80% для трёх. За золото усиливайте армию в кузнице.</p></div><div class="actions">' +
         btn('close', 'Понятно', 'action primary') +
         '</div>',
     );
@@ -430,18 +574,16 @@
   function showLoot(t, ms = 1200) {
     clearTimeout(lootId);
     $('#loot').textContent = t;
-    lootId = setTimeout(() => ($('#loot').textContent = ''), ms);
+    $('#loot').classList.toggle('live', !!t);
+    lootId = setTimeout(() => {
+      $('#loot').textContent = '';
+      $('#loot').classList.remove('live');
+    }, ms);
   }
   function event(k, v) {
     Paint.fx(k, v, match, save.shake);
-    if (k === 'shot') {
-      if (['blast', 'rift', 'stun', 'flame'].includes(v)) play('blast', 0.135);
-      else if (v === 'chain' || v === 'ice') play('pick', 0.063);
-      else play('bow', 0.115);
-    }
-    if (k === 'hurt' || k === 'breach') play('hit', 0.24);
+    Sound.battle(k, v, match);
     if (k === 'gate') {
-      play('pick', 0.36);
       const [val, key] = Battle.label(v);
       showLoot(
         v.kind === 'weapon'
@@ -452,37 +594,41 @@
       );
     }
     if (k === 'coin') {
-      play('pick', 0.2);
       showLoot('+' + v.v + ' золота');
     }
     if (k === 'skill') {
-      play('blast', 0.58);
       showLoot(v[3]);
     }
     if (k === 'boss') {
-      play('roar', 0.75);
       syncMusic();
       showLoot('');
     }
-    if (k === 'fall') play('blast', 0.68);
   }
-  let frameTime = 0,
+  let lastHud = 0,
+    frameTime = 0,
     acc = 0;
-  async function start() {
+  async function start(target = level) {
     if (pending) return;
     pending = true;
+    const wait = setTimeout(() => toast('Загрузка поля боя…'), 400);
     try {
-      await Paint.ready;
+      await Paint.prepare(target);
     } catch {
-      toast('Не удалось загрузить графику. Обновите страницу.');
+      clearTimeout(wait);
+      toast('Не удалось загрузить графику. Повторите запуск боя.');
       pending = false;
       return;
     }
+    clearTimeout(wait);
+    if ($('#toast').textContent === 'Загрузка поля боя…') $('#toast').style.display = 'none';
     pending = false;
+    level = target;
     match = new Battle(level, save, event);
     pressed.clear();
     paused = false;
     prevCounter = '';
+    finishDelay = 0;
+    Paint.quality(save.quality);
     Paint.clear();
     hideModal();
     el.arena.hidden = false;
@@ -505,6 +651,7 @@
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     hud();
     Paint.paint(match, 0);
+    if (document.hidden) pause();
   }
   function hud() {
     const b = match,
@@ -524,10 +671,10 @@
     width('progress', b.next / l.count);
     write('subLevel', b.boss ? 'Финальная битва' : World.modes[l.mode] + ' · ' + b.next + ' / ' + l.count);
     if (b.boss) {
-      $('#bossHp').hidden = b.boss.hp <= 0;
+      if ($('#bossHp').hidden !== b.boss.hp <= 0) $('#bossHp').hidden = b.boss.hp <= 0;
       $('#arena').classList.toggle('duel', b.boss.hp > 0);
       write('bossTitle', ['', 'Босс', 'Вождь', 'Супербосс'][l.tier] + ' · ' + l.boss);
-      $('#bossHp i').style.width = Math.max(0, (b.boss.hp / b.boss.max) * 100) + '%';
+      width('bossBar', Math.max(0, b.boss.hp / b.boss.max));
     }
     const totals = [
       b.weapon,
@@ -577,13 +724,23 @@
       else if (b.time < 12 && b.skill <= 0) hint = 'Умение героя · Пробел или кнопка справа';
       if (b.threats.length) hint = 'Выйдите из красной зоны!';
     }
+    const streak = $('#streak');
+    const milestones = Math.floor(b.streak / 10);
+    if (b.streak >= 10) {
+      const label = 'Серия ×' + b.streak;
+      if (streak.textContent !== label) streak.textContent = label;
+      if (String(milestones) !== streak.dataset.num) {
+        streak.dataset.num = milestones + '';
+        streak.classList.toggle('hot', b.streak >= 50);
+      }
+    }
+    if (streak.hidden !== b.streak < 10) streak.hidden = b.streak < 10;
     write('hint', hint);
   }
   function pause() {
     if (!match || match.status !== 'battle' || paused) return;
     paused = true;
     pressed.clear();
-    syncMusic();
     modal(
       'pause',
       'Пауза',
@@ -601,11 +758,13 @@
         btn('resume', 'Продолжить', 'action primary') +
         btn('retry', 'Начать заново') +
         btn('guide', 'Как играть') +
+        btn('settings', 'Звук и графика') +
         btn('home', 'В главное меню') +
         '</div>',
       true,
       false,
     );
+    syncMusic();
   }
   function resume() {
     paused = false;
@@ -615,9 +774,9 @@
   }
   function results() {
     const b = match,
-      a = b.finish(save);
+      a = settlement;
+    settlement = null;
     if (!a) return;
-    store();
     syncMusic();
     const final = level === 1000 && a.won;
     const rewards = a.first
@@ -625,7 +784,7 @@
           .map((h) => '<p>Награда · <strong>' + h[0] + '</strong></p>')
           .join('')
       : '';
-    play(a.won ? 'pick' : 'roar', 0.53);
+    Sound.finish(a.won);
     const title = final
       ? 'Рассвет вернулся'
       : a.won
@@ -668,6 +827,18 @@
       title,
       story +
         stats +
+        (a.won
+          ? '<div class="battle-score"><strong>' +
+            amount(a.score) +
+            ' очк. · ' +
+            b.time.toFixed(1).replace('.', ',') +
+            ' с · Серия ×' +
+            b.longest +
+            '</strong><br>' +
+            (a.gain ? 'Рейтинг +' + a.gain : 'Рекорд уровня · ' + World.bestScore(save, level)) +
+            (a.promoted ? '<br>Новое звание · ' + World.rating(save).name : '') +
+            '</div>'
+          : '') +
         prize +
         '<div class="column">' +
         (a.won && !final ? btn('advance', 'Дальше · Уровень ' + (level + 1), 'action primary') : '') +
@@ -695,19 +866,34 @@
   }
   document.addEventListener('click', (e) => {
     const node = e.target.closest('button');
-    if (!node || node.disabled || pending) return;
-    enableAudio();
+    if (!node || node.disabled || pending || screen === 'ending') return;
+    if (!initialized) enableAudio();
+    else Sound.init();
     const act = node.dataset.act,
       id = Number(node.dataset.id);
-    if (act !== 'cast' && act !== 'sound') play('hit', 0.055);
+    Sound.ui(
+      act === 'inspect' && (screen === 'heroes' ? heroes[id][2] : weapons[id][1]) > save.next
+        ? 'locked'
+        : act,
+    );
     switch (act) {
+      case 'ranks':
+        ranks();
+        break;
+      case 'sort':
+        ranks(node.dataset.sort);
+        break;
+      case 'pickRecord':
+        level = id;
+        currentChapter = stage(level).chapter;
+        map();
+        break;
       case 'start':
       case 'retry':
         start();
         break;
       case 'advance':
-        level++;
-        start();
+        start(level + 1);
         break;
       case 'close':
         close();
@@ -734,21 +920,23 @@
         resume();
         break;
       case 'sound':
-        if (soundOn) {
-          lastAudio = [save.music, save.fx];
-          save.music = save.fx = false;
-        } else [save.music, save.fx] = lastAudio ?? [true, true];
-        soundOn = save.music || save.fx;
+        save.muted = !save.muted;
         store();
         syncMusic();
         break;
       case 'settings':
+        if (screen === 'pause')
+          back = () => {
+            paused = false;
+            pause();
+          };
         settings();
+        syncMusic();
         break;
       case 'toggle': {
         const key = node.dataset.key;
         save[key] = !save[key];
-        soundOn = save.music || save.fx;
+
         node.setAttribute('aria-checked', String(save[key]));
         store();
         syncMusic();
@@ -762,8 +950,9 @@
         break;
       case 'accept':
         save = importData;
+        Paint.quality(save.quality);
         level = save.next;
-        soundOn = save.music || save.fx;
+
         store();
         home();
         toast('Прогресс восстановлен');
@@ -791,6 +980,16 @@
       case 'heroes':
         select(act);
         break;
+      case 'audition': {
+        if (save.muted || save.volumes.fx === 0) {
+          toast('Звуки боя отключены в настройках');
+          break;
+        }
+        const hero = screen === 'heroes';
+        const sound = hero ? ['arrows', 'stun', 'ice', 'quake'][focusId] : weapons[focusId][6];
+        Sound.play(sound, 0.39, 0, 0.24, 'test', hero ? 0.86 : 1, 'fx', true);
+        break;
+      }
       case 'inspect':
         select(screen, id);
         break;
@@ -808,7 +1007,7 @@
         save.relic = id === save.relic ? -1 : id;
         store();
         treasury();
-        play('pick', 0.3);
+
         break;
       case 'forge':
         if (screen === 'results' && match.status === 'settled')
@@ -825,7 +1024,7 @@
         save.levels[id]++;
         save.gold -= price;
         store();
-        play('pick', 0.28);
+
         refresh();
         forge();
         break;
@@ -833,7 +1032,10 @@
     }
   });
   el.modal.addEventListener('click', (e) => {
-    if (e.target === el.modal && !['pause', 'results'].includes(screen)) close();
+    if (!pending && e.target === el.modal && !['pause', 'results'].includes(screen)) {
+      Sound.ui('close');
+      close();
+    }
   });
   function pointer(e) {
     if (screen !== 'battle') return;
@@ -849,8 +1051,11 @@
   // Button taps must not drag the hero when a second finger casts a spell.
   el.cast.addEventListener('pointerdown', (e) => e.stopPropagation());
   window.addEventListener('keydown', (e) => {
+    if (screen === 'ending') return;
+    if (pending) return;
     if (e.code === 'Escape') {
       if (e.repeat) return;
+      if (screen !== 'home') Sound.ui(screen === 'battle' ? 'pause' : 'close');
       if (screen === 'battle') pause();
       else if (screen !== 'home') close();
       return;
@@ -858,11 +1063,20 @@
     if (screen === 'home' && e.code === 'Space' && !e.repeat && e.target === document.body) {
       e.preventDefault();
       enableAudio();
+      Sound.ui('start');
       start();
       return;
     }
     if (e.code === 'KeyP' && screen === 'pause' && !e.repeat) {
+      Sound.ui('resume');
       resume();
+      return;
+    }
+    if (e.code === 'KeyM' && !e.repeat && ['home', 'battle', 'pause'].includes(screen)) {
+      save.muted = !save.muted;
+      store();
+      enableAudio();
+      toast(save.muted ? 'Звук выключен' : 'Звук включён');
       return;
     }
     if (screen !== 'battle') return;
@@ -870,7 +1084,10 @@
       e.preventDefault();
       pressed.add(e.code);
       if (e.code === 'Space' && !e.repeat) match.skillCast();
-      if (e.code === 'KeyP' && !e.repeat) pause();
+      if (e.code === 'KeyP' && !e.repeat) {
+        Sound.ui('pause');
+        pause();
+      }
     }
   });
   window.addEventListener('keyup', (e) => pressed.delete(e.code));
@@ -885,7 +1102,13 @@
   function loop(now) {
     const elapsed = Math.min(0.09, Math.max(0, (now - frameTime) * 0.001));
     frameTime = now;
-    if (screen === 'battle' && match) {
+    if (screen === 'ending') {
+      if (!document.hidden) {
+        Paint.paint(match, elapsed);
+        finishDelay -= elapsed;
+        if (finishDelay <= 0) results();
+      }
+    } else if (screen === 'battle' && match) {
       acc += elapsed;
       const dt = 1 / 60;
       while (acc >= dt && match.status === 'battle') {
@@ -897,11 +1120,22 @@
         acc -= dt;
       }
       Paint.paint(match, elapsed);
-      hud();
-      if (match.status !== 'battle') results();
+      if (match.status !== 'battle' || now - lastHud >= 32) {
+        hud();
+        lastHud = now;
+      }
+      if (match.status !== 'battle') {
+        settlement = match.finish(save);
+        store();
+        screen = 'ending';
+        el.cast.disabled = true;
+        finishDelay = match.status === 'won' ? 0.87 : 0.65;
+        syncMusic();
+      }
     } else if (screen === 'home') Paint.idle(now * 0.001);
     requestAnimationFrame(loop);
   }
+  Paint.quality(save.quality);
   refresh();
   requestAnimationFrame(loop);
 })();
