@@ -380,6 +380,7 @@ const Battle = (({
           this.emit('fall', u);
         } else if ((u.id + 5) % Math.max(14, Math.floor(this.level.count / 6)) === 0) {
           const kind = ['coin', 'coin', 'mage', 'eagle', 'heal', 'dwarf', 'guard'][Math.floor(this.r() * 7)];
+          if (this.away && kind === 'coin') return;
           this.drops.push({
             x: u.x,
             y: u.y,

@@ -48,7 +48,8 @@ test('one best run per level, no double reward, tiebreaker favours the faster cl
   assert.equal(World.rating(save).index, 1);
   assert.equal(World.baseScore(10, 3), 500);
   assert.equal(World.baseScore(100, 3), 700);
-  const lost = simulate(1000, save, false);
+  const lost = simulate(World.limit, { ...save, next: World.limit }, false);
+  assert.equal(lost.status, 'lost');
   assert.equal(lost.finish(save).gain, 0);
   assert.equal(World.rating(save).score, 500);
 });
@@ -57,6 +58,7 @@ test('full roster of personal records fits export limit and rejects invalid impo
   save.stars = Array(1400).fill(3);
   save.next = 1400;
   for (let n = 1; n <= 1400; n++) save.records[n] = [World.baseScore(n, 3) + 100, 0, 0, 40000, 75 + n];
+  for (let n = 2; n <= World.limit; n++) save.expeditions[n] = 3;
   const text = JSON.stringify(save);
   assert.ok(text.length < 100000);
   assert.deepEqual(World.read(JSON.parse(text)), save);

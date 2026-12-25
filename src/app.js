@@ -21,8 +21,11 @@
   const position = (i, n) =>
     'style="--px:' + ((i % n) * 100) / (n - 1) + '%;--py:' + (Math.floor(i / n) * 100) / (n - 1) + '%"';
   const sprite = (i, s = '') =>
-    '<i aria-hidden="true" class="sprite ' + s + '" ' + position(i, s === 'nav' ? 2 : 4) + '></i>';
-  const face = (i) => '<span class="face" ' + position(i, 2) + '></span>';
+    i >= 16
+      ? sprite(i - 4, 'mythic')
+      : '<i aria-hidden="true" class="sprite ' + s + '" ' + position(i, s === 'nav' ? 2 : 4) + '></i>';
+  const face = (i) =>
+    '<span class="face' + (i >= 4 ? ' newhero' : '') + '" ' + position(i % 4, 2) + '></span>';
   const btn = (act, txt, cls = 'action', extra = '') =>
     '<button class="' + cls + '" data-act="' + act + '" ' + extra + '>' + txt + '</button>';
   const numberFormat = new Intl.NumberFormat('ru-RU');
@@ -91,7 +94,7 @@
   function adopt(p) {
     if (match) return;
     if (p) {
-      save = World.read(p.state);
+      save = World.read(p.state, p.rights);
       resumeRun = p.checkpoint;
     } else readGuest();
     level = resumeRun?.n || save.next;
@@ -142,6 +145,342 @@
       try {
         localStorage.removeItem(guestRunKey);
       } catch {}
+  }
+  const rights = () => cloud.player?.rights || [];
+  const access = (sku) => World.access(save, rights(), sku);
+  const available = (hero, req) => req <= save.next || (!hero && access('arms'));
+  const weaponIcon = (i) => (i < 12 ? sprite(i) : sprite(i - 8, 'mythic'));
+  const jewel = (i) => sprite(12 + i, 'mythic');
+  let commerce = null,
+    adAction = null;
+  const adKey = () => 'dawn.ads.v1.' + (cloud.player?.id || 'guest');
+  function offers() {
+    const stars = World.starsOf(save);
+    const enabled = commerce?.enabled,
+      demo = commerce?.mode === 'demo',
+      test = commerce?.mode === 'test';
+    const catalog = commerce?.products || World.products;
+    const caption = !Cloud.enabled
+      ? 'В автономной игре все награды открываются за прохождение.'
+      : !enabled
+        ? 'Сейчас покупки отключены. Все возможности открываются за прохождение.'
+        : demo
+          ? 'Демонстрация магазина. Деньги не списываются.'
+          : test
+            ? 'Тестовый магазин Robokassa. Используйте только тестовые данные.'
+            : 'Разовые покупки привязаны к профилю сайта. Подписки нет.';
+    const items = catalog
+      .map(([sku, name, note, price, goal], i) => {
+        const paid = rights().includes(sku),
+          ready = access(sku);
+        const canBuy = enabled && (i !== 0 || commerce.ad);
+        const threshold = goal || weapons.at(-1)[1];
+        const progress = Math.min(threshold, goal ? stars : save.next);
+        const free = goal ? 'Наберите ' + goal + ' звёзд' : 'Последнее оружие на уровне ' + threshold;
+        const button = ready
+          ? btn(
+              ['perks', 'map', 'weapons'][i],
+              ['Условия', 'Выбрать уровень', 'К оружию'][i],
+              'action primary',
+            )
+          : !canBuy
+            ? btn(i === 2 ? 'weapons' : 'map', i === 2 ? 'К оружию' : 'В кампанию')
+            : !cloud.player
+              ? btn('account', 'Войти для покупки')
+              : btn(
+                  'order',
+                  (demo ? 'Проба · ' : 'Открыть · ') + price + ' ₽',
+                  'action primary',
+                  'data-id="' + i + '"',
+                );
+        return (
+          '<article class="offer">' +
+          jewel([2, 0, 1][i]) +
+          '<h3>' +
+          escapeHtml(name) +
+          '</h3><p>' +
+          escapeHtml(note) +
+          (!ready && canBuy && !cloud.player ? ' · ' + price + ' ₽' : '') +
+          '</p><div class="earning">' +
+          '<small>' +
+          (paid ? 'В профиле' : ready ? 'Открыто за игру' : free) +
+          '</small><div class="bar"><i style="width:' +
+          (paid ? 100 : (progress / threshold) * 100) +
+          '%"></i></div><small>' +
+          (paid ? 'Доступ активен' : amount(progress) + ' / ' + amount(threshold) + (goal ? ' ★' : ' ур.')) +
+          '</small></div>' +
+          button +
+          '</article>'
+        );
+      })
+      .join('');
+    const orders = (commerce?.history || [])
+      .map(
+        (o) =>
+          '<p class="hint">№ ' +
+          o.invoice +
+          ' · ' +
+          escapeHtml(catalog.find((p) => p[0] === o.sku)?.[1]) +
+          ' · ' +
+          o.price +
+          ' ₽ · ' +
+          { pending: 'Ожидает оплаты', paid: 'Оплачен', revoked: 'Возврат' }[o.status] +
+          '</p>',
+      )
+      .join('');
+    modal(
+      'shop',
+      'Лавка рассвета',
+      '<p class="hint">' +
+        caption +
+        '</p><div class="offers">' +
+        items +
+        '</div>' +
+        '<p class="hint">В экспедициях доступны все битвы с временным снаряжением. Золото, звёзды кампании и рейтинг за них не начисляются. С досрочным оружием или руной очки идут только в личный рейтинг.</p>' +
+        '<div class="actions">' +
+        btn('perks', 'Реклама и награды', 'link') +
+        (Cloud.enabled && cloud.player ? btn('restoreBuys', 'Проверить покупки', 'link') : '') +
+        '</div>' +
+        (orders ? '<details><summary>Заказы профиля</summary>' + orders + '</details>' : '') +
+        seller(),
+    );
+  }
+  function seller() {
+    if (!commerce?.operator) return '';
+    return (
+      '<p class="hint">' +
+      escapeHtml(commerce.operator) +
+      ' · ' +
+      escapeHtml(commerce.support || '') +
+      '</p>' +
+      [
+        ['terms', 'Условия покупки'],
+        ['privacy', 'Данные'],
+      ]
+        .map(([key, title]) =>
+          commerce[key]
+            ? '<a class="policy" target="_blank" rel="noopener noreferrer" href="' +
+              escapeHtml(commerce[key]) +
+              '">' +
+              title +
+              '</a>'
+            : '',
+        )
+        .join('')
+    );
+  }
+  function loadShop(refresh = false) {
+    if (!Cloud.enabled) {
+      offers();
+      return;
+    }
+    work(async () => {
+      if (refresh && cloud.player) await cloud.reload();
+      try {
+        commerce = await Cloud.request('shop');
+      } catch {
+        commerce = null;
+        toast('Магазин недоступен. Прогресс за игру сохраняется.');
+      }
+      offers();
+    });
+  }
+  function confirmOrder(id) {
+    if (!cloud.player || !commerce?.enabled) return;
+    const [sku, name, note, price, goal] = commerce.products[id],
+      demo = commerce.mode === 'demo';
+    const terms = goal
+      ? 'Бесплатно за ' + goal + ' звёзд.'
+      : 'Все виды оружия можно получить к уровню 750, руны — к уровню 45.';
+    modal(
+      'order',
+      escapeHtml(name),
+      '<div class="product">' +
+        jewel([2, 0, 1][id]) +
+        '</div><p>' +
+        escapeHtml(note) +
+        '. ' +
+        terms +
+        '</p><p class="hint">Разовая покупка для профиля ' +
+        escapeHtml(cloud.player.name) +
+        '. Доступ сохраняется при входе на другом устройстве. Подписок нет.</p>' +
+        (demo
+          ? '<p class="notice">Демонстрация без оплаты</p>'
+          : commerce.mode === 'test'
+            ? '<p class="notice">Тестовый режим Robokassa</p>'
+            : '') +
+        seller() +
+        '<form class="login-form" id="purchase" data-sku="' +
+        sku +
+        '" method="post">' +
+        (demo
+          ? ''
+          : '<label>Почта для чека<input type="email" name="email" required maxlength="254" autocomplete="email"></label><p class="hint">Почту передадим Robokassa. Реквизиты карты вводятся на стороне платёжной системы.</p>') +
+        '<div role="alert" id="authError" class="notice"></div><button class="action primary" type="submit">' +
+        (demo ? 'Подтвердить без списания' : 'Перейти к оплате · ' + price + ' ₽') +
+        '</button></form><div class="actions">' +
+        btn('shop', 'Отмена', 'link') +
+        '</div>',
+      true,
+    );
+  }
+  document.addEventListener('submit', (e) => {
+    if (e.target.id !== 'purchase') return;
+    e.preventDefault();
+    const form = e.target;
+    work(async () => {
+      await cloud.flush();
+      if (cloud.issue) throw Error('Сначала завершите синхронизацию профиля.');
+      const player = cloud.player.id,
+        sku = form.dataset.sku;
+      const result = await Cloud.request('checkout', { player, sku, email: new FormData(form).get('email') });
+      if (result.demo) {
+        const { profile } = await Cloud.request('demo', { player, ref: result.ref });
+        await cloud.connect(profile);
+        commerce = await Cloud.request('shop');
+        offers();
+        toast('Демонстрация завершена. Деньги не списаны.');
+      } else {
+        const pay = document.createElement('form');
+        pay.method = 'POST';
+        pay.action = 'https://auth.robokassa.ru/Merchant/Index.aspx';
+        for (const [name, value] of Object.entries(result.fields)) {
+          const input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = name;
+          input.value = value;
+          pay.append(input);
+        }
+        document.body.append(pay);
+        pay.submit();
+        pay.remove();
+      }
+    });
+  });
+  function perks() {
+    modal(
+      'perks',
+      'Правила лавки',
+      '<div class="guidetext"><p><strong>Тихий поход.</strong> Рекламу можно отключить за 150 звёзд. Если есть рекламодатель, карточка может появиться при переходе к следующему бою после четырёх побед и не чаще раза в три минуты. Её можно закрыть сразу.</p><p><strong>Вольный путь.</strong> За 100 звёзд можно сразу отправиться в любой регион. Значок ◆ показывает лучший результат экспедиции. Победы кампании отмечены звёздами.</p><p><strong>Арсенал.</strong> Покупка открывает оружие и руны раньше срока. В общем рейтинге участвуют победы с уже доступным по уровню снаряжением.</p></div><div class="column">' +
+        btn('shop', 'К наградам', 'action primary') +
+        (Cloud.enabled ? btn('previewAd', 'Пример рекламной паузы', 'link') : '') +
+        '</div>',
+      true,
+    );
+  }
+  function readAds() {
+    try {
+      const data = JSON.parse(localStorage.getItem(adKey()));
+      if (
+        Number.isSafeInteger(data?.wins) &&
+        data.wins >= 0 &&
+        Number.isSafeInteger(data.last) &&
+        data.last >= 0
+      )
+        return data;
+    } catch {}
+    return { wins: 0, last: 0 };
+  }
+  function writeAds(state) {
+    try {
+      localStorage.setItem(adKey(), JSON.stringify(state));
+    } catch {}
+  }
+  function showAd(ad, next) {
+    adAction = next;
+    modal(
+      'ad',
+      !next ? 'Пример паузы' : 'Реклама',
+      '<div class="product">' +
+        jewel(3) +
+        '</div><h3>' +
+        escapeHtml(ad.title) +
+        '</h3><p>' +
+        escapeHtml(ad.copy) +
+        '</p><p class="hint">' +
+        escapeHtml(ad.label) +
+        '</p>' +
+        (ad.url
+          ? '<a class="policy" target="_blank" rel="noopener noreferrer sponsored" href="' +
+            escapeHtml(ad.url) +
+            '">Подробнее</a>'
+          : '') +
+        '<div class="column">' +
+        btn('skipAd', next ? 'Закрыть и продолжить' : 'Вернуться', 'action primary') +
+        '</div>',
+      true,
+      false,
+    );
+    Sound.update({ ...save, muted: true }, 'pause');
+  }
+  function endAd() {
+    const next = adAction;
+    adAction = null;
+    if (next) {
+      home();
+      next();
+    } else {
+      perks();
+      syncMusic();
+    }
+  }
+  function nextBattle() {
+    const target = level + 1,
+      next = () => start(target),
+      state = readAds();
+    if (
+      match.away ||
+      !Cloud.enabled ||
+      !commerce?.ad ||
+      access('ads') ||
+      cloud.issue ||
+      !navigator.onLine ||
+      state.wins < 4 ||
+      Date.now() - state.last < 180000
+    )
+      return next();
+    writeAds({ last: Date.now(), wins: 0 });
+    showAd(commerce.ad, next);
+  }
+  function runeBook(selected = save.rune) {
+    const rune = World.runes[selected],
+      ok = available(false, rune[1]);
+    const choices = World.runes
+      .map(([name, req], i) =>
+        btn(
+          'inspectRune',
+          (i ? jewel(i - 1) : sprite(13)) +
+            '<b>' +
+            name +
+            '</b><small>' +
+            (i === save.rune ? 'Активна' : available(false, req) ? 'Доступно' : 'Ур. ' + req) +
+            '</small>',
+          (i === selected ? 'chosen ' : '') + (available(false, req) ? '' : 'locked'),
+          'data-id="' + i + '"',
+        ),
+      )
+      .join('');
+    modal(
+      'runes',
+      'Руны оружия',
+      '<p>Одна руна действует на все виды оружия, даже после смены в воротах.</p><div class="collection runes">' +
+        choices +
+        '</div><div class="details"><h3>' +
+        rune[0] +
+        '</h3><p>' +
+        rune[2] +
+        '</p><div class="actions">' +
+        (ok
+          ? btn(
+              'rune',
+              selected === save.rune ? 'К оружию' : selected ? 'Установить' : 'Снять руну',
+              'action primary',
+              'data-id="' + selected + '"',
+            )
+          : btn('shop', 'Ур. ' + rune[1] + ' или Арсенал')) +
+        btn('weapons', 'Назад') +
+        '</div></div>',
+    );
   }
   function account() {
     const p = cloud.player;
@@ -207,6 +546,7 @@
             ? btn('login', 'Войти снова', 'action primary')
             : btn('sync', cloud.count ? 'Повторить отправку' : 'Обновить с сервера', 'action primary')) +
         btn('board', 'Общий рейтинг') +
+        btn('shop', 'Лавка и покупки') +
         btn('backup', 'Скачать копию') +
         btn('logout', 'Выйти из профиля') +
         btn('security', 'Управление доступом', 'link') +
@@ -223,7 +563,7 @@
         name +
         '</strong></p>' +
         (remove
-          ? '<p class="notice">Профиль, облачный прогресс и место в рейтинге будут удалены без возможности отменить действие. Гостевой прогресс сохранится.</p>'
+          ? '<p class="notice">Профиль, облачный прогресс и место в рейтинге будут удалены без возможности отменить действие. Связанные с профилем покупки станут недоступны. Гостевой прогресс сохранится.</p>'
           : '<p>Завершите все другие сеансы, если вы играли на чужом устройстве. Ваш текущий сеанс останется активным.</p>') +
         '<form class="login-form" id="manage" method="post" data-remove="' +
         remove +
@@ -264,7 +604,7 @@
           ? '<p class="hint">Ник виден всем. Начните с буквы или цифры. Допустимы русские и латинские буквы, цифры, дефис и подчёркивание. Не указывайте настоящее имя.</p>' +
             '<label class="transfer"><input type="checkbox" name="transfer" checked>Перенести прогресс гостя (' +
             save.stars.length +
-            ' / 1 000)</label><p class="hint">Перенесутся завершённые уровни, снаряжение и золото. В общий зачёт идут победы после входа.</p>'
+            ' / 1 400)</label><p class="hint">Перенесутся завершённые уровни, снаряжение и золото. В общий зачёт идут победы после входа.</p>'
           : reset
             ? '<p class="hint">Старый код перестанет действовать. На других устройствах понадобится снова войти.</p>'
             : '<p class="hint">Загрузится облачное сохранение. Гостевой прогресс на этом устройстве останется отдельно.</p>') +
@@ -308,7 +648,14 @@
         payload.player = cloud.player.id;
         await Cloud.request(remove ? 'delete' : 'close-others', payload);
         if (remove) {
+          try {
+            localStorage.removeItem(adKey());
+          } catch {}
           await cloud.forget();
+          commerce = null;
+          Cloud.request('shop')
+            .then((data) => (commerce = data))
+            .catch(() => {});
           home();
           toast('Профиль удалён');
         } else {
@@ -331,6 +678,9 @@
       const { profile, code } = await Cloud.request(mode, payload);
       accountOffline = false;
       await cloud.connect(profile);
+      Cloud.request('shop')
+        .then((data) => (commerce = data))
+        .catch(() => {});
       home();
       if (code) {
         modal(
@@ -387,7 +737,7 @@
                 : 'Победите в первом бою после входа') +
               '</p>'
             : '<p>Войдите и победите в бою, чтобы занять место.</p>') +
-          '<p class="hint">Топ-50 этого сервера. В зачёт идёт лучшая проверенная победа на каждом уровне. При равных очках места определяет ник.</p>' +
+          '<p class="hint">Топ-50 сервера. Учитывается лучшая подтверждённая победа на уровне кампании с открытым по уровню снаряжением. При равных очках места определяет ник.</p>' +
           (rows
             ? '<div class="leader heading"><b>№</b><span>Игрок</span><span>Победы</span><span>Очки</span></div>' +
               rows
@@ -426,6 +776,9 @@
         toast('Игра доступна гостем. Войдите для загрузки профиля.');
       }
     }, 4000);
+    Cloud.request('shop')
+      .then((data) => (commerce = data))
+      .catch(() => {});
     Cloud.request('me')
       .then(async (data) => {
         if (!loadingAccount) return;
@@ -437,6 +790,18 @@
       })
       .finally(() => {
         if (loadingAccount) {
+          const payment = new URLSearchParams(location.search).get('payment');
+          if (['return', 'cancel'].includes(payment)) {
+            history.replaceState(null, '', location.pathname);
+            toast(
+              payment === 'cancel'
+                ? 'Оплата отменена. Статус заказа можно проверить в лавке.'
+                : 'Статус заказа доступен в лавке. Доступ появится после подтверждения платежа.',
+            );
+            setTimeout(() => {
+              if (screen === 'home') loadShop(true);
+            }, 500);
+          }
           clearTimeout(unlock);
           loadingAccount = false;
           pending = false;
@@ -481,7 +846,7 @@
       e.setAttribute('aria-label', save.muted ? 'Включить звук' : 'Выключить звук');
     }
     Sound.update(
-      save,
+      screen === 'ad' ? { ...save, muted: true } : save,
       paused
         ? screen === 'settings'
           ? 'mixer'
@@ -531,8 +896,9 @@
   ]
     .map(([id, t], i) => btn(id, sprite(i, 'nav') + t, ''))
     .join('');
+  $('#links').insertAdjacentHTML('beforeend', btn('shop', jewel(2) + 'Лавка', ''));
   function hideModal() {
-    if (['auth', 'recovery', 'security'].includes(screen)) el.paper.replaceChildren();
+    if (['auth', 'recovery', 'security', 'order', 'shop'].includes(screen)) el.paper.replaceChildren();
     el.modal.hidden = true;
     el.home.inert = el.arena.inert = false;
     screen = match ? 'battle' : 'home';
@@ -556,7 +922,7 @@
   function home() {
     if (match && cloud.player && !cloud.count && !cloud.issue) {
       // A retry or a second device can have settled this exact fight first.
-      save = World.read(cloud.player.state);
+      save = World.read(cloud.player.state, rights());
       resumeRun = cloud.player.checkpoint;
       level = resumeRun?.n || save.next;
     }
@@ -570,15 +936,27 @@
     hideModal();
     refresh();
   }
+  function jumpToChapter(index) {
+    currentChapter = index;
+    if (index * 100 < save.next) level = Math.min(save.next, (index + 1) * 100);
+    else if (access('map')) level = index * 100 + 1;
+    map();
+  }
   function map() {
-    const chapter = regions[currentChapter];
+    const chapter = regions[currentChapter],
+      freeMap = access('map');
     let cells = '';
     for (let i = 1; i <= 100; i++) {
       const n = currentChapter * 100 + i;
       const stars = save.stars[n - 1] || 0;
       cells += btn(
         'pickLevel',
-        n + (stars ? '<small>' + '★'.repeat(stars) + '</small>' : ''),
+        n +
+          (stars
+            ? '<small>' + '★'.repeat(stars) + '</small>'
+            : save.expeditions[n]
+              ? '<small class="expedition">' + '◆'.repeat(save.expeditions[n]) + '</small>'
+              : ''),
         (i % 10 ? '' : 'elite ') + (n === level ? 'chosen' : ''),
         'data-id="' +
           n +
@@ -586,7 +964,7 @@
           n +
           (i === 100 ? ' · супербосс' : i % 10 ? '' : ' · вождь') +
           '" ' +
-          (n > save.next ? 'disabled' : ''),
+          (n > save.next && !freeMap ? 'disabled' : ''),
       );
     }
     const l = stage(level),
@@ -603,6 +981,12 @@
         ' — ' +
         l.boss +
         '</strong>' +
+        (l.hazard ? ' · ' + l.hazard : '') +
+        (level > save.next
+          ? '<br><span class="expedition">Экспедиция · ' +
+            weapons[World.expedition(level).weapon][0] +
+            ' и временные улучшения. Без золота и рейтинга.</span>'
+          : '') +
         (World.bestScore(save, level) ? '<br>Личный рекорд · ' + World.bestScore(save, level) + ' очк.' : '')
       : 'Победите в битве ' + currentChapter * 100 + ', чтобы открыть рубеж';
     modal(
@@ -610,18 +994,29 @@
       'Кампания',
       '<div class="maphead">' +
         btn('prev', icon('left'), 'round', 'aria-label="Назад" ' + (currentChapter === 0 ? 'disabled' : '')) +
-        '<div><h3>' +
-        (currentChapter + 1) +
-        ' · ' +
-        chapter[0] +
-        '</h3><p class="hint">' +
+        '<div><select id="regionJump" aria-label="Перейти к рубежу">' +
+        regions
+          .map(
+            ([title], i) =>
+              '<option value="' +
+              i +
+              '" ' +
+              (i === currentChapter ? 'selected' : '') +
+              '>' +
+              (i + 1) +
+              ' · ' +
+              title +
+              '</option>',
+          )
+          .join('') +
+        '</select><p class="hint">' +
         save.stars.length +
-        ' / 1 000 битв пройдено</p></div>' +
+        ' / 1 400 битв пройдено</p></div>' +
         btn(
           'nextChapter',
           icon('right'),
           'round',
-          'aria-label="Вперёд" ' + (currentChapter === 9 ? 'disabled' : ''),
+          'aria-label="Вперёд" ' + (currentChapter === regions.length - 1 ? 'disabled' : ''),
         ) +
         '</div><p>' +
         chapter[4] +
@@ -631,6 +1026,7 @@
         info +
         '</p><div class="actions">' +
         btn('front', 'К текущему уровню') +
+        (!same && !freeMap ? btn('shop', 'Все уровни · 100 ★') : '') +
         (same
           ? btn('start', (resumeRun?.n === level ? 'Продолжить · ' : 'В бой · ') + level, 'action primary')
           : '') +
@@ -645,10 +1041,10 @@
     const html = items
       .map((it, i) => {
         const req = it[hero ? 2 : 1],
-          locked = req > save.next;
+          locked = !available(hero, req);
         return btn(
           'inspect',
-          (hero ? face(i) : sprite(i)) +
+          (hero ? face(i) : weaponIcon(i)) +
             '<b>' +
             it[0] +
             '</b><small>' +
@@ -661,11 +1057,23 @@
       .join('');
     const it = items[focusId],
       req = it[hero ? 2 : 1],
-      allowed = req <= save.next;
+      allowed = available(hero, req);
     modal(
       kind,
       hero ? 'Герои' : 'Оружие',
-      '<div class="collection ' +
+      (!hero
+        ? '<div class="enchant">' +
+          btn(
+            'runes',
+            (save.rune ? jewel(save.rune - 1) : sprite(13)) +
+              ' Руны · ' +
+              World.runes[save.rune][0] +
+              ' ' +
+              icon('right'),
+          ) +
+          '</div>'
+        : '') +
+        '<div class="collection ' +
         kind +
         '">' +
         html +
@@ -674,6 +1082,15 @@
         (hero ? ' · ' + it[3] : '') +
         '</h3><p>' +
         (hero ? it[4] : it[2]) +
+        (!hero
+          ? '</p><p class="hint">Сила ×' +
+            (1 + focusId * 0.04).toFixed(2).replace('.', ',') +
+            ' · ' +
+            String(it[3]).replace('.', ',') +
+            ' залпов/с · Снаряды ×' +
+            it[4] +
+            (req > save.next && allowed ? ' · Личный зачёт' : '')
+          : '') +
         '</p><div class="actions">' +
         btn(
           'audition',
@@ -683,9 +1100,12 @@
         ) +
         (allowed
           ? btn('equip', current === focusId ? 'Вернуться' : 'Выбрать', 'action primary')
-          : '<strong>Откроется на уровне ' + req + '</strong>') +
+          : hero
+            ? '<strong>Откроется на уровне ' + req + '</strong>'
+            : btn('shop', 'Ур. ' + req + ' или Арсенал')) +
         '</div></div>',
     );
+    if (id !== undefined) el.paper.querySelector('.details')?.scrollIntoView({ block: 'nearest' });
   }
   function forge() {
     const list = upgrades
@@ -726,7 +1146,10 @@
         '</div><p>Улучшения действуют на всех героев во всех битвах.</p><div class="column">' +
         list +
         '</div><div class="actions">' +
-        btn('treasury', sprite(13) + 'Реликвии · ' + Math.floor(save.stars.length / 100) + ' / 10') +
+        btn(
+          'treasury',
+          sprite(13) + 'Реликвии · ' + Math.floor(save.stars.length / 100) + ' / ' + relics.length,
+        ) +
         '</div>',
     );
   }
@@ -845,6 +1268,8 @@
       store();
       if (key !== 'music')
         Sound.play({ fx: 'bow', menu: 'open', ambient: 'march' }[key], 0.36, 0, 0.2, 'test', 1, key, true);
+    } else if (e.target.id === 'regionJump') {
+      jumpToChapter(Number(e.target.value));
     } else if (e.target.id === 'quality') {
       save.quality = e.target.value;
       store();
@@ -986,7 +1411,9 @@
   });
   function backup() {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(save)], { type: 'application/json' }));
+    a.href = URL.createObjectURL(
+      new Blob([JSON.stringify(World.portable(save))], { type: 'application/json' }),
+    );
     a.download = 'dawn-level-' + save.next + '.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 3000);
@@ -1013,9 +1440,10 @@
             : key + ' ' + val,
       );
     }
-    if (k === 'coin') {
+    if (k === 'coin' && !match.away) {
       showLoot('+' + v.v + ' золота');
     }
+    if (k === 'hazard') showLoot(v + ' · уйдите с красной полосы', 1100);
     if (k === 'skill') {
       showLoot(v[3]);
     }
@@ -1037,12 +1465,14 @@
   }
   async function start(target = level, restart = false) {
     if (pending) return;
+    if (target > World.limit || target < 1 || (target > save.next && !access('map')))
+      return toast('Уровень пока закрыт');
     const continuing = !restart && resumeRun?.n === target;
     if (!continuing && !restart && !canReplaceRun()) return;
     pending = true;
     const wait = setTimeout(() => toast('Загрузка поля боя…'), 400);
     try {
-      await Paint.prepare(target);
+      await Paint.prepare(target, save);
     } catch {
       clearTimeout(wait);
       toast('Не удалось загрузить графику. Повторите запуск боя.');
@@ -1057,7 +1487,7 @@
     if (continuing) {
       try {
         run = structuredClone(resumeRun);
-        match = Replay.restore(run, save, event);
+        match = Replay.restore(run, save, event, rights());
         if (match.status !== 'battle') throw Error();
       } catch {
         match = run = null;
@@ -1072,6 +1502,7 @@
       match = new Battle(level, save, event);
       run = Replay.create(target, save, Cloud.uid());
     }
+    match.early = !World.ranked(save);
     pressed.clear();
     paused = false;
     prevCounter = '';
@@ -1090,7 +1521,7 @@
     el.cast.querySelector('i').outerHTML = sprite(h[6]);
     el.cast.querySelector('small').textContent = h[3];
     el.cast.title = h[4];
-    $('#titleLevel').textContent = 'Уровень ' + level;
+    $('#titleLevel').textContent = (match.away ? 'Экспедиция ' : 'Уровень ') + level;
     $('#bossHp').hidden = true;
     $('#loot').textContent = '';
     syncMusic();
@@ -1140,7 +1571,8 @@
         '<span title="' +
         weapons[b.weapon][0] +
         '">' +
-        sprite(b.weapon) +
+        weaponIcon(b.weapon) +
+        (b.rune ? jewel(b.rune - 1) : '') +
         '</span>' +
         totals
           .slice(1)
@@ -1228,9 +1660,18 @@
     settlement = null;
     if (!a) return;
     syncMusic();
-    const final = level === 1000 && a.won;
+    const final = level === World.limit && a.won && !a.away;
+    if (Cloud.enabled && a.won && !a.away && !access('ads') && commerce?.ad) {
+      const stat = readAds();
+      stat.wins++;
+      writeAds(stat);
+    }
     const rewards = a.first
-      ? [...heroes.filter((h) => h[2] === level + 1), ...weapons.filter((w) => w[1] === level + 1)]
+      ? [
+          ...heroes.filter((h) => h[2] === level + 1),
+          ...weapons.filter((w) => w[1] === level + 1),
+          ...World.runes.filter((r) => r[1] === level + 1),
+        ]
           .map((h) => '<p>Награда · <strong>' + h[0] + '</strong></p>')
           .join('')
       : '';
@@ -1248,18 +1689,21 @@
       ' · ' +
       b.level.region[0] +
       '</p>' +
-      (a.won
+      (a.won && !a.away
         ? '<div class="rating"><span>' + '★'.repeat(a.stars) + '</span>' + '★'.repeat(3 - a.stars) + '</div>'
-        : '<p>Уклоняйтесь от атак и усиливайте отряд в кузнице.</p>') +
+        : a.won
+          ? ''
+          : '<p>Уклоняйтесь от атак и усиливайте отряд в кузнице.</p>') +
       '<p>Побеждено врагов — ' +
       b.kills +
       '<br>Прорывов — ' +
       b.escapes +
-      '</p><div class="inline rewards">' +
-      coin +
-      ' +' +
-      a.gold +
-      '</div>' +
+      '</p>' +
+      (a.away
+        ? '<p class="expedition">Экспедиция' +
+          (a.stars ? ' · ' + '◆'.repeat(a.stars) : '') +
+          '<br>Без наград и общего зачёта</p>'
+        : '<div class="inline rewards">' + coin + ' +' + a.gold + '</div>') +
       rewards;
     const prize =
       a.first && level % 100 === 0
@@ -1270,14 +1714,14 @@
           '</strong></p>'
         : '';
     const story = final
-      ? '<p>Пали цепи вечной ночи. Десять земель свободны, и над Изумрудным перевалом взошло солнце. Вы завершили все 1 000 битв!</p>'
+      ? '<p>Звёздный маяк зажжён! Четырнадцать земель свободны. Вы завершили все 1 400 битв!</p>'
       : '';
     modal(
       'results',
       title,
       story +
         stats +
-        (a.won
+        (a.won && !a.away
           ? '<div class="battle-score"><strong>' +
             amount(a.score) +
             ' очк. · ' +
@@ -1290,9 +1734,12 @@
             '</div>'
           : '') +
         prize +
+        (b.early && !a.away ? '<p class="hint">Только личный зачёт · досрочное снаряжение</p>' : '') +
         (cloud.player ? '<p class="hint" id="resultSync">' + escapeHtml(cloud.status()) + '</p>' : '') +
         '<div class="column">' +
-        (a.won && !final ? btn('advance', 'Дальше · Уровень ' + (level + 1), 'action primary') : '') +
+        (a.won && level < World.limit
+          ? btn('advance', 'Дальше · Уровень ' + (level + 1), 'action primary')
+          : '') +
         btn('retry', 'Ещё раз', a.won ? 'action' : 'action primary') +
         btn('forge', 'Кузница') +
         btn('home', 'Главное меню') +
@@ -1302,6 +1749,7 @@
     );
   }
   function close() {
+    if (screen === 'ad') return endAd();
     if (screen === 'pause') resume();
     else if (screen === 'results') {
       level = save.next;
@@ -1323,11 +1771,50 @@
     const act = node.dataset.act,
       id = Number(node.dataset.id);
     Sound.ui(
-      act === 'inspect' && (screen === 'heroes' ? heroes[id][2] : weapons[id][1]) > save.next
+      act === 'inspect' &&
+        !available(screen === 'heroes', screen === 'heroes' ? heroes[id][2] : weapons[id][1])
         ? 'locked'
         : act,
     );
     switch (act) {
+      case 'shop':
+        loadShop();
+        break;
+      case 'restoreBuys':
+        loadShop(true);
+        break;
+      case 'order':
+        confirmOrder(id);
+        break;
+      case 'perks':
+        perks();
+        break;
+      case 'previewAd':
+        showAd({
+          title: 'Ваш поход продолжается',
+          copy: 'Здесь может быть короткое предложение партнёра. Можно сразу вернуться в игру.',
+          label: 'Демонстрационный пример · без рекламы',
+        });
+        break;
+      case 'skipAd':
+        endAd();
+        break;
+      case 'runes':
+        runeBook();
+        break;
+      case 'inspectRune':
+        runeBook(id);
+        break;
+      case 'rune':
+        if (!available(false, World.runes[id][1])) return;
+        if (save.rune !== id) {
+          if (!canReplaceRun()) return;
+          save.rune = id;
+          clearRun();
+          store({ type: 'equip', slot: 'rune', value: id });
+        }
+        select('weapons');
+        break;
       case 'account':
         account();
         break;
@@ -1398,6 +1885,9 @@
             return;
           await Cloud.request('logout', {});
           await cloud.connect(null);
+          Cloud.request('shop')
+            .then((data) => (commerce = data))
+            .catch(() => {});
           home();
           toast('Открыта гостевая игра');
         });
@@ -1418,7 +1908,7 @@
         start(level, act === 'retry');
         break;
       case 'advance':
-        start(level + 1);
+        nextBattle();
         break;
       case 'close':
         close();
@@ -1499,9 +1989,7 @@
         break;
       case 'prev':
       case 'nextChapter':
-        currentChapter += act === 'prev' ? -1 : 1;
-        if (currentChapter * 100 < save.next) level = Math.min(save.next, (currentChapter + 1) * 100);
-        map();
+        jumpToChapter(currentChapter + (act === 'prev' ? -1 : 1));
         break;
       case 'weapons':
       case 'heroes':
@@ -1513,7 +2001,9 @@
           break;
         }
         const hero = screen === 'heroes';
-        const sound = hero ? ['arrows', 'stun', 'ice', 'quake'][focusId] : weapons[focusId][6];
+        const sound = hero
+          ? ['arrows', 'stun', 'ice', 'quake', 'rift', 'roar', 'sun', 'chain'][focusId]
+          : weapons[focusId][6];
         Sound.play(sound, 0.39, 0, 0.24, 'test', hero ? 0.86 : 1, 'fx', true);
         break;
       }
@@ -1522,6 +2012,7 @@
         break;
       case 'equip': {
         const slot = screen === 'heroes' ? 'hero' : 'weapon';
+        if (!available(slot === 'hero', slot === 'hero' ? heroes[focusId][2] : weapons[focusId][1])) return;
         if (save[slot] !== focusId) {
           if (!canReplaceRun()) return;
           save[slot] = focusId;
@@ -1546,7 +2037,7 @@
       case 'forge':
         if (screen === 'results' && match.status === 'settled')
           back = () => {
-            if (match.hp > 0) level = Math.min(level + 1, 1000);
+            if (match.hp > 0) level = Math.min(level + 1, World.limit);
             home();
           };
         forge();

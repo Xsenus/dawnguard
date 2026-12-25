@@ -145,3 +145,107 @@ test('four hero spells and four runes apply distinct combat effects', () => {
     assert.ok(proc, 'Rune ' + i);
   }
 });
+test('form callbacks, redirects and repeated notifications over HTTP', async (t) => {
+  const env = config();
+  const server = createServer({ file: ':memory:', env });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const root = 'http://127.0.0.1:' + server.address().port + '/api/';
+  const headers = { 'X-Dawn': '1', 'Content-Type': 'application/json' };
+  const create = await fetch(root + 'register', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ name: 'Лучник', password: randomUUID() }),
+  });
+  const player = (await create.json()).profile.id;
+  headers.cookie = create.headers.get('set-cookie').split(';')[0];
+  const rights = async () => (await (await fetch(root + 'me', { headers })).json()).profile.rights;
+  const { fields } = await (
+    await fetch(root + 'checkout', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ player, sku: 'map', email: 'qa@example.org' }),
+    })
+  ).json();
+  const notify = (route, body) =>
+    fetch(root + 'payment/' + route, { method: 'POST', body: new URLSearchParams(body), redirect: 'manual' });
+  const invoice = fields.InvId,
+    ref = fields.Shp_order;
+  const receipt = {
+    InvId: invoice,
+    OutSum: fields.OutSum,
+    Shp_order: ref,
+    SignatureValue: sign(
+      [fields.OutSum, invoice, env.DAWN_RK_TEST_PASSWORD2, 'Shp_order=' + ref].join(':'),
+    ).toUpperCase(),
+  };
+  for (const name of ['success', 'fail']) {
+    const response = await notify(name, receipt);
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get('location'), '/?payment=' + (name === 'fail' ? 'cancel' : 'return'));
+    assert.deepEqual(await rights(), []);
+  }
+  for (const _ of [1, 2]) assert.equal(await (await notify('result', receipt)).text(), 'OK' + invoice);
+  assert.deepEqual(await rights(), ['map']);
+});
+test('drain accepts pending payment across restart, off preserves it and refund clears early equipment', async (t) => {
+  const fs = require('node:fs'),
+    path = require('node:path');
+  const folder = fs.mkdtempSync(path.resolve('data-test-shop-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const file = path.join(folder, 'db.sqlite');
+  const origin = 'https://game.example.org';
+  const env = {
+    DAWN_PAY_MODE: 'live',
+    DAWN_RK_LOGIN: 'example',
+    DAWN_RK_LIVE_PASSWORD1: randomUUID(),
+    DAWN_RK_LIVE_PASSWORD2: randomUUID(),
+    DAWN_SELLER: 'QA',
+    DAWN_RECEIPTS: 'confirmed',
+    DAWN_SUPPORT: 'qa@example.org',
+    DAWN_TERMS: origin + '/terms',
+    DAWN_PRIVACY: origin + '/privacy',
+  };
+  assert.throws(() => openProfiles(file, { origin, env: { ...env, DAWN_RECEIPTS: undefined } }));
+  let store = openProfiles(file, { origin, env });
+  const id = store.register('Маяк', 'маяк', 'unused', 'unused');
+  const { fields: f } = store.shop.checkout(store.profile(id), 'arms', 'qa@example.org');
+  store.close();
+  store = openProfiles(file, { origin, env: { ...env, DAWN_PAY_MODE: 'drain' } });
+  assert.equal(store.shop.options(id).enabled, false);
+  const receipt = new URLSearchParams({
+    InvId: f.InvId,
+    OutSum: f.OutSum,
+    Shp_order: f.Shp_order,
+    SignatureValue: sign(
+      [f.OutSum, f.InvId, env.DAWN_RK_LIVE_PASSWORD2, 'Shp_order=' + f.Shp_order].join(':'),
+    ),
+  });
+  store.shop.confirm(receipt);
+  store.close();
+  store = openProfiles(file);
+  try {
+    assert.deepEqual(store.profile(id).rights, ['arms']);
+    for (const [slot, value] of [
+      ['weapon', 15],
+      ['rune', 4],
+    ])
+      await store.apply(id, {
+        player: id,
+        revision: store.profile(id).revision,
+        id: randomUUID(),
+        type: 'equip',
+        slot,
+        value,
+      });
+    const p = store.profile(id);
+    assert.equal(p.state.weapon, 15);
+    assert.equal(p.state.rune, 4);
+    store.shop.revoke(+f.InvId);
+    assert.equal(store.profile(id).state.weapon, 0);
+    assert.equal(store.profile(id).state.rune, 0);
+    assert.deepEqual(store.profile(id).rights, []);
+  } finally {
+    store.close();
+  }
+});

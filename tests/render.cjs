@@ -1,0 +1,74 @@
+const { chromium } = require('playwright');
+const { execFileSync } = require('node:child_process');
+const { createServer } = require('../server');
+const previous = execFileSync('git', ['show', 'v1.2.0:src/paint.js']);
+const server = createServer({ file: ':memory:', origin: '' });
+(async () => {
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  let browser = await chromium.launch({
+    executablePath:
+      process.env.CHROMIUM ||
+      (require('node:fs').existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
+    headless: true,
+  });
+  const output = [[], []];
+  for (const i of [0, 1, 1, 0, 0, 1]) {
+    const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    if (!i)
+      await p.route('**/src/paint.js', (r) =>
+        r.fulfill({ body: previous, contentType: 'application/javascript' }),
+      );
+    await p.addInitScript(() => (window.requestAnimationFrame = () => 1));
+    await p.goto('http://127.0.0.1:' + server.address().port + '/');
+    await p.waitForLoadState('networkidle');
+    const result = await p.evaluate(async () => {
+      const canvas = document.querySelector('#field');
+      document.querySelector('#home').hidden = true;
+      document.querySelector('#arena').hidden = false;
+      await Paint.ready;
+      await Paint.prepare(900);
+      Paint.quality('high');
+      const s = { ...World.fresh(), next: 900, levels: [80, 30, 25, 45, 10], weapon: 9 };
+      const b = new Battle(900, s);
+      for (let n = 0; n < 200; n++) b.tick(1 / 60);
+      if (!b.units.length) throw Error('Missing enemies');
+      b.units = Array.from({ length: 135 }, (_, n) => ({
+        ...b.units[n % b.units.length],
+        id: n,
+        type: n % 9,
+        y: 0.06 + ((n * 101) % 241) / 360,
+        x: ((n * 47) % 263) / 141 - 0.93,
+      }));
+      b.shots.length = 0;
+      let samples = [];
+      for (let j = 0; j < 7; j++) {
+        const t = performance.now();
+        for (let n = 0; n < 24; n++) {
+          b.time += 1 / 60;
+          Paint.paint(b, 1 / 60);
+        }
+        canvas.getContext('2d').getImageData(0, 0, 1, 1);
+        if (j) samples.push((performance.now() - t) / 24);
+      }
+      return samples;
+    });
+    output[i].push(...result);
+    console.log(
+      i,
+      result.map((r) => r.toFixed(2)),
+    );
+    await p.close();
+  }
+  console.log(
+    'Median paint time in ms, v1.2.0 and current build',
+    output.map((arr) => {
+      arr.sort((a, b) => a - b);
+      return (arr[8] + arr[9]) / 2;
+    }),
+  );
+  await browser.close();
+  server.close();
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

@@ -22,3 +22,14 @@ for (let n = 1; n <= W.limit; n++) {
 }
 assert.deepEqual(lost, []);
 console.log('All ' + W.limit + ' direct entries cleared without any permanent upgrades.');
+// Early Arsenal ownership. No bonus currency or expedition rewards.
+const equipped = { ...W.fresh(), weapon: W.weapons.length - 1, rune: W.runes.length - 1 };
+const { spend } = require('./balance');
+for (let n = 1; n <= W.limit; n++) {
+  spend(equipped);
+  const b = simulate(n, equipped, true, 1 / 60);
+  assert.equal(b.status, 'won', 'Arsenal route level ' + n);
+  assert.equal(b.finish(equipped).first, true);
+}
+assert.equal(equipped.stars.length, W.limit);
+console.log('Full Arsenal route cleared with Glaive and Echo from level 1.');

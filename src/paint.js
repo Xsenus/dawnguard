@@ -23,10 +23,15 @@ const Paint = (() => {
     return loads.get(name);
   }
   let generation = 0;
-  async function prepare(level) {
+  async function prepare(level, save = {}) {
     const request = ++generation;
     const l = World.stage(level);
-    const requested = [...names, l.region[2], ...(l.tier === 3 && l.chapter < 9 ? ['lords'] : [])];
+    const requested = [
+      ...names,
+      l.region[2],
+      ...(level >= 150 || save.hero >= 4 || save.weapon >= 12 || save.rune ? ['mythic'] : []),
+      ...(l.tier === 3 && l.chapter < 9 ? ['lords'] : []),
+    ];
     await Promise.all(requested.map(load));
     if (request !== generation) return;
     for (const key of loads.keys())
@@ -40,8 +45,26 @@ const Paint = (() => {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const tiles = new Map(),
     lights = new Map(),
-    layers = [],
+    // Stable bins preserve draw order without per-frame comparison sorting.
+    layers = Array.from({ length: 96 }, () => []),
+    sparks = [],
+    shadow = document.createElement('canvas'),
     maxCorpses = 20;
+  function shadowAt(x, y, w, h) {
+    if (shadow.width !== 64) {
+      shadow.width = 64;
+      shadow.height = 24;
+      const ctx = shadow.getContext('2d');
+      ctx.scale(32, 12);
+      const grad = ctx.createRadialGradient(1, 1, 0, 1, 1, 1);
+      grad.addColorStop(0, '#080710d9');
+      grad.addColorStop(0.66, '#100d10a2');
+      grad.addColorStop(1, '#0c0a1000');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 2, 2);
+    }
+    c.drawImage(shadow, x - w, y - h, w * 2, h * 2);
+  }
   let corpses = [],
     cast = null,
     fireTime = -10,
@@ -103,7 +126,7 @@ const Paint = (() => {
     dc.clearRect(0, 0, W, H);
     dc.fillStyle = '#ffcf68';
     dc.shadowColor = '#ff8400';
-    dc.shadowBlur = 6;
+    dc.shadowBlur = economy ? 0 : 4;
     for (const [x, y, r, k] of motes) {
       dc.globalAlpha = ((0.46 + 0.43 * Math.sin(t * 1.7 + x * 50)) * r) / 2;
       dc.beginPath();
@@ -126,7 +149,7 @@ const Paint = (() => {
   function background(b) {
     const l = b.level;
     if (cached !== l.n) {
-      const ctx = bg.getContext('2d');
+      const ctx = bg.getContext('2d', { alpha: false });
       bg.width = field.width;
       bg.height = field.height;
       ctx.scale(ratio, ratio);
@@ -160,11 +183,18 @@ const Paint = (() => {
       cached = l.n;
     }
     c.drawImage(bg, 0, 0, W, H);
-    c.fillStyle = l.chapter === 4 ? '#e1faff' : l.chapter === 3 ? '#aeff82' : '#ffd788';
+    c.fillStyle =
+      l.chapter >= 10
+        ? ['#7dfffb', '#f1feff', '#ffdb87', '#c1a8ff'][l.chapter - 10]
+        : l.chapter === 4
+          ? '#e1faff'
+          : l.chapter === 3
+            ? '#aeff82'
+            : '#ffd788';
     for (let i = 0; i < (economy ? 22 : 64); i++) {
       const [x, y, r, k] = motes[i];
       c.globalAlpha = 0.35 + 0.26 * Math.sin(k * 9 + b.time * 2);
-      const falling = l.chapter === 4 || l.chapter === 1;
+      const falling = l.chapter === 4 || l.chapter === 1 || l.chapter === 11;
       c.beginPath();
       c.arc(
         x * W + 14 * Math.sin(b.time * 0.81 + r * 3),
@@ -176,6 +206,39 @@ const Paint = (() => {
       c.fill();
     }
     c.globalAlpha = 1;
+  }
+  const offsets = { guard: 0, horde: 16, relics: 32, mythic: 48 };
+  // Most soldiers occupy a small number of physical pixels. Cache one
+  // antialiased raster per size band and draw it at native scale on the hot path.
+  const soldiers = new Map();
+  function soldier(sheet, idx, x, y, s) {
+    if (s * ratio > 112) return tile(sheet, idx, x, y, s);
+    const px = Math.max(8, Math.round((s * ratio) / 4) * 4);
+    const key = (offsets[sheet] + idx) * 128 + px;
+    let stamp = soldiers.get(key);
+    if (!stamp) {
+      stamp = document.createElement('canvas');
+      stamp.width = stamp.height = px;
+      const ctx = stamp.getContext('2d'),
+        original = images[sheet],
+        cell = original.width / 4;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(
+        original,
+        cell * (idx % 4) + 2,
+        Math.floor(idx / 4) * cell + 2,
+        cell - 4,
+        cell - 4,
+        0,
+        0,
+        px,
+        px,
+      );
+      soldiers.set(key, stamp);
+    }
+    const tx = Math.round(x * ratio - px / 2),
+      ty = Math.round(y * ratio - px);
+    c.drawImage(stamp, tx / ratio, ty / ratio, px / ratio, px / ratio);
   }
   function tile(sheet, idx, x, y, s) {
     const i = images[sheet],
@@ -190,7 +253,7 @@ const Paint = (() => {
     // Most characters are drawn at a small fraction of the sprite sheet's size.
     // Reuse a downscaled copy to keep mobile draw calls inexpensive.
     if (sheet !== 'lords' && s * ratio <= 108) {
-      const id = idx + { guard: 0, horde: 16, relics: 32 }[sheet];
+      const id = idx + offsets[sheet];
       let image = tiles.get(id);
       if (!image) {
         image = document.createElement('canvas');
@@ -318,7 +381,8 @@ const Paint = (() => {
           oval(end - side * (3 + Math.sin(j * 19 + b.time) * 4), -h * f * 0.9, 1, 1.8, '#fff7cd');
         }
       }
-      if (o.kind === 'weapon') tile('relics', o.v, 0, -h * 0.38, h * 0.55);
+      if (o.kind === 'weapon')
+        tile(o.v >= 12 ? 'mythic' : 'relics', o.v >= 12 ? o.v - 8 : o.v, 0, -h * 0.38, h * 0.55);
       else words(a, 0, -h * 0.62, Math.min(h * 0.405, w * 0.27), '#fffce7', w * 0.93);
       words(t, 0, -h * 0.22, Math.max(12, Math.min(20, h * 0.21)), '#fffde5', w * 0.88);
       if (lit) {
@@ -345,11 +409,16 @@ const Paint = (() => {
     const phase = u.freeze > 0 ? 0 : b.time * (u.type === 4 ? 16 : 10) + u.id * 7;
     const step = Math.abs(Math.sin(phase));
     const idx = big ? l.bossSprite : u.type ? u.type + 3 : Math.floor(phase * 0.68) % 4;
-    oval(x, y, s * 0.4, s * 0.105, '#100d10a2');
+    shadowAt(x, y, s * 0.49, s * 0.145);
     if (u.frost > 0 || u.freeze > 0) light(x, y - s * 0.45, s * 0.79, '#75e0ff');
     if (u.dot > 0) light(x, y - s * 0.5, s * 0.66, '#ff6323');
     if (big) light(x, y - s * 0.48, s * 0.78, l.tier === 3 ? '#ff7300' : '#95000b', 0.66);
-    const sheet = big && l.tier === 3 && l.chapter < 9 ? 'lords' : 'horde';
+    const sheet =
+      big && l.tier === 3 && l.chapter >= 10
+        ? 'mythic'
+        : big && l.tier === 3 && l.chapter < 9
+          ? 'lords'
+          : 'horde';
     const elevation = step * s * (big ? 0.016 : 0.068);
     const recoil = Math.max(0, u.flash) * s;
     if (big && !reduced.matches) {
@@ -361,7 +430,8 @@ const Paint = (() => {
       tile(sheet, idx, 0, 0, s * (1 + wind * 0.08));
       c.restore();
       if (winding) light(x, y - s * 0.48, s * 0.57, '#ff440d', wind * 0.55);
-    } else tile(sheet, idx, x, y - elevation - recoil * 0.92, s);
+    } else if (big) tile(sheet, idx, x, y - elevation - recoil * 0.92, s);
+    else soldier(sheet, idx, x, y - elevation - recoil * 0.92, s);
     if (u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * 9);
     if (!big && u.hp < u.max * 0.98 && s > 22) {
       const top = y - s * 1.07;
@@ -394,8 +464,8 @@ const Paint = (() => {
         base + (col - (Math.min(cols, amount - row * cols) - 1) * 0.5) * step + (row % 2 ? step * 0.12 : 0);
       let py = sy + s * (0.25 + row * 0.34) + Math.sin(i + b.time * 4) * 1.5;
       const sz = Math.min(unit * 0.85, step * 1.57);
-      oval(px, py, sz * 0.34, sz * 0.12, '#150d16a3');
-      tile('guard', Math.floor(b.time * 8 + i) % 4, px, py, sz);
+      shadowAt(px, py, sz * 0.4, sz * 0.16);
+      soldier('guard', Math.floor(b.time * 8 + i) % 4, px, py, sz);
     }
     for (const [j, key] of ['mage', 'guard', 'dwarf'].entries()) {
       for (let i = 0; i < Math.min(3, b[key]); i++) {
@@ -405,6 +475,20 @@ const Paint = (() => {
           W - s * 0.39,
         );
         tile('guard', [4, 5, 7][j], sx, sy + s * (i * 0.25 - 0.16 + j * 0.07), s * 0.78);
+      }
+    }
+    if (b.rune) {
+      const col = ['', '#87efff', '#ff6f56', '#ffdb54', '#d191ff'][b.rune];
+      const a = reduced.matches ? 0 : b.time * 2;
+      for (let j = 0; j < 2; j++) {
+        const side = j ? 1 : -1;
+        light(
+          x + side * s * 0.76 * Math.cos(a),
+          sy - s * (0.52 + side * 0.4 * Math.sin(a)),
+          s * 0.25,
+          col,
+          0.88,
+        );
       }
     }
     if (b.shield > 0) {
@@ -422,7 +506,8 @@ const Paint = (() => {
       c.globalAlpha = 1 - 0.6 * fallTime;
     }
     if (!reduced.matches) c.rotate(lean * 0.105);
-    tile('guard', 12 + b.hero, 0, 0, s * 1.03);
+    if (b.hero >= 4) tile('mythic', b.hero - 4, 0, 0, s * 1.28);
+    else tile('guard', 12 + b.hero, 0, 0, s * 1.03);
     c.restore();
     if (recoil > 0) light(x, sy - s * 0.77, s * 0.42, World.weapons[b.weapon][5], recoil * 0.73);
     if (b.hp <= 0) {
@@ -457,6 +542,7 @@ const Paint = (() => {
     words(label, labelX, ty, f);
   }
   const clampSize = World.clamp;
+  const specials = { tide: 4, fang: 5, halo: 6, nova: 7 };
   function shot(p, b) {
     const x = screenX(p.x, p.y),
       y = screenY(p.y) - unit * scale(p.y) * 0.48;
@@ -466,7 +552,16 @@ const Paint = (() => {
     const size = unit * 0.44;
     const grad = p.color;
     line(x, y, x + (dx * size) / d, y + (dy * size) / d, grad, Math.max(2, unit * 0.053));
-    if (p.kind === 'flame' && p.origin === 'hero') {
+    const special = specials[p.kind];
+    if (special && p.origin === 'hero') {
+      c.save();
+      c.translate(x, y);
+      const turn = p.kind === 'halo' ? b.time * 12 : Math.atan2(-dy, -dx) + Math.PI / 4;
+      c.rotate(turn);
+      light(0, 0, size * 0.8, p.color, 0.62);
+      tile('mythic', special, 0, size * 0.46, size * 0.92);
+      c.restore();
+    } else if (p.kind === 'flame' && p.origin === 'hero') {
       light(x, y, size * 0.7, '#ff560d', 0.92);
       tile('relics', 11, x, y + size * 0.3, size * 0.7);
     } else if (['moon', 'bounce', 'stun'].includes(p.kind) && p.origin === 'hero') {
@@ -535,20 +630,26 @@ const Paint = (() => {
       particles.push({ x: px, y: py, col, s, ring: true, life: 0.36, max: 0.36 });
     }
     function burst(px, py, col, n) {
-      for (let i = 0; i < (economy ? Math.ceil(n * 0.36) : n); i++) {
+      const room = (economy ? 110 : 350) - particles.length;
+      if (room <= 0) return;
+      for (let i = 0; i < Math.min(room, economy ? Math.ceil(n * 0.36) : n); i++) {
         const a = Math.random() * Math.PI * 2,
           f = Math.random() * 0.32 + 0.036,
           t = Math.random() * 0.37 + 0.22;
-        particles.push({
-          x: px,
-          y: py,
-          col,
-          vx: Math.cos(a) * f,
-          vy: Math.sin(a) * f - 0.14,
-          life: t,
-          max: t,
-        });
+        const spark = sparks.pop() || { spark: true };
+        spark.x = px;
+        spark.y = py;
+        spark.col = col;
+        spark.vx = Math.cos(a) * f;
+        spark.vy = Math.sin(a) * f - 0.14;
+        spark.life = spark.max = t;
+        particles.push(spark);
       }
+    }
+    if (event === 'rune' || event === 'sunwave') {
+      const ink = event === 'sunwave' ? '#ffcd56' : ['', '#74f5ff', '#ff7968', '#ffcb5b', '#bd89ff'][v];
+      ring(b.x, 0.81, ink, event === 'sunwave' ? 5 : 1.55);
+      burst(b.x, 0.8, ink, 10);
     }
     if (event === 'impact') {
       const { p, u } = v;
@@ -571,7 +672,12 @@ const Paint = (() => {
           big: v.boss,
           age: 0,
           life: v.boss ? 0.8 : 0.32,
-          sheet: v.boss && b.level.tier === 3 && b.level.chapter < 9 ? 'lords' : 'horde',
+          sheet:
+            v.boss && b.level.tier === 3 && b.level.chapter >= 10
+              ? 'mythic'
+              : v.boss && b.level.tier === 3 && b.level.chapter < 9
+                ? 'lords'
+                : 'horde',
           tile: v.boss
             ? b.level.bossSprite
             : v.type
@@ -595,7 +701,8 @@ const Paint = (() => {
       burst(b.x, 0.77, '#7effda', 40);
       ring(b.x, 0.83, '#9bffd5', 2.2);
     }
-    if (event === 'chain') particles.push({ ...v, zap: true, life: 0.19, max: 0.19 });
+    if (event === 'chain' && particles.length < (economy ? 120 : 396))
+      particles.push({ ...v, zap: true, life: 0.19, max: 0.19 });
     if (event === 'land') {
       ring(v.x, 0.84, '#ff5140', 1.45);
       burst(v.x, 0.84, '#ff5731', 15);
@@ -648,7 +755,56 @@ const Paint = (() => {
     const sx = screenX(cast.x, 0.83),
       sy = screenY(0.83);
     c.globalAlpha = Math.min(1, (1.06 - t) * 3);
-    if (cast.hero === 0) {
+    if (cast.hero >= 4) {
+      const h = cast.hero,
+        k = Math.min(1, t / 1.04),
+        mid = screenY(0.4);
+      const x0 = screenX(0, 0.43);
+      if (h === 4) {
+        for (let j = 0; j < 4; j++) {
+          c.beginPath();
+          const f = 0.84 - k * 0.78 + j * 0.036;
+          for (let a = 0; a <= 32; a++) {
+            const x = a / 16 - 1,
+              y = f + 0.05 * Math.sin(5 * x + k * 7 + j * 0.32);
+            c.lineTo(screenX(x, y), screenY(y));
+          }
+          c.strokeStyle = j ? '#27c8e8' : '#d7ffff';
+          c.lineWidth = (5 - j) * 1.3;
+          c.stroke();
+        }
+      } else if (h === 5) {
+        for (let i = 0; i < 3; i++) {
+          const d = World.clamp((k - i * 0.15) * 2.1, 0, 1);
+          if (!d) continue;
+          const sign = i === 1 ? -1 : 1,
+            span = half(0.61);
+          c.beginPath();
+          c.moveTo(x0 - sign * span, H * (0.62 - i * 0.07));
+          c.quadraticCurveTo(x0, H * 0.16, x0 + sign * span * (2 * d - 1), H * (0.15 + i * 0.17));
+          c.strokeStyle = cast.col;
+          c.lineWidth = (1 - d) * unit * 0.24 + 0.6;
+          c.stroke();
+        }
+      } else {
+        const r = unit * (0.85 + k * (h === 6 ? 2.45 : 1.3));
+        light(x0, mid, r * 1.45, cast.col, 0.51);
+        c.translate(x0, mid);
+        c.rotate(k * (h === 6 ? 1.4 : -3.6));
+        for (let j = 0; j < 12; j++) {
+          const a = (j * Math.PI) / 6;
+          const X = r * Math.cos(a),
+            Y = r * Math.sin(a);
+          if (h === 6) line(X * 0.7, Y * 0.7, X * 1.55, Y * 1.55, '#ffec93', 2.4);
+          else line(X, Y, r * Math.cos(a + 2.62), r * Math.sin(a + 2.62), cast.col, 1.3);
+          light(X, Y, unit * 0.33, cast.col, 0.92);
+        }
+        c.lineWidth = 2;
+        oval(0, 0, r, r, cast.col, true);
+        oval(0, 0, r * 0.91, r * 0.91, cast.col, true);
+        tile('mythic', h + 8, 0, unit * 0.56, unit * 1.12);
+      }
+    } else if (cast.hero === 0) {
       for (let j = 0; j < (economy ? 12 : 30); j++) {
         const d = (t - (j % 7) * 0.064) * 1.7;
         if (d <= 0 || d > 1) continue;
@@ -706,10 +862,12 @@ const Paint = (() => {
     background(b);
     for (const a of b.threats) threat(a, b);
     aftermath(dt);
-    layers.length = 0;
-    for (const u of b.units) layers.push(u);
-    layers.sort((a, d) => a.y - d.y);
-    for (const u of layers) enemy(u, b);
+    for (const u of b.units) layers[Math.min(95, Math.max(0, (u.y * 112) | 0))].push(u);
+    for (const row of layers) {
+      if (!row.length) continue;
+      for (const u of row) enemy(u, b);
+      row.length = 0;
+    }
     for (const p of b.shots) shot(p, b);
     for (const o of b.drops) {
       const x = screenX(o.x, o.y),
@@ -735,7 +893,10 @@ const Paint = (() => {
     let live = 0;
     for (const p of particles) {
       p.life -= dt;
-      if (p.life <= 0) continue;
+      if (p.life <= 0) {
+        if (p.spark && sparks.length < 360) sparks.push(p);
+        continue;
+      }
       particles[live++] = p;
       const k = p.life / p.max;
       c.globalAlpha = k;
@@ -774,7 +935,8 @@ const Paint = (() => {
     }
   }
   function clear() {
-    particles.length = corpses.length = layers.length = 0;
+    particles.length = corpses.length = 0;
+    for (const row of layers) row.length = 0;
     cast = null;
     lean = 0;
     fallTime = 0;

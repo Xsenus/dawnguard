@@ -12,7 +12,9 @@
     "package": "npm run build && python3 scripts/package.py",
     "test:replays": "node tests/replays.cjs",
     "test:routes": "node tests/routes.cjs",
-    "revoke": "node scripts/revoke.js"
+    "revoke": "node scripts/revoke.js",
+    "demo": "node scripts/demo.js",
+    "bench": "node tests/render.cjs"
   },
   "engines": {
     "node": ">=24"

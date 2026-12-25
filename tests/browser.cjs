@@ -7,7 +7,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { createServer } = require('../server.js');
 async function main() {
-  const server = createServer({ file: ':memory:', origin: '' });
+  const server = createServer({ file: ':memory:', origin: '', env: { DAWN_PAY_MODE: 'demo' } });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   let browser;
   try {
@@ -130,6 +130,10 @@ async function main() {
     assert.equal(await b.p.textContent('.fight span'), 'Продолжить');
     await b.p.waitForTimeout(3100);
     await b.snap('resume');
+    await b.p.evaluate(
+      (id) => localStorage.setItem('dawn.ads.v1.' + id, JSON.stringify({ wins: 3, last: 0 })),
+      before.id,
+    );
     await b.start();
     assert.equal(await b.p.textContent('#hp'), await a.p.textContent('#hp'));
     assert.equal(await b.p.textContent('#subLevel'), await a.p.textContent('#subLevel'));
@@ -140,7 +144,16 @@ async function main() {
     assert.equal(win.checkpoint, null);
     assert.ok(win.score > 0);
     assert.equal(win.victories, 1);
+    await b.click('advance');
+    await b.wait('[data-act=skipAd]');
+    await b.snap('ad');
+    await b.click('skipAd');
+    await b.wait('#arena:not([hidden])');
+    await b.wait('#modal[hidden]');
+    assert.match(await b.p.textContent('#titleLevel'), /Уровень 2/);
+    await b.click('pause');
     await b.click('home');
+    console.log('Dismissible sponsor card after fourth campaign win passed');
     await b.click('ranks');
     await b.click('board');
     await b.wait('.leader.mine');
@@ -180,6 +193,32 @@ async function main() {
     await b.p.waitForLoadState('networkidle');
     await b.state('online');
     assert.match(await b.p.textContent('#stageName'), /Уровень 2 /);
+    await b.click('shop');
+    await b.wait('.offers');
+    await b.snap('shop');
+    for (const id of [1, 2, 0]) {
+      await b.p.locator('.offers [data-act="order"][data-id="' + id + '"]').evaluate((n) => n.click());
+      await b.p.locator('#purchase').evaluate((n) => n.requestSubmit());
+      await b.wait('.offers');
+      await b.wait('#paper:not([aria-busy])');
+    }
+    assert.deepEqual((await a.me()).rights, ['ads', 'arms', 'map']);
+    await b.click('close');
+    await b.click('map');
+    await b.p.selectOption('#regionJump', '13');
+    await b.p.locator('[data-act=pickLevel][data-id="1400"]').evaluate((n) => n.click());
+    await b.p.waitForTimeout(2800);
+    await b.snap('expedition');
+    await b.start();
+    await b.tick(8);
+    await b.click('pause');
+    await b.state('online');
+    const trial = await b.me();
+    assert.equal(trial.checkpoint.n, 1400);
+    assert.equal(trial.state.next, 2);
+    assert.equal(trial.score, win.score);
+    await b.click('home');
+    console.log('All demo purchases, cross-device ownership and level 1400 expedition passed');
     await b.click('account');
     await b.click('logout');
     await b.state('guest');

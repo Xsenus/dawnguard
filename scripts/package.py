@@ -12,12 +12,12 @@ version = json.loads((root / 'package.json').read_text())['version']
 public = [
     'index.html', 'style.css', 'assets/star.svg',
     *('src/' + s + '.js' for s in 'app battle cloud paint replay sound world'.split()),
-    *('assets/' + s + '.webp' for s in 'bridge cover faces fire guard horde ice lords nav regions regions2 relics'.split()),
+    *('assets/' + s + '.webp' for s in 'bridge cover faces fire guard horde ice lords nav regions regions2 regions3 relics mythic portraits'.split()),
     *('assets/audio/' + s + '.mp3' for s in 'dawn realm siege'.split()),
     *('assets/fonts/' + s + ext for s in ['cormorantgaramond','golostext'] for ext in ['.ttf','-LICENSE.txt']),
 ]
-private = ['server.js','server/api.js','server/profile.js','server/simulation.js',
-           'scripts/backup.js','package.json','docs/publishing/web.md']
+private = ['server.js','server/api.js','server/profile.js','server/simulation.js','server/shop.js',
+           'scripts/backup.js','scripts/demo.js','scripts/revoke.js','docs/publishing/commerce.md','package.json','docs/publishing/web.md']
 
 def pack(kind, files):
     out = dist / f'dawn-{kind}-{version}.zip'
@@ -32,7 +32,7 @@ def pack(kind, files):
             data = p.read_bytes()
             if name == 'package.json':
                 manifest = json.loads(data)
-                manifest['scripts'] = {k: manifest['scripts'][k] for k in ['start','backup']}
+                manifest['scripts'] = {k: manifest['scripts'][k] for k in ['start','backup','demo','revoke']}
                 data = (json.dumps(manifest, indent=2) + '\n').encode()
             archive.writestr(item, data, compress_type=ZIP_DEFLATED, compresslevel=9)
     with ZipFile(out) as archive:
@@ -67,6 +67,8 @@ server.listen(0,'127.0.0.1',async()=>{
       assert.equal(r.status,200,path);
       return {data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}
     }
+    assert.equal((await api('shop')).data.enabled,false);
+    for (const asset of ['regions3','mythic','portraits'])assert.equal((await fetch(root+'/assets/'+asset+'.webp')).status,200);
     const creds={name:'QA_Test',password:crypto.randomUUID()};
     const {data:{profile:p},cookie}=await api('register',creds);
     const Replay=require('./src/replay'),Battle=require('./src/battle');

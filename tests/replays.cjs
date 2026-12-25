@@ -7,7 +7,7 @@ const World = require('../src/world');
 const Replay = require('../src/replay');
 const s = World.fresh();
 let maxSize = 0;
-for (let n = 1; n <= 1400; n++) {
+for (let n = 1; n <= World.limit; n++) {
   spend(s);
   s.weapon = World.weapons.findLastIndex((w) => w[1] <= n);
   const run = Replay.create(n, s, randomUUID());
