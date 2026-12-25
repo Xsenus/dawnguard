@@ -44,9 +44,11 @@ async function test() {
         body: '<form method="post" action="' + root + '/api/payment/success"><button>Return</button></form>',
       });
     });
+    const hearts = process.argv.includes('--hearts');
+    const guest = hearts ? { ...require('../src/world').fresh(), stars: Array(24).fill(1) } : undefined;
     const result = await page.request.post(root + '/api/register', {
       headers: { 'X-Dawn': '1' },
-      data: { name: 'Касса', password: randomUUID() },
+      data: { name: 'Касса', password: randomUUID(), guest },
     });
     assert.equal(result.status(), 200);
     await page.goto(root + '/');
@@ -63,11 +65,16 @@ async function test() {
     const bundle = process.argv.includes('--bundle');
     const travel = process.argv.includes('--journey');
     const flags = process.argv.includes('--banners');
-    const hearts = process.argv.includes('--hearts');
     const sku = hearts ? 'hearts' : flags ? 'banners' : travel ? 'journey' : bundle ? 'guild' : 'map';
-    const price = hearts ? 89 : flags ? 79 : travel ? 239 : bundle ? 219 : 199;
-    if (hearts) await page.click('.heart-offer [data-act=order]');
-    else if (flags) await page.click('.flag-offer:not(.heart-offer) [data-act=order]');
+    const price = hearts ? 45 : flags ? 79 : travel ? 239 : bundle ? 219 : 199;
+    if (hearts) {
+      assert.match(await page.textContent('.heart-offer .discount'), /44 ₽/);
+      if (process.env.SCREENSHOTS) await page.setViewportSize({ width: 375, height: 812 });
+      await page.click('.heart-offer [data-act=order]');
+      assert.match(await page.textContent('.discount'), /К оплате 45 ₽/);
+      if (process.env.SCREENSHOTS)
+        await page.screenshot({ path: process.env.SCREENSHOTS + '/heart-discount.jpg', quality: 90 });
+    } else if (flags) await page.click('.flag-offer:not(.heart-offer) [data-act=order]');
     else if (travel) await page.click('.journey [data-act=order]');
     else if (bundle) await page.click('.guild [data-act=order]');
     else await page.click('[data-act=order][data-id="1"]');

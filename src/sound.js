@@ -39,6 +39,10 @@ const Sound = (() => {
     amber: [13.906, 0.8],
     raven: [8.462, 0.52],
     stag: [15.312, 0.61],
+    chrono: [16.144, 0.87],
+    jade: [8.57, 0.5],
+    magma: [11.215, 0.88],
+    comet: [17.454, 0.58],
     fan: [18.25, 0.78],
     trident: [9.96, 0.97],
     glaive: [12.59, 0.66],
@@ -109,6 +113,10 @@ const Sound = (() => {
     'forge',
     'eagle',
     'halo',
+    'chrono',
+    'jade',
+    'quake',
+    'comet',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -294,6 +302,10 @@ const Sound = (() => {
         amber: 0.67,
         raven: 1.04,
         stag: 1.15,
+        chrono: 1.52,
+        jade: 1.59,
+        magma: 0.61,
+        comet: 1.34,
         fan: 1.41,
         trident: 0.64,
         glaive: 1.43,
@@ -376,6 +388,10 @@ const Sound = (() => {
     amber: 0.14,
     raven: 0.13,
     stag: 0.12,
+    chrono: 0.14,
+    jade: 0.11,
+    magma: 0.15,
+    comet: 0.12,
     fan: 0.13,
     trident: 0.17,
     glaive: 0.15,
@@ -422,6 +438,22 @@ const Sound = (() => {
         break;
       case 'gem':
         play('pick', 0.6, x, 0.24, 'gem', 1.18);
+        break;
+      case 'rewind':
+        play('ice', 0.27, x, 0.34, 'rewind', 1.18);
+        break;
+      case 'meteor':
+        play('blast', 0.22, v.x, 0.3, 'meteor', 0.86);
+        break;
+      case 'slash':
+        play('jade', 0.35, x, 0.16, 'slash', 0.83);
+        break;
+      case 'starlight':
+        play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'interrupt':
+        play('break', 0.46, x, 0.42, 'interrupt', 0.79);
+        play('halo', 0.33, x, 0.42, 'chime', 1.33);
         break;
       case 'crystal':
         play('halo', 0.22, v, 0.32, 'crystal', 1.4);

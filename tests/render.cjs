@@ -1,7 +1,7 @@
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-const previous = execFileSync('git', ['show', 'v1.9.0:src/paint.js']);
+const previous = execFileSync('git', ['show', 'v1.10.0:src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -12,6 +12,7 @@ const server = createServer({ file: ':memory:', origin: '' });
     headless: true,
   });
   const output = [
+    [[], []],
     [[], []],
     [[], []],
   ];
@@ -34,7 +35,7 @@ const server = createServer({ file: ':memory:', origin: '' });
       await Paint.prepare(900);
       Paint.quality('high');
       const s = { ...World.fresh(), next: 900, levels: [80, 30, 25, 45, 10], weapon: 9 };
-      const b = new Battle(900, s, undefined, 7);
+      const b = new Battle(900, s, undefined, 8);
       for (let n = 0; n < 300; n++) b.tick(1 / 60);
       if (!b.gate) throw Error('Missing gate');
       if (!b.units.length) throw Error('Missing enemies');
@@ -46,14 +47,20 @@ const server = createServer({ file: ':memory:', origin: '' });
         x: ((n * 47) % 263) / 141 - 0.93,
       }));
       b.shots.length = 0;
-      const samples = [[], []];
-      for (const sparks of [0, 1]) {
+      const samples = [[], [], []];
+      for (const sparks of [0, 1, 2]) {
         Paint.clear();
         for (let j = 0; j < 7; j++) {
           const t = performance.now();
           for (let n = 0; n < 24; n++) {
             b.time += 1 / 60;
-            if (sparks) {
+            if (sparks === 2 && n % 6 === 0) {
+              // Twelve bolts crossing the same group of thirteen targets.
+              for (let j = 0; j < 12; j++)
+                for (let k = 0; k < 13; k++)
+                  Paint.fx('chain', { from: b.units[k], to: b.units[k + 1], color: '#a5cbff' }, b, false);
+            }
+            if (sparks === 1) {
               // Fixed positions and deterministic particle trajectories for both builds.
               for (let j = 0; j < 4; j++)
                 Paint.fx(
@@ -71,13 +78,13 @@ const server = createServer({ file: ':memory:', origin: '' });
       }
       return samples;
     });
-    for (const mode of [0, 1]) output[mode][i].push(...result[mode]);
+    for (const mode of [0, 1, 2]) output[mode][i].push(...result[mode]);
     await p.close();
   }
   for (const [mode, samples] of output.entries())
     console.log(
-      mode ? 'Heavy particles' : 'Basic scene',
-      'median paint time in ms, v1.9.0 and current build',
+      ['Basic scene', 'Heavy particles', 'Chain volley'][mode],
+      'median paint time in ms, v1.10.0 and current build',
       samples.map((arr) => {
         arr.sort((a, b) => a - b);
         return (arr[8] + arr[9]) / 2;

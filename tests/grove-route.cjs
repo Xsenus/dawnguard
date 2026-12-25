@@ -9,7 +9,7 @@ const s = W.read({ ...W.fresh(), stars: Array(3800).fill(1), levels: W.upgrades.
 let crystals = 0,
   shots = 0,
   walls = 0;
-for (let n = 3801; n <= W.limit; n++) {
+for (let n = 3801; n <= 4200; n++) {
   const i = Math.floor((n - 3801) / 100);
   Object.assign(s, {
     hero: 32 + i,

@@ -126,17 +126,29 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   }
   // Complete a pair at its bundle price. Only an actual, settled payment contributes.
   // Never count a free milestone, another account, or an earlier refunded order.
-  function catalog(id) {
+  function catalog(id, state) {
     if (!id) return World.products;
     const orders = query(
       "SELECT sku, price, status FROM orders WHERE player=? AND mode=? AND status IN ('paid','pending')",
     ).all(id, ledger);
-    if (!orders.length) return World.products;
+    // The authenticated save determines the discount, even for first-time buyers.
+    const progress = state || JSON.parse(query('SELECT state FROM players WHERE id=?').get(id).state);
+    const offer = World.heartOffer(progress);
     return World.products.map((item) => {
       const sku = item[0];
       const existing = orders.find((o) => o.sku === sku);
       // A pending invoice keeps its original receipt and total when the shop is reopened.
       if (existing) return [sku, item[1], item[2], existing.price, item[4]];
+      if (sku === 'hearts' && offer.earned && offer.remaining) {
+        return [
+          sku,
+          item[1],
+          item[2],
+          offer.price,
+          item[4],
+          { earned: offer.earned, remaining: offer.remaining, discount: item[3] - offer.price },
+        ];
+      }
       const bundle = World.products.find((p) => World.bundles[p[0]]?.includes(sku));
       if (!bundle || (bundle[0] === 'journey' && !ad)) return item;
       const credit = orders.find((o) => o.status === 'paid' && World.bundles[bundle[0]].includes(o.sku));
@@ -182,7 +194,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     );
   }
   function checkout(profile, sku, email, expectedPrice) {
-    const item = catalog(profile.id).find((p) => p[0] === sku);
+    const item = catalog(profile.id, profile.state).find((p) => p[0] === sku);
     if (!enabled || !item || ((sku === 'ads' || sku === 'journey') && !ad)) fail(400, 'unavailable');
     if (expectedPrice !== undefined && expectedPrice !== item[3]) fail(409, 'price');
     if (World.access(profile.state, profile.rights, sku)) fail(409, 'owned');

@@ -33,7 +33,7 @@ test('the 1.9 final save continues at 3801, old expedition loans and logs surviv
   assert.equal(restore({ ...r, v: 8 }).startWeapon, 43);
   assert.throws(() => restore({ ...r, n: 3801 }));
   assert.ok(W.stage(4200).boss.includes('Элдарон'));
-  assert.equal(W.regions.length, 42);
+  assert.equal(W.regions.length, 46);
   for (const key of ['heroes', 'weapons', 'relics', 'hearts', 'engravings']) {
     assert.equal(new Set(W[key].map((item) => item[0])).size, W[key].length);
   }
@@ -198,7 +198,7 @@ test('server restores heart entitlement and revokes only gear that is still lock
     }
     await assert.rejects(send('equip', { slot: 'heart', value: 4 }), { code: 'save' });
     assert.throws(() => shop.checkout(profile(), 'hearts', null, 59), { code: 'price' });
-    const invoice = shop.checkout(profile(), 'hearts', null, 89);
+    const invoice = shop.checkout(profile(), 'hearts', null, stars ? 67 : 89);
     assert.deepEqual(profile().rights, []);
     shop.demoConfirm(id, invoice.ref);
     await send('equip', { slot: 'heart', value: 1 });
