@@ -63,9 +63,11 @@ async function test() {
     const bundle = process.argv.includes('--bundle');
     const travel = process.argv.includes('--journey');
     const flags = process.argv.includes('--banners');
-    const sku = flags ? 'banners' : travel ? 'journey' : bundle ? 'guild' : 'map';
-    const price = flags ? 79 : travel ? 239 : bundle ? 219 : 199;
-    if (flags) await page.click('.flag-offer [data-act=order]');
+    const hearts = process.argv.includes('--hearts');
+    const sku = hearts ? 'hearts' : flags ? 'banners' : travel ? 'journey' : bundle ? 'guild' : 'map';
+    const price = hearts ? 89 : flags ? 79 : travel ? 239 : bundle ? 219 : 199;
+    if (hearts) await page.click('.heart-offer [data-act=order]');
+    else if (flags) await page.click('.flag-offer:not(.heart-offer) [data-act=order]');
     else if (travel) await page.click('.journey [data-act=order]');
     else if (bundle) await page.click('.guild [data-act=order]');
     else await page.click('[data-act=order][data-id="1"]');
@@ -90,9 +92,12 @@ async function test() {
     });
     assert.equal(await notification.text(), 'OK' + InvId);
     // Wait for automatic delivery while the user stays in the shop.
-    if (flags) {
+    if (hearts) {
+      await page.waitForSelector('.heart-offer [data-act=hearts].primary');
+      assert.equal(await page.locator('.heart-offer [data-act=order]').count(), 0);
+    } else if (flags) {
       await page.waitForSelector('.flag-offer [data-act=banners].primary');
-      assert.equal(await page.locator('.flag-offer [data-act=order]').count(), 0);
+      assert.equal(await page.locator('.flag-offer:not(.heart-offer) [data-act=order]').count(), 0);
     } else if (bundle) {
       await page.waitForSelector('.offers [data-act=heroes].primary');
       assert.equal(await page.locator('.guild').count(), 0);

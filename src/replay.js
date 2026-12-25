@@ -9,11 +9,12 @@ const Replay = (({ Battle, World }) => {
       s.weapon,
       s.relic,
       ...s.levels,
+      ...(s.heart ? ['heart', s.heart] : []),
       ...(s.engraving ? [s.rune || 0, s.engraving] : s.rune ? [s.rune] : []),
     ];
   }
   function create(n, s, id) {
-    return { v: 7, n, id, setup: setup(s), steps: 0, moves: [] };
+    return { v: 8, n, id, setup: setup(s), steps: 0, moves: [] };
   }
   function step(b, run, cast, wall = false, dawn = false) {
     const actions = (cast ? 1 : 0) | (wall && b.canWall() ? 2 : 0) | (dawn && b.canDawn() ? 4 : 0);
@@ -33,7 +34,14 @@ const Replay = (({ Battle, World }) => {
     };
     if (
       !r ||
-      ![1, 2, 3, 4, 5, 6, 7].includes(r.v) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8].includes(r.v) ||
+      (r.v < 8 &&
+        (r.n > 3800 ||
+          save.heart ||
+          save.hero >= 32 ||
+          save.weapon >= 40 ||
+          save.engraving > 12 ||
+          save.relic >= 38)) ||
       (r.v < 7 &&
         (r.n > 3400 || save.hero >= 28 || save.weapon >= 36 || save.engraving > 10 || save.relic >= 34)) ||
       (r.v < 6 &&

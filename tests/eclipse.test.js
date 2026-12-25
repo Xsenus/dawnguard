@@ -150,7 +150,7 @@ test('overlapping orders and already earned packs cannot be purchased twice', as
   }
   const full = store.register('Монах', 'монах', 'unused', 'unused', {
     ...World.fresh(),
-    stars: Array(1279).fill(1),
+    stars: Array(1439).fill(1),
   });
   assert.throws(() => shop.checkout(store.profile(full), 'guild'), { code: 'owned' });
 });

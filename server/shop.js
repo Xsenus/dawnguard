@@ -241,9 +241,9 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     let cancel = false;
     if (status === 'revoked') {
       if (order.sku === 'banners' && !World.access(state, rights(order.player), 'banners')) state.banner = 0;
-      if (['arms', 'heroes', 'guild'].includes(order.sku)) {
+      if (['arms', 'heroes', 'guild', 'hearts'].includes(order.sku)) {
         const sanitized = World.portable(state, rights(order.player));
-        cancel = ['hero', 'weapon', 'rune', 'engraving'].some((k) => sanitized[k] !== state[k]);
+        cancel = ['hero', 'weapon', 'rune', 'engraving', 'heart'].some((k) => sanitized[k] !== state[k]);
         Object.assign(state, sanitized);
       }
       if (

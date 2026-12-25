@@ -35,6 +35,10 @@ const Sound = (() => {
     folio: [15.997, 0.72],
     ember: [11.123, 0.85],
     luna: [9.948, 0.68],
+    brine: [10.094, 0.63],
+    amber: [13.906, 0.8],
+    raven: [8.462, 0.52],
+    stag: [15.312, 0.61],
     fan: [18.25, 0.78],
     trident: [9.96, 0.97],
     glaive: [12.59, 0.66],
@@ -101,6 +105,10 @@ const Sound = (() => {
     'forge',
     'roar',
     'wolf',
+    'brine',
+    'forge',
+    'eagle',
+    'halo',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -282,6 +290,10 @@ const Sound = (() => {
         folio: 1.27,
         ember: 0.66,
         luna: 0.73,
+        brine: 0.86,
+        amber: 0.67,
+        raven: 1.04,
+        stag: 1.15,
         fan: 1.41,
         trident: 0.64,
         glaive: 1.43,
@@ -360,6 +372,10 @@ const Sound = (() => {
     folio: 0.13,
     ember: 0.15,
     luna: 0.14,
+    brine: 0.14,
+    amber: 0.14,
+    raven: 0.13,
+    stag: 0.12,
     fan: 0.13,
     trident: 0.17,
     glaive: 0.15,
@@ -403,6 +419,18 @@ const Sound = (() => {
         break;
       case 'copy':
         play('folio', 0.32, x, 0.6, 'copy', 0.83);
+        break;
+      case 'gem':
+        play('pick', 0.6, x, 0.24, 'gem', 1.18);
+        break;
+      case 'crystal':
+        play('halo', 0.22, v, 0.32, 'crystal', 1.4);
+        break;
+      case 'plate':
+        play('break', 0.35, x, 0.24, 'plate', 1.4);
+        break;
+      case 'surf':
+        play('tide', 0.34, x, 0.4, 'surf', 0.84);
         break;
       case 'hunt':
         play('luna', 0.2, x, 0.6, 'hunt', 1.32);

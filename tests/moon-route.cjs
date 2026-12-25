@@ -8,7 +8,7 @@ const { simulate } = require('./balance');
 const s = W.read({ ...W.fresh(), stars: Array(3400).fill(1), levels: W.upgrades.map((u) => u[3]) });
 let shots = 0,
   walls = 0;
-for (let n = 3401; n <= W.limit; n++) {
+for (let n = 3401; n <= 3800; n++) {
   const i = Math.floor((n - 3401) / 100);
   Object.assign(s, { hero: 28 + i, weapon: 36 + i, banner: 1 + (i % 3), engraving: i % 2 ? 12 : 11 });
   assert.ok(W.ranked(s));

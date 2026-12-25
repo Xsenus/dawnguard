@@ -227,7 +227,7 @@ function openProfiles(file, options = {}) {
         s.banner = op.value;
       } else if (kind === 'equip') {
         if (
-          !['hero', 'weapon', 'relic', 'rune', 'engraving'].includes(op.slot) ||
+          !['hero', 'weapon', 'relic', 'rune', 'engraving', 'heart'].includes(op.slot) ||
           !Number.isInteger(op.value)
         )
           fail(400, 'command');

@@ -1,7 +1,7 @@
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-const previous = execFileSync('git', ['show', 'v1.8.0:src/paint.js']);
+const previous = execFileSync('git', ['show', 'v1.9.0:src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -34,7 +34,7 @@ const server = createServer({ file: ':memory:', origin: '' });
       await Paint.prepare(900);
       Paint.quality('high');
       const s = { ...World.fresh(), next: 900, levels: [80, 30, 25, 45, 10], weapon: 9 };
-      const b = new Battle(900, s, undefined, 6);
+      const b = new Battle(900, s, undefined, 7);
       for (let n = 0; n < 300; n++) b.tick(1 / 60);
       if (!b.gate) throw Error('Missing gate');
       if (!b.units.length) throw Error('Missing enemies');
@@ -77,7 +77,7 @@ const server = createServer({ file: ':memory:', origin: '' });
   for (const [mode, samples] of output.entries())
     console.log(
       mode ? 'Heavy particles' : 'Basic scene',
-      'median paint time in ms, v1.8.0 and current build',
+      'median paint time in ms, v1.9.0 and current build',
       samples.map((arr) => {
         arr.sort((a, b) => a - b);
         return (arr[8] + arr[9]) / 2;

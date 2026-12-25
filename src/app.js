@@ -21,42 +21,46 @@
   const position = (i, n) =>
     'style="--px:' + ((i % n) * 100) / (n - 1) + '%;--py:' + (Math.floor(i / n) * 100) / (n - 1) + '%"';
   const sprite = (i, s = '') =>
-    i >= 40
-      ? sprite(i - 32, 'verdant')
-      : i >= 36
-        ? sprite(i - 28, 'storm')
-        : i >= 32
-          ? sprite(i - 24, 'zenith')
-          : i >= 28
-            ? sprite(i - 20, 'eclipse')
-            : i >= 24
-              ? sprite(i - 16, 'ascendants')
-              : i >= 20
-                ? sprite(i - 12, 'sentinels')
-                : i >= 16
-                  ? sprite(i - 4, 'mythic')
-                  : '<i aria-hidden="true" class="sprite ' +
-                    s +
-                    '" ' +
-                    position(i, s === 'nav' ? 2 : 4) +
-                    '></i>';
+    i >= 44
+      ? sprite(i - 36, 'grove')
+      : i >= 40
+        ? sprite(i - 32, 'verdant')
+        : i >= 36
+          ? sprite(i - 28, 'storm')
+          : i >= 32
+            ? sprite(i - 24, 'zenith')
+            : i >= 28
+              ? sprite(i - 20, 'eclipse')
+              : i >= 24
+                ? sprite(i - 16, 'ascendants')
+                : i >= 20
+                  ? sprite(i - 12, 'sentinels')
+                  : i >= 16
+                    ? sprite(i - 4, 'mythic')
+                    : '<i aria-hidden="true" class="sprite ' +
+                      s +
+                      '" ' +
+                      position(i, s === 'nav' ? 2 : 4) +
+                      '></i>';
   const face = (i) =>
     '<span class="face' +
-    (i >= 28
-      ? ' verdant'
-      : i >= 24
-        ? ' storm'
-        : i >= 20
-          ? ' zenith'
-          : i >= 16
-            ? ' eclipse'
-            : i >= 12
-              ? ' ascendant'
-              : i >= 8
-                ? ' sentinel'
-                : i >= 4
-                  ? ' newhero'
-                  : '') +
+    (i >= 32
+      ? ' grove'
+      : i >= 28
+        ? ' verdant'
+        : i >= 24
+          ? ' storm'
+          : i >= 20
+            ? ' zenith'
+            : i >= 16
+              ? ' eclipse'
+              : i >= 12
+                ? ' ascendant'
+                : i >= 8
+                  ? ' sentinel'
+                  : i >= 4
+                    ? ' newhero'
+                    : '') +
     '" ' +
     position(i % 4, i >= 8 ? 4 : 2) +
     '></span>';
@@ -152,6 +156,10 @@
     node.setAttribute('aria-label', 'Профиль · ' + label + ' · ' + node.title);
     if ($('#syncStatus')) $('#syncStatus').textContent = cloud.status();
     if ($('#resultSync')) $('#resultSync').textContent = cloud.status();
+    const notice = $('#nextAd');
+    if (notice && screen === 'results' && cloud.player)
+      notice.hidden =
+        !cloud.player.adDue || quietHere() || access('ads') || commerce?.quietUntil > Date.now();
     if (screen === 'account' && cloud.player && !pending) account();
   }
   function store(action) {
@@ -191,15 +199,17 @@
   const weaponIcon = (i) => (i < 12 ? sprite(i) : i < 16 ? sprite(i - 8, 'mythic') : sprite(i + 4));
   const jewel = (i) => (i > 3 ? sprite(i === 4 ? 13 : 5) : sprite(12 + i, 'mythic'));
   const seal = (i) =>
-    i > 10
-      ? sprite(i + 29)
-      : i > 8
-        ? sprite(i + 27)
-        : i > 6
-          ? sprite(i + 25)
-          : i
-            ? sprite(23 + i)
-            : sprite(14);
+    i > 12
+      ? sprite(i + 31)
+      : i > 10
+        ? sprite(i + 29)
+        : i > 8
+          ? sprite(i + 27)
+          : i > 6
+            ? sprite(i + 25)
+            : i
+              ? sprite(23 + i)
+              : sprite(14);
   let commerce = null,
     adAction = null;
   const adKey = () => 'dawn.ads.v1.guest';
@@ -289,7 +299,7 @@
             '<article class="bundle ' +
             sku +
             '">' +
-            (travel ? jewel(3) : face(31)) +
+            (travel ? jewel(3) : face(35)) +
             '<div><h3>' +
             escapeHtml(name) +
             '</h3><p>' +
@@ -299,7 +309,7 @@
             ' ₽</p><small>' +
             (travel
               ? 'За игру · экспедиции за 100 ★, без рекламы за 150 ★'
-              : 'За игру · все герои к ур. 1 280, оружие к ур. 3 350') +
+              : 'За игру · все герои к ур. 1 440, оружие к ур. 3 750') +
             '</small></div>' +
             (cloud.player
               ? btn(
@@ -320,44 +330,49 @@
           ? 'Наберите ' + goal + ' звёзд'
           : (sku === 'heroes' ? 'Все герои с уровня ' : 'Весь арсенал с уровня ') + amount(threshold);
         const awaiting = pendingOrder(sku);
-        const flags = sku === 'banners';
+        const flags = sku === 'banners',
+          gems = sku === 'hearts';
         const button =
-          flags && ready
-            ? btn('banners', 'Выбрать знамя', 'action primary')
-            : flags && !canBuy
-              ? ''
-              : ready
-                ? btn(
-                    ['perks', 'map', 'weapons', 'heroes'][i],
-                    ['Условия', 'Выбрать уровень', 'К оружию', 'К героям'][i],
-                    'action primary',
-                  )
-                : !canBuy
+          gems && ready
+            ? btn('hearts', 'Выбрать сердце', 'action primary')
+            : flags && ready
+              ? btn('banners', 'Выбрать знамя', 'action primary')
+              : (flags || gems) && !canBuy
+                ? ''
+                : ready
                   ? btn(
-                      ['map', 'map', 'weapons', 'heroes'][i],
-                      ['В кампанию', 'В кампанию', 'К оружию', 'К героям'][i],
+                      ['perks', 'map', 'weapons', 'heroes'][i],
+                      ['Условия', 'Выбрать уровень', 'К оружию', 'К героям'][i],
+                      'action primary',
                     )
-                  : !cloud.player
-                    ? btn('account', 'Войти для покупки')
-                    : btn(
-                        'order',
-                        (demo
-                          ? 'Проба · '
-                          : awaiting
-                            ? 'Продолжить · '
-                            : credit
-                              ? 'Доплатить · '
-                              : 'Открыть · ') +
-                          price +
-                          ' ₽',
-                        'action primary',
-                        'data-id="' + i + '"',
-                      );
+                  : !canBuy
+                    ? btn(
+                        ['map', 'map', 'weapons', 'heroes'][i],
+                        ['В кампанию', 'В кампанию', 'К оружию', 'К героям'][i],
+                      )
+                    : !cloud.player
+                      ? btn('account', 'Войти для покупки')
+                      : btn(
+                          'order',
+                          (demo
+                            ? 'Проба · '
+                            : awaiting
+                              ? 'Продолжить · '
+                              : credit
+                                ? 'Доплатить · '
+                                : 'Открыть · ') +
+                            price +
+                            ' ₽',
+                          'action primary',
+                          'data-id="' + i + '"',
+                        );
         return (
-          (flags
-            ? '<article class="offer flag-offer">' + pennant(save.banner || 3)
-            : '<article class="offer">') +
-          (flags ? '' : sku === 'heroes' ? face(30) : jewel([2, 0, 1][i])) +
+          (gems
+            ? '<article class="offer flag-offer heart-offer">' + heartIcon(save.heart || 4)
+            : flags
+              ? '<article class="offer flag-offer">' + pennant(save.banner || 3)
+              : '<article class="offer">') +
+          (flags || gems ? '' : sku === 'heroes' ? face(34) : jewel([2, 0, 1][i])) +
           '<h3>' +
           escapeHtml(name) +
           '</h3><p>' +
@@ -378,9 +393,11 @@
           '%"></i></div><small>' +
           (paid ? 'Доступ активен' : amount(progress) + ' / ' + amount(threshold) + (goal ? ' ★' : ' ур.')) +
           '</small></div>' +
-          (flags && !ready
-            ? '<div class="actions">' + btn('banners', 'Примерить', 'action trial') + button + '</div>'
-            : button) +
+          (gems && !ready
+            ? '<div class="actions">' + btn('hearts', 'Испытать', 'action trial') + button + '</div>'
+            : flags && !ready
+              ? '<div class="actions">' + btn('banners', 'Примерить', 'action trial') + button + '</div>'
+              : button) +
           '</article>'
         );
       })
@@ -415,7 +432,7 @@
         '<div class="offers">' +
         items +
         '</div>' +
-        '<p class="hint">В экспедициях доступны все битвы с временным снаряжением. Золото, звёзды кампании и рейтинг за них не начисляются. С досрочным героем, оружием, гравировкой или руной очки идут только в личный рейтинг.</p>' +
+        '<p class="hint">В экспедициях доступны все битвы с временным снаряжением. Золото, звёзды кампании и рейтинг за них не начисляются. С досрочным героем, оружием, гравировкой, сердцем или руной очки идут только в личный рейтинг.</p>' +
         '<div class="actions">' +
         btn('perks', 'Реклама и награды', 'link') +
         (Cloud.enabled && cloud.player ? btn('restoreBuys', 'Проверить покупки', 'link') : '') +
@@ -501,28 +518,32 @@
     const [sku, name, note, price, goal, credit] = commerce.products[id],
       demo = commerce.mode === 'demo';
     const terms =
-      sku === 'journey'
-        ? 'Экспедиции без наград кампании доступны за 100 звёзд. Рекламные паузы исчезнут за 150 звёзд. Звёзды сохраняются.'
-        : goal
-          ? 'Бесплатно за ' + goal + ' звёзд.'
-          : sku === 'guild'
-            ? 'Оба набора входят в стоимость. Все герои доступны с уровня 1 280, арсенал с уровня 3 350. Карта и отключение рекламы продаются отдельно.'
-            : sku === 'heroes'
-              ? 'Последний герой откроется на уровне 1 280.'
-              : 'Гравировки открываются к уровню 750, руны к уровню 180, оружие к уровню 3 350.';
+      sku === 'hearts'
+        ? 'Сердца открываются по одному за 9, 24, 45 и 75 звёзд. До получения нужных звёзд с выбранным сердцем доступен только личный зачёт. В Арсенал и Союз стражей сердца не входят.'
+        : sku === 'journey'
+          ? 'Экспедиции без наград кампании доступны за 100 звёзд. Рекламные паузы исчезнут за 150 звёзд. Звёзды сохраняются.'
+          : goal
+            ? 'Бесплатно за ' + goal + ' звёзд.'
+            : sku === 'guild'
+              ? 'Оба набора входят в стоимость. Все герои доступны с уровня 1 440, арсенал с уровня 3 750. Карта и отключение рекламы продаются отдельно.'
+              : sku === 'heroes'
+                ? 'Последний герой откроется на уровне 1 440.'
+                : 'Гравировки открываются к уровню 810, руны к уровню 180, оружие к уровню 3 750.';
     modal(
       'order',
       escapeHtml(name),
       '<div class="product">' +
-        (sku === 'banners'
-          ? pennant(3)
-          : sku === 'journey'
-            ? jewel(3)
-            : sku === 'guild'
-              ? face(31)
-              : sku === 'heroes'
-                ? face(30)
-                : jewel([2, 0, 1][id])) +
+        (sku === 'hearts'
+          ? heartIcon(4)
+          : sku === 'banners'
+            ? pennant(3)
+            : sku === 'journey'
+              ? jewel(3)
+              : sku === 'guild'
+                ? face(35)
+                : sku === 'heroes'
+                  ? face(34)
+                  : jewel([2, 0, 1][id])) +
         '</div><p>' +
         escapeHtml(note) +
         '. ' +
@@ -602,7 +623,7 @@
     modal(
       'perks',
       'Правила лавки',
-      '<div class="guidetext"><p><strong>Тихий поход.</strong> Рекламу можно отключить за 150 звёзд. Если есть рекламодатель, карточка может появиться при переходе к следующему бою после четырёх побед и не чаще раза в три минуты. Максимум три показа за сутки по UTC. До и после каждого десятого уровня паузы нет. Для профиля это ограничение общее на всех устройствах. Карточку можно закрыть сразу. Бесплатная кнопка в лавке и на карточке отключает показы до 00:00 UTC.</p><p><strong>Дальний поход.</strong> Даёт все экспедиции и отключает рекламу навсегда. Комплект доступен при подключённой рекламе, пока обе награды закрыты и не ожидают оплаты.</p><p><strong>Знамёна рассвета.</strong> Получите все три оформления за 60 звёзд. В лавке можно примерить каждое в тренировке. Выбор сохраняется в профиле и не меняет боевые характеристики.</p><p><strong>Вольный путь.</strong> За 100 звёзд можно сразу отправиться в любой регион. Значок ◆ показывает лучший результат экспедиции. Победы кампании отмечены звёздами.</p><p><strong>Арсенал.</strong> Оружие, гравировки и руны открываются раньше срока.</p><p><strong>Совет героев.</strong> Все герои доступны сразу.</p><p><strong>Союз стражей.</strong> Объединяет героев и арсенал. Доступен для покупки, пока оба набора не открыты полностью и по ним нет ожидающих оплаты заказов. Если вы уже купили одну часть комплекта, лавка учтёт оплату в цене второй. В общий зачёт идут победы с героем и снаряжением, уже открытыми по уровню.</p></div><div class="column">' +
+      '<div class="guidetext"><p><strong>Сердца стихий.</strong> За 9, 24, 45 и 75 звёзд открываются четыре сердца оружия. В тренировке можно проверить каждое из них. В общий зачёт идут победы с заработанными сердцами.</p><p><strong>Тихий поход.</strong> Рекламу можно отключить за 150 звёзд. Если есть рекламодатель, карточка может появиться при переходе к следующему бою после четырёх побед и не чаще раза в три минуты. Максимум три показа за сутки по UTC. До и после каждого десятого уровня паузы нет. Для профиля это ограничение общее на всех устройствах. Карточку можно закрыть сразу. Бесплатная кнопка в лавке и на карточке отключает показы до 00:00 UTC.</p><p><strong>Дальний поход.</strong> Даёт все экспедиции и отключает рекламу навсегда. Комплект доступен при подключённой рекламе, пока обе награды закрыты и не ожидают оплаты.</p><p><strong>Знамёна рассвета.</strong> Получите все три оформления за 60 звёзд. В лавке можно примерить каждое в тренировке. Выбор сохраняется в профиле и не меняет боевые характеристики.</p><p><strong>Вольный путь.</strong> За 100 звёзд можно сразу отправиться в любой регион. Значок ◆ показывает лучший результат экспедиции. Победы кампании отмечены звёздами.</p><p><strong>Арсенал.</strong> Оружие, гравировки и руны открываются раньше срока.</p><p><strong>Совет героев.</strong> Все герои доступны сразу.</p><p><strong>Союз стражей.</strong> Объединяет героев и арсенал. Доступен для покупки, пока оба набора не открыты полностью и по ним нет ожидающих оплаты заказов. Если вы уже купили одну часть комплекта, лавка учтёт оплату в цене второй. В общий зачёт идут победы с героем и снаряжением, уже открытыми по уровню.</p></div><div class="column">' +
         btn('shop', 'К наградам', 'action primary') +
         (Cloud.enabled ? btn('previewAd', 'Пример рекламной паузы', 'link') : '') +
         '</div>',
@@ -638,8 +659,9 @@
     }
   }
   function quietToday() {
-    const inShop = screen === 'shop';
-    if (!inShop && (screen !== 'ad' || !adAction)) return;
+    const inShop = screen === 'shop',
+      afterWin = screen === 'results';
+    if (!inShop && !afterWin && (screen !== 'ad' || !adAction)) return;
     const until = (Math.floor(Date.now() / 86400000) + 1) * 86400000;
     let stored = false;
     try {
@@ -648,7 +670,10 @@
     } catch {}
     const player = cloud.player?.id;
     if (inShop) offers();
-    else endAd();
+    else if (afterWin) {
+      const item = $('#nextAd');
+      if (item) item.hidden = true;
+    } else endAd();
     if (player)
       Cloud.request('ad/quiet', { player })
         .then(({ until }) => {
@@ -758,6 +783,65 @@
       clearTimeout(timer);
     }
     if (screen === 'results') next();
+  }
+  function heartIcon(id) {
+    return (
+      '<i aria-hidden="true" class="heart-icon h' +
+      id +
+      '"><svg viewBox="0 0 64 72"><path fill="currentColor" fill-opacity=".29" stroke="#fdd790" stroke-width="2" d="M32 2L58 23 48 52 32 70 16 52 6 23Z"/><path fill="currentColor" d="M32 9 50 26 32 59 14 26Z"/><path fill="#fff" opacity=".8" d="M32 9 29 24 14 26Z"/><path fill="#001125" opacity=".6" d="M50 26 29 24 32 59Z"/><path stroke="#fff" opacity=".8" fill="none" d="M14 26 29 24 50 26M29 24 32 59"/><path fill="#fff" d="m29 13 2 9 9 2-9 2-2 9-2-9-9-2 9-2Z"/></svg></i>'
+    );
+  }
+  function heartBook(selected = save.heart || 1) {
+    const records = World.hearts;
+    if (!records[selected]) return;
+    const earned = World.starsOf(save),
+      [name, req, desc] = records[selected];
+    const can = World.heartOpen(save, rights(), selected);
+    const tabs = records
+      .map(([title, stars], i) =>
+        btn(
+          'inspectHeart',
+          heartIcon(i) +
+            '<b>' +
+            title +
+            '</b><small>' +
+            (save.heart === i ? 'Выбрано' : World.heartOpen(save, rights(), i) ? 'Доступно' : stars + ' ★') +
+            '</small>',
+          i === selected ? 'chosen' : '',
+          'data-id="' + i + '"',
+        ),
+      )
+      .join('');
+    modal(
+      'hearts',
+      'Сердца стихий',
+      '<p>После каждых вторых ворот на другой стороне моста появляется кристалл. Успейте собрать его за 2,2 с.</p><div class="heart-list">' +
+        tabs +
+        '</div><div class="details"><h3>' +
+        name +
+        '</h3><p>' +
+        desc +
+        '</p>' +
+        (!can
+          ? '<p class="hint">Собрано ' + earned + ' из ' + req + ' ★ · звёзды сохраняются</p>'
+          : earned < req
+            ? '<p class="notice">До ' + req + ' ★ доступен только личный зачёт.</p>'
+            : '') +
+        '<div class="actions">' +
+        (selected
+          ? btn('train', 'Испытать', 'action trial', 'data-slot="heart" data-id="' + selected + '"')
+          : '') +
+        (can
+          ? btn(
+              'heart',
+              save.heart === selected ? 'К оружию' : selected ? 'Установить' : 'Снять',
+              'action primary',
+              'data-id="' + selected + '"',
+            )
+          : btn('shop', 'В лавку')) +
+        btn('weapons', 'Назад') +
+        '</div></div><p class="hint">Можно сочетать с руной и гравировкой. Открывается за звёзды или отдельно в лавке.</p>',
+    );
   }
   function modBook(slot, selected = save[slot]) {
     const engraving = slot === 'engraving',
@@ -930,7 +1014,7 @@
           ? '<p class="hint">Ник виден всем. Начните с буквы или цифры. Допустимы русские и латинские буквы, цифры, дефис и подчёркивание. Не указывайте настоящее имя.</p>' +
             '<label class="transfer"><input type="checkbox" name="transfer" checked>Перенести прогресс гостя (' +
             save.stars.length +
-            ' / 3 800)</label><p class="hint">Перенесутся завершённые уровни, снаряжение и золото. В общий зачёт идут победы после входа.</p>'
+            ' / 4 200)</label><p class="hint">Перенесутся завершённые уровни, снаряжение и золото. В общий зачёт идут победы после входа.</p>'
           : reset
             ? '<p class="hint">Старый код перестанет действовать. На других устройствах понадобится снова войти.</p>'
             : '<p class="hint">Загрузится облачное сохранение. Гостевой прогресс на этом устройстве останется отдельно.</p>') +
@@ -1338,7 +1422,7 @@
           .join('') +
         '</select><p class="hint">' +
         save.stars.length +
-        ' / 3 800 битв пройдено</p></div>' +
+        ' / 4 200 битв пройдено</p></div>' +
         btn(
           'nextChapter',
           icon('right'),
@@ -1412,6 +1496,12 @@
       (!hero
         ? '<div class="enchant">' +
           btn(
+            'hearts',
+            heartIcon(save.heart) +
+              (save.heart ? ' ' + World.hearts[save.heart][0] : ' Сердца') +
+              icon('right'),
+          ) +
+          btn(
             'runes',
             (save.rune ? jewel(save.rune - 1) : sprite(13)) +
               ' Руны · ' +
@@ -1447,7 +1537,18 @@
             (
               1 +
               0.04 *
-                Math.max(current, save.next > 3400 ? 32 : save.next > 3000 ? 28 : save.next > 2600 ? 24 : 0)
+                Math.max(
+                  current,
+                  save.next > 3800
+                    ? 36
+                    : save.next > 3400
+                      ? 32
+                      : save.next > 3000
+                        ? 28
+                        : save.next > 2600
+                          ? 24
+                          : 0,
+                )
             )
               .toFixed(2)
               .replace('.', ',') +
@@ -1459,7 +1560,18 @@
           ? '</p><p class="hint">Сила ×' +
             (
               1 +
-              Math.max(focusId, save.next > 3400 ? 32 : save.next > 3000 ? 28 : save.next > 2600 ? 24 : 0) *
+              Math.max(
+                focusId,
+                save.next > 3800
+                  ? 36
+                  : save.next > 3400
+                    ? 32
+                    : save.next > 3000
+                      ? 28
+                      : save.next > 2600
+                        ? 24
+                        : 0,
+              ) *
                 0.04
             )
               .toFixed(2)
@@ -1468,7 +1580,8 @@
             String(it[3]).replace('.', ',') +
             ' залпов/с · Снаряды ×' +
             it[4] +
-            (focusId < (save.next > 3400 ? 32 : save.next > 3000 ? 28 : 24) && save.next > 2600
+            (focusId < (save.next > 3800 ? 36 : save.next > 3400 ? 32 : save.next > 3000 ? 28 : 24) &&
+            save.next > 2600
               ? ' · Силу повысили союзники'
               : '') +
             (focusId < 16 && save.next > 2200 ? ' · Дальний бой с ур. 2 201' : '') +
@@ -1773,7 +1886,7 @@
     modal(
       'guide',
       'Как играть',
-      '<div class="guidetext"><p><strong>Защищайте мост.</strong> Ведите отряд мышью, пальцем, клавишами A и D или стрелками. Отряд стреляет сам, точнее всего прямо перед собой. Прорыв орков к нижнему краю отнимает здоровье.</p><p><strong>Выбирайте ворота.</strong> Встаньте слева или справа до того, как ворота дойдут до отряда. Золотой указатель отмечает выбор. Попадания повышают бонус лучников и уменьшают штраф красных ворот. Множитель действует на лучников. В каждой десятой битве последние ворота дают выбор между умножением числа лучников в 100 раз с градом стрел и щитом на 12 секунд.</p><p><strong>Собирайте союзников.</strong> Маги бьют цепной молнией, гномы стреляют взрывными снарядами, орлы поражают несколько целей, рыцари снижают урон. Ловите награды, которые выпадают из врагов.</p><p><strong>Уклоняйтесь</strong> от красных полос. Нажмите пробел или значок справа внизу, чтобы применить умение. Пауза — Esc или P, звук — M.</p><p>В каждой битве есть босс, в каждой десятой — вождь, в каждой сотой — супербосс. Сохраните 40% здоровья для двух звёзд и 80% для трёх. За золото усиливайте армию в кузнице.</p><p><strong>Точное уклонение.</strong> Пройдите вдоль края красной зоны в момент удара. Два следующих залпа получат +60% урона. С уровня 1 401 оружие из ворот сохраняет как минимум силу стартового оружия.</p><p><strong>Залп рассвета с уровня 3.</strong> Каждая четверть побеждённой армии заряжает удар по полосе перед отрядом. Направьте героя на цель и нажмите E или кнопку со стрелой. Полный заряд можно сохранить до босса. В тренировке залп готов сразу.</p><p>С уровня 6 трижды подряд меняйте сторону при выборе ворот. Например, слева, справа, слева и справа. Манёвр даёт +25% урона на 5 с. Метки подскажут следующую сторону.</p><p>С уровня 2 201 старт с одним из первых 16 видов оружия увеличивает дальность стрельбы на 12% длины поля.</p><p>С уровня 12 можно попасть в золотой ромб у основания ворот. Каждые два точных прохода дают щит на 3 с и 18 звёздных стрел. Можно выбирать любую сторону.</p><p><strong>Рубеж с уровня 18.</strong> Пройдите через ворота три раза. Кнопка со щитом или Q отбрасывает орков и защищает на 2,5 секунды. Заряд можно сохранить до босса. В тренировке Рубеж уже готов.</p><p><strong>Сигнальные огни с уровня 24.</strong> Каждые 11 с у края моста вспыхивает маяк. Успейте коснуться его, пока светится кольцо. Первый огонь даёт двух орлов, второй — двух магов и щит на 2 с. Затем награды чередуются. Пропущенный огонь не прерывает серию.</p><p>С 2 201-го уровня к отряду постепенно присоединяются до 24 лучников. С 2 601-го базовый множитель силы любого оружия составляет хотя бы ×1,96. С 3 001-го множитель не ниже ×2,12, а подкрепление постепенно растёт до 38 лучников. С 3 401-го уровня сила оружия не ниже ×2,28, а подкрепление постепенно достигает 52 лучников.</p><p>В меню героя, оружия, гравировок и рун нажмите «Испытать». Пробный бой длится до 25 секунд и не меняет ваш прогресс.</p></div><div class="actions">' +
+      '<div class="guidetext"><p><strong>Защищайте мост.</strong> Ведите отряд мышью, пальцем, клавишами A и D или стрелками. Отряд стреляет сам, точнее всего прямо перед собой. Прорыв орков к нижнему краю отнимает здоровье.</p><p><strong>Выбирайте ворота.</strong> Встаньте слева или справа до того, как ворота дойдут до отряда. Золотой указатель отмечает выбор. Попадания повышают бонус лучников и уменьшают штраф красных ворот. Множитель действует на лучников. В каждой десятой битве последние ворота дают выбор между умножением числа лучников в 100 раз с градом стрел и щитом на 12 секунд.</p><p><strong>Собирайте союзников.</strong> Маги бьют цепной молнией, гномы стреляют взрывными снарядами, орлы поражают несколько целей, рыцари снижают урон. Ловите награды, которые выпадают из врагов.</p><p><strong>Уклоняйтесь</strong> от красных полос. Нажмите пробел или значок справа внизу, чтобы применить умение. Пауза — Esc или P, звук — M.</p><p>В каждой битве есть босс, в каждой десятой — вождь, в каждой сотой — супербосс. Сохраните 40% здоровья для двух звёзд и 80% для трёх. За золото усиливайте армию в кузнице.</p><p><strong>Точное уклонение.</strong> Пройдите вдоль края красной зоны в момент удара. Два следующих залпа получат +60% урона. С уровня 1 401 оружие из ворот сохраняет как минимум силу стартового оружия.</p><p><strong>Залп рассвета с уровня 3.</strong> Каждая четверть побеждённой армии заряжает удар по полосе перед отрядом. Направьте героя на цель и нажмите E или кнопку со стрелой. Полный заряд можно сохранить до босса. В тренировке залп готов сразу.</p><p>С уровня 6 трижды подряд меняйте сторону при выборе ворот. Например, слева, справа, слева и справа. Манёвр даёт +25% урона на 5 с. Метки подскажут следующую сторону.</p><p>С уровня 2 201 старт с одним из первых 16 видов оружия увеличивает дальность стрельбы на 12% длины поля.</p><p>С уровня 12 можно попасть в золотой ромб у основания ворот. Каждые два точных прохода дают щит на 3 с и 18 звёздных стрел. Можно выбирать любую сторону.</p><p><strong>Сердца стихий.</strong> Выберите сердце в меню оружия. После каждых вторых ворот на противоположной стороне моста появится кристалл. За 2,2 секунды подведите отряд к нему, чтобы получить усиление. Пропущенный кристалл не сбрасывает серию.</p><p><strong>Рубеж с уровня 18.</strong> Пройдите через ворота три раза. Кнопка со щитом или Q отбрасывает орков и защищает на 2,5 секунды. Заряд можно сохранить до босса. В тренировке Рубеж уже готов.</p><p><strong>Сигнальные огни с уровня 24.</strong> Каждые 11 с у края моста вспыхивает маяк. Успейте коснуться его, пока светится кольцо. Первый огонь даёт двух орлов, второй — двух магов и щит на 2 с. Затем награды чередуются. Пропущенный огонь не прерывает серию.</p><p>С 2 201-го уровня к отряду постепенно присоединяются до 24 лучников. С 2 601-го базовый множитель силы любого оружия составляет хотя бы ×1,96. С 3 001-го множитель не ниже ×2,12, а подкрепление постепенно растёт до 38 лучников. С 3 401-го уровня сила оружия не ниже ×2,28, а подкрепление постепенно достигает 52 лучников. С уровня 3 801 сила оружия не ниже ×2,44, подкрепление достигнет 66 лучников. Цепная молния «Гласа грома» поражает до восьми соседних врагов.</p><p>В меню героя, оружия, гравировок и рун нажмите «Испытать». Пробный бой длится до 25 секунд и не меняет ваш прогресс.</p></div><div class="actions">' +
         btn('close', 'Понятно', 'action primary') +
         '</div>',
     );
@@ -1824,6 +1937,18 @@
   function event(k, v) {
     Paint.fx(k, v, match, save.shake);
     Sound.battle(k, v, match);
+    if (k === 'gem')
+      showLoot(
+        [
+          '',
+          'Вода · лечение и отлив',
+          'Янтарь · щит и два рыцаря',
+          'Тень · 24 стрелы и два орла',
+          'Жизнь · скорость +30%',
+        ][v],
+        950,
+      );
+    if (k === 'plate') showLoot('Броня · осталось пластин ' + match.plates, 780);
     if (k === 'beacon') showLoot(v % 2 ? 'Сигнал · +2 орла' : 'Сигнал · +2 мага и щит на 2 с', 1100);
     if (k === 'thunder') showLoot('Громовой шаг · осталось ударов ' + match.arcs, 650);
     if (k === 'dawn') showLoot('Залп рассвета', 820);
@@ -1877,12 +2002,14 @@
       weapons[match.startWeapon][0],
       World.runes[match.rune][0],
       World.engravings[match.engraving][0],
+      ...(match.heart ? [World.hearts[match.heart][0]] : []),
     ].join(' · ');
   }
   function returnToKit() {
     const { slot, id } = practice;
     home();
-    if (slot === 'banner') banners(id);
+    if (slot === 'heart') heartBook(id);
+    else if (slot === 'banner') banners(id);
     else if (slot === 'rune' || slot === 'engraving') modBook(slot, id);
     else select(slot === 'hero' ? 'heroes' : 'weapons', id, collectionFilter);
   }
@@ -1895,7 +2022,7 @@
     pending = true;
     const wait = setTimeout(() => toast('Загрузка поля боя…'), 400);
     try {
-      await Paint.prepare(target, trial?.kit || save, continuing ? resumeRun.v : 7, !!trial);
+      await Paint.prepare(target, trial?.kit || save, continuing ? resumeRun.v : 8, !!trial);
     } catch {
       clearTimeout(wait);
       toast('Не удалось загрузить графику. Повторите запуск боя.');
@@ -1925,6 +2052,10 @@
       match.light = 100;
       match.gate = null;
       match.skill = 0;
+      if (match.heart) {
+        practice.nextCrystal = 240;
+        match.dropCrystal(0);
+      }
       run = Replay.create(target, trial.kit, Cloud.uid());
     } else if (!continuing || !match) {
       if (resumeRun) {
@@ -2086,6 +2217,8 @@
     if (b.thunder > 0 && b.arcs && !b.threats.length && save.tips)
       hint = b.bank === 1 ? '← К левому краю за молнией' : 'К правому краю за молнией →';
     if (practice && b.time < 4) hint = 'Пробный бой · без наград';
+    if (b.crystal && save.tips && (practice || !b.gems) && !b.threats.length)
+      hint = b.crystal.x < 0 ? '← Кристалл слева' : 'Кристалл справа →';
     const cue = $('#maneuver');
     const on = b.lastGate !== -1 && !b.boss && (b.gate || b.rally > 0);
     cue.hidden = !on;
@@ -2149,6 +2282,9 @@
             World.runes[match.rune][0] +
             ' · ' +
             World.engravings[match.engraving][0] +
+            (match.heart
+              ? '<br>Сердце «' + World.hearts[match.heart][0] + '» · кристаллов ' + match.gems
+              : '') +
             '</p><div class="column">' +
             btn('resume', 'Продолжить', 'action primary') +
             btn('retry', 'Начать заново') +
@@ -2183,6 +2319,7 @@
           weaponIcon(b.startWeapon) +
           (b.rune ? jewel(b.rune - 1) : '') +
           (b.engraving ? seal(b.engraving) : '') +
+          (b.heart ? heartIcon(b.heart) : '') +
           '</div><h3>' +
           trainingTitle() +
           '</h3><p>Побеждено врагов — ' +
@@ -2191,6 +2328,7 @@
           b.longest +
           '<br>Точных уклонений — ' +
           b.dodges +
+          (b.heart ? '<br>Кристаллов собрано — ' + b.gems : '') +
           '</p><p class="hint">Ваша кампания и сохранённый бой не изменились.</p><div class="column">' +
           btn('returnKit', 'К выбору', 'action primary') +
           btn('retry', 'Повторить') +
@@ -2207,6 +2345,11 @@
       stat.wins++;
       writeAds(stat);
     }
+    const earnedStars = World.starsOf(save);
+    const newHeart =
+      a.won &&
+      !a.away &&
+      World.hearts.findIndex((h, i) => i > 0 && h[1] <= earnedStars && h[1] > a.starsBefore);
     const rewards = a.first
       ? [
           ...heroes.filter((h) => h[2] === level + 1),
@@ -2258,11 +2401,13 @@
             '<p>Открыто за звёзды · <strong>' +
             name +
             '</strong><br>' +
-            (sku === 'banners'
-              ? 'Выберите знамя в лавке.'
-              : sku === 'ads'
-                ? 'Рекламных пауз больше не будет.'
-                : 'Теперь можно отправиться в экспедицию на любой уровень.') +
+            (sku === 'hearts'
+              ? 'Доступны все четыре сердца.'
+              : sku === 'banners'
+                ? 'Выберите знамя в лавке.'
+                : sku === 'ads'
+                  ? 'Рекламных пауз больше не будет.'
+                  : 'Теперь можно отправиться в экспедицию на любой уровень.') +
             '</p>',
         )
         .join('');
@@ -2274,8 +2419,18 @@
           relics[b.level.chapter][0] +
           '</strong></p>'
         : '';
+    const canPause =
+      a.won &&
+      !a.away &&
+      World.adBreak(level) &&
+      commerce?.ad &&
+      !access('ads') &&
+      !quietHere() &&
+      !(commerce.quietUntil > Date.now());
+    const pausePossible =
+      canPause && (cloud.player ? cloud.player.adDue : World.dueAd(readAds(), Date.now()));
     const story = final
-      ? '<p>Луна снова сияет! Все тридцать восемь земель свободны. Вы завершили все 3 800 битв!</p>'
+      ? '<p>Проклятие снято! Все сорок две земли свободны. Вы завершили все 4 200 битв!</p>'
       : '';
     modal(
       'results',
@@ -2295,11 +2450,25 @@
             '</div>'
           : '') +
         prize +
+        (newHeart > 0
+          ? '<p>Сердце «' +
+            World.hearts[newHeart][0] +
+            '» · доступно в общем рейтинге</p>' +
+            btn('hearts', 'Выбрать сердце', 'action trial')
+          : '') +
+        (b.gems ? '<p class="hint">Собрано кристаллов · ' + b.gems + '</p>' : '') +
         (b.early && !a.away ? '<p class="hint">Только личный зачёт · досрочный доступ</p>' : '') +
         (cloud.player ? '<p class="hint" id="resultSync">' + escapeHtml(cloud.status()) + '</p>' : '') +
         '<div class="column">' +
         (a.won && level < World.limit
           ? btn('advance', 'Дальше · Уровень ' + (level + 1), 'action primary')
+          : '') +
+        (canPause
+          ? '<div id="nextAd"' +
+            (pausePossible ? '' : ' hidden') +
+            '>Возможна реклама. Можно закрыть сразу.' +
+            btn('quietToday', 'Без рекламы до 00:00 UTC · бесплатно', 'link') +
+            '</div>'
           : '') +
         btn('retry', 'Ещё раз', a.won ? 'action' : 'action primary') +
         btn('forge', 'Кузница') +
@@ -2399,9 +2568,25 @@
         modBook('rune', id);
         el.paper.querySelector('.details')?.scrollIntoView({ block: 'nearest' });
         break;
+      case 'hearts':
+        if (screen === 'results') {
+          level = save.next;
+          home();
+        }
+        heartBook();
+        break;
+      case 'inspectHeart':
+        heartBook(id);
+        break;
+      case 'heart':
       case 'engraving':
       case 'rune':
-        if (!available(false, (act === 'rune' ? World.runes : World.engravings)[id][1])) return;
+        if (
+          act === 'heart'
+            ? !World.heartOpen(save, rights(), id)
+            : !available(false, (act === 'rune' ? World.runes : World.engravings)[id][1])
+        )
+          return;
         if (save[act] !== id) {
           if (!canReplaceRun()) return;
           save[act] = id;
@@ -2759,6 +2944,10 @@
           Number(pressed.has('KeyA') || pressed.has('ArrowLeft'));
         if (dir) match.move(match.x + dir * dt * 2.35);
         Replay.step(match, run, castNext, wallNext, dawnNext);
+        if (practice && match.heart && run.steps === practice.nextCrystal && run.steps < 1320) {
+          practice.nextCrystal += 300;
+          match.dropCrystal(Number(match.x >= 0));
+        }
         if (practice && run.steps >= 1500 && match.status === 'battle') match.status = 'trained';
         dawnNext = wallNext = castNext = false;
         if (match.status === 'battle' && run.steps % 600 === 0) checkpoint();
@@ -2774,12 +2963,13 @@
         else {
           const starsBefore = World.starsOf(save);
           settlement = match.finish(save);
+          settlement.starsBefore = starsBefore;
           settlement.perks = World.products.filter(
             ([sku, , , , goal]) =>
               goal > starsBefore &&
               World.starsOf(save) >= goal &&
               !rights().includes(sku) &&
-              (sku === 'banners' || !rights().includes('journey')),
+              (!['ads', 'map'].includes(sku) || !rights().includes('journey')),
           );
           clearRun();
           store({ type: 'fight', id: run.id, run });

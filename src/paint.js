@@ -24,40 +24,44 @@ const Paint = (() => {
   }
   let generation = 0;
   const heroSheet = (id) =>
-    id >= 28
-      ? 'verdant'
-      : id >= 24
-        ? 'storm'
-        : id >= 20
-          ? 'zenith'
-          : id >= 16
-            ? 'eclipse'
-            : id >= 12
-              ? 'ascendants'
-              : id >= 8
-                ? 'sentinels'
-                : id >= 4
-                  ? 'mythic'
-                  : 'guard';
+    id >= 32
+      ? 'grove'
+      : id >= 28
+        ? 'verdant'
+        : id >= 24
+          ? 'storm'
+          : id >= 20
+            ? 'zenith'
+            : id >= 16
+              ? 'eclipse'
+              : id >= 12
+                ? 'ascendants'
+                : id >= 8
+                  ? 'sentinels'
+                  : id >= 4
+                    ? 'mythic'
+                    : 'guard';
   const heroCell = (id) => (id >= 8 ? 4 + (id % 4) : id >= 4 ? id - 4 : id + 12);
   const weaponSheet = (id) =>
-    id >= 36
-      ? 'verdant'
-      : id >= 32
-        ? 'storm'
-        : id >= 28
-          ? 'zenith'
-          : id >= 24
-            ? 'eclipse'
-            : id >= 20
-              ? 'ascendants'
-              : id >= 16
-                ? 'sentinels'
-                : id >= 12
-                  ? 'mythic'
-                  : 'relics';
+    id >= 40
+      ? 'grove'
+      : id >= 36
+        ? 'verdant'
+        : id >= 32
+          ? 'storm'
+          : id >= 28
+            ? 'zenith'
+            : id >= 24
+              ? 'eclipse'
+              : id >= 20
+                ? 'ascendants'
+                : id >= 16
+                  ? 'sentinels'
+                  : id >= 12
+                    ? 'mythic'
+                    : 'relics';
   // Match the exact loan, hero and gate rolls for this battle, including older checkpoints.
-  function sheets(level, save = {}, version = 7, practice = false) {
+  function sheets(level, save = {}, version = 8, practice = false) {
     const l = World.stage(level);
     const weapon = level > save.next ? World.expedition(level, version).weapon : save.weapon;
     const requested = new Set([
@@ -73,7 +77,7 @@ const Paint = (() => {
       }
     return requested;
   }
-  async function prepare(level, save = {}, version = 7, practice = false) {
+  async function prepare(level, save = {}, version = 8, practice = false) {
     const request = ++generation;
     const requested = sheets(level, save, version, practice);
     await Promise.all([...requested].map(load));
@@ -266,6 +270,10 @@ const Paint = (() => {
             '#fff3ae',
             '#ff9e59',
             '#adfaff',
+            '#afffff',
+            '#fff397',
+            '#ffa6fb',
+            '#fffaaf',
           ][l.chapter - 10]
         : l.chapter === 4
           ? '#e1faff'
@@ -273,7 +281,9 @@ const Paint = (() => {
             ? '#aeff82'
             : '#ffd788';
     if (reduced.matches) return;
-    const falling = [1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33, 34, 35, 37].includes(l.chapter);
+    const falling = [1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33, 34, 35, 37, 40, 41].includes(
+      l.chapter,
+    );
     // Stagger the twinkle of four groups. One fill per group instead of per spark.
     for (let phase = 0; phase < 4; phase++) {
       c.globalAlpha = 0.35 + 0.26 * Math.sin((phase * Math.PI) / 2 + b.time * 2);
@@ -282,7 +292,7 @@ const Paint = (() => {
         const [x, y, r] = motes[i];
         const cx = x * W + 14 * Math.sin(b.time * 0.81 + r * 3);
         const cy = H * ((y + b.time * 0.034 * r) % 1) * (falling ? 1 : -1) + (falling ? 0 : H);
-        if (l.chapter === 34 || l.chapter === 35) {
+        if (l.chapter === 34 || l.chapter === 35 || l.chapter === 41) {
           const dx = Math.cos(i + b.time) * r * 1.9;
           c.moveTo(cx + dx, cy);
           c.lineTo(cx, cy + r * 2);
@@ -290,12 +300,12 @@ const Paint = (() => {
           c.lineTo(cx, cy - r * 2);
           c.closePath();
         } else if (l.chapter === 33) c.rect(cx, cy, 1, r * 6);
-        else if (l.chapter === 30) {
+        else if (l.chapter === 30 || l.chapter === 38) {
           c.moveTo(cx + r * 2, cy);
           c.arc(cx, cy, r * 2, 0, Math.PI * 2);
         } else c.rect(cx - r * 0.8, cy - r * 0.8, r * 1.6, r * 1.6);
       }
-      if (l.chapter === 30) {
+      if (l.chapter === 30 || l.chapter === 38) {
         c.strokeStyle = c.fillStyle;
         c.lineWidth = 1;
         c.stroke();
@@ -314,6 +324,7 @@ const Paint = (() => {
     zenith: 112,
     storm: 128,
     verdant: 144,
+    grove: 160,
   };
   // Most soldiers occupy a small number of physical pixels. Cache one
   // antialiased raster per size band and draw it at native scale on the hot path.
@@ -623,6 +634,7 @@ const Paint = (() => {
   }
   function bossSheet(l) {
     if (l.tier !== 3 || l.chapter === 9) return 'horde';
+    if (l.chapter >= 38) return 'grove';
     if (l.chapter >= 34) return 'verdant';
     if (l.chapter >= 30) return 'storm';
     if (l.chapter >= 26) return 'zenith';
@@ -680,6 +692,10 @@ const Paint = (() => {
               '#ffbf3d',
               '#ff4e12',
               '#61c5ff',
+              '#29f9fa',
+              '#ffb322',
+              '#ee65ff',
+              '#a3ff88',
             ][l.chapter - 14] || '#ff7300';
       light(x, y - s * 0.48, s * 0.78, aura, 0.52);
     }
@@ -867,15 +883,41 @@ const Paint = (() => {
     const ty = sy - s * 1.46;
     const tw = label.length * f * 0.7 + 19;
     const labelX = World.clamp(x, tw / 2 + 4, W - tw / 2 - 4);
-    c.lineWidth = 1;
-    c.strokeStyle = '#ffdb81';
-    c.fillStyle = '#092a34ec';
-    c.beginPath();
-    c.roundRect(labelX - tw / 2, ty - f * 0.7, tw, f * 1.4, 6);
-    c.fill();
-    c.stroke();
-    words(label, labelX, ty, f);
+    // The squad number changes only on a pickup or a hit. Rasterise its type and border together.
+    const tagW = Math.ceil((tw + 6) * ratio),
+      tagH = Math.ceil((f * 1.4 + 6) * ratio);
+    if (label !== lastLabel || tag.width !== tagW || tag.height !== tagH || f !== tagSize) {
+      lastLabel = label;
+      tagSize = f;
+      if (tag.width !== tagW || tag.height !== tagH) {
+        tag.width = tagW;
+        tag.height = tagH;
+      }
+      const q = tag.getContext('2d');
+      q.setTransform(ratio, 0, 0, ratio, tagW / 2, tagH / 2);
+      q.clearRect(-tagW, -tagH, tagW * 2, tagH * 2);
+      q.lineWidth = 1;
+      q.strokeStyle = '#ffdb81';
+      q.fillStyle = '#092a34ec';
+      q.beginPath();
+      q.roundRect(-tw / 2, -f * 0.7, tw, f * 1.4, 6);
+      q.fill();
+      q.stroke();
+      q.font = '600 ' + f + 'px Golos, sans-serif';
+      q.textAlign = 'center';
+      q.textBaseline = 'middle';
+      q.fillStyle = '#ffeed1';
+      q.fillText(label, 0, 0, tw - 5);
+    }
+    const tx = Math.round(labelX * ratio - tagW / 2),
+      tyPix = Math.round(ty * ratio - tagH / 2);
+    if (ratio === 1) c.drawImage(tag, tx, tyPix);
+    else c.drawImage(tag, tx / ratio, tyPix / ratio, tagW / ratio, tagH / ratio);
   }
+  const tag = document.createElement('canvas');
+  let tagSize = 0,
+    lastLabel = '';
+  document.fonts?.ready.then(() => (lastLabel = ''));
   const clampSize = World.clamp;
   const specials = {
     tide: 4,
@@ -900,6 +942,10 @@ const Paint = (() => {
     folio: 29,
     ember: 30,
     luna: 31,
+    brine: 32,
+    amber: 33,
+    raven: 34,
+    stag: 35,
   };
   function shot(p, b) {
     const x = screenX(p.x, p.y),
@@ -932,30 +978,34 @@ const Paint = (() => {
       c.rotate(turn);
       light(0, 0, size * 0.8, p.color, 0.62);
       tile(
-        special >= 28
-          ? 'verdant'
-          : special >= 24
-            ? 'storm'
-            : special >= 20
-              ? 'zenith'
-              : special >= 16
-                ? 'eclipse'
-                : special >= 12
-                  ? 'ascendants'
-                  : special >= 8
-                    ? 'sentinels'
-                    : 'mythic',
-        special >= 28
-          ? special - 20
-          : special >= 24
-            ? special - 16
-            : special >= 20
-              ? special - 12
-              : special >= 16
-                ? special - 8
-                : special >= 12
-                  ? special - 4
-                  : special,
+        special >= 32
+          ? 'grove'
+          : special >= 28
+            ? 'verdant'
+            : special >= 24
+              ? 'storm'
+              : special >= 20
+                ? 'zenith'
+                : special >= 16
+                  ? 'eclipse'
+                  : special >= 12
+                    ? 'ascendants'
+                    : special >= 8
+                      ? 'sentinels'
+                      : 'mythic',
+        special >= 32
+          ? special - 24
+          : special >= 28
+            ? special - 20
+            : special >= 24
+              ? special - 16
+              : special >= 20
+                ? special - 12
+                : special >= 16
+                  ? special - 8
+                  : special >= 12
+                    ? special - 4
+                    : special,
         0,
         size * 0.46,
         size * 0.92,
@@ -1070,7 +1120,8 @@ const Paint = (() => {
     function burst(px, py, col, n) {
       const room = (economy ? 110 : 350) - particles.length;
       if (room <= 0) return;
-      for (let i = 0; i < Math.min(room, economy ? Math.ceil(n * 0.36) : n); i++) {
+      const count = Math.min(room, economy ? Math.ceil(n * 0.36) : n);
+      for (let i = 0; i < count; i++) {
         const a = Math.random() * Math.PI * 2,
           f = Math.random() * 0.32 + 0.036,
           t = Math.random() * 0.37 + 0.22;
@@ -1215,6 +1266,11 @@ const Paint = (() => {
     if (event === 'hurt') {
       shakes = 0.22;
       flash = 0.39;
+    }
+    if (event === 'gem' || event === 'plate') {
+      const col = event === 'plate' ? '#ffbf3a' : World.hearts[v][3];
+      burst(b.x, 0.78, col, 22);
+      ring(b.x, 0.78, col, 1.3);
     }
     if (event === 'gate' || event === 'coin') {
       burst(b.x, 0.77, '#7effda', 40);
@@ -1773,6 +1829,155 @@ const Paint = (() => {
     }
     c.restore();
   }
+  function heartDrop(b) {
+    const o = b.crystal,
+      x = screenX(o.x, 0.79),
+      y = H * 0.79,
+      r = unit * 0.37;
+    const col = World.hearts[b.heart][3],
+      time = reduced.matches ? 0 : b.time;
+    c.save();
+    c.translate(x, y);
+    light(0, -r, r * 2, col, 0.78);
+    oval(0, 0, r * 1.55, r * 0.38, '#082036bb');
+    c.lineWidth = 2;
+    oval(0, 0, r * 1.55, r * 0.38, col, true);
+    c.translate(0, -r * (1.15 + 0.09 * Math.sin(time * 5)));
+    oval(0, 0, r * 1.1, r * 1.1, '#0c182bdf');
+    c.strokeStyle = col;
+    c.lineWidth = 3;
+    c.beginPath();
+    c.arc(0, 0, r * 1.1, -Math.PI / 2, Math.PI * ((2 * o.life) / 2.2 - 0.5));
+    c.stroke();
+    c.scale(0.97 + 0.26 * Math.cos(time * 4), 1);
+    facet(0.87 * r, col);
+    c.restore();
+  }
+  function groveField(b) {
+    const x = screenX(b.x, 0.81),
+      y = H * 0.81,
+      r = unit,
+      t = reduced.matches ? 0 : b.time;
+    c.save();
+    if (b.plates) {
+      for (let j = 0; j < b.plates; j++) {
+        const a = t * 2 + (j * Math.PI * 2) / 3,
+          px = x + Math.cos(a) * r * 0.78,
+          py = y + (Math.sin(a) * 0.24 - 0.48) * r;
+        light(px, py, 0.42 * r, '#ffb545', 0.82);
+        honeyCell(px, py, r * 0.24);
+      }
+    }
+    if (b.grove > 0) {
+      const cx = screenX(b.rootX, 0.81),
+        w = half(0.81) * 0.34;
+      c.lineWidth = 2;
+      oval(cx, y, w, 0.48 * r, '#52d97938');
+      oval(cx, y, w, 0.48 * r, '#a5ffad', true);
+      for (let i = 0; i < 14; i++) {
+        const a = (i * Math.PI) / 7 - t * 0.41;
+        const px = cx + w * Math.cos(a),
+          py = y + 0.48 * r * Math.sin(a);
+        line(px, py, px + r * 0.08 * Math.sin(a), py - r * (0.13 + 0.05 * Math.cos(a * 4)), '#daffb1', 2);
+      }
+    }
+    if (b.surf > 0) {
+      c.globalAlpha = Math.min(1, b.surf * 3);
+      for (let j = 0; j < 3; j++) {
+        const dy = 0.11 + 0.72 * b.surf + 0.024 * j,
+          w = half(dy);
+        c.beginPath();
+        for (let i = -20; i <= 20; i++) {
+          const px = W / 2 + (w * i) / 20,
+            py = dy * H + r * 0.075 * Math.cos(i * 0.9 + t * 6);
+          if (i === -20) c.moveTo(px, py);
+          else c.lineTo(px, py);
+        }
+        c.strokeStyle = ['#ffffff', '#65ffe2', '#2aabe3'][j];
+        c.lineWidth = (j + 1) * 2;
+        c.stroke();
+      }
+    }
+    const u = b.marked;
+    if (u && u.hp > 0) {
+      const px = screenX(u.x, u.y),
+        py = screenY(u.y) - r * (u.boss ? 1.38 : 0.43),
+        s = r * (u.boss ? 1.04 : 0.46);
+      c.translate(px, py);
+      c.rotate(t * 1.5);
+      c.lineWidth = 2;
+      oval(0, 0, s, s, '#e18cff', true);
+      for (let i = 0; i < 4; i++) {
+        c.rotate(Math.PI / 2);
+        line(s * 0.64, 0, s * 1.21, 0, '#ffcef8', 3);
+      }
+    }
+    c.restore();
+  }
+  function honeyCell(x, y, r) {
+    c.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      c.lineTo(x + r * Math.cos(a), y + r * Math.sin(a));
+    }
+    c.closePath();
+    c.fillStyle = '#ffae2347';
+    c.fill();
+    c.strokeStyle = '#ffde77';
+    c.lineWidth = 2;
+    c.stroke();
+  }
+  function groveCast(spell, t) {
+    const id = spell.hero - 32,
+      x = screenX(spell.x, 0.48),
+      y = H * 0.47;
+    const r = unit * (1.42 + Math.min(1, t * 3) * 0.65);
+    c.save();
+    c.translate(x, y);
+    light(0, 0, r * 1.6, spell.col, 0.57);
+    const count = economy ? 6 : 12;
+    if (id === 1) {
+      for (let j = -2; j <= 2; j++)
+        for (let i = -2; i <= 2; i++) {
+          if (Math.abs(j) + Math.abs(i) > 3) continue;
+          honeyCell(i * r * 0.54, j * r * 0.62 + (i % 2) * r * 0.31, 0.34 * r);
+        }
+    } else {
+      for (let j = 0; j < count; j++) {
+        const a = (j * 2 * Math.PI) / count + t * (id === 2 ? 3 : 1.55);
+        c.save();
+        c.rotate(a);
+        if (id === 0) {
+          c.strokeStyle = j % 2 ? '#7bfff2' : '#70d6ff';
+          c.lineWidth = r * 0.023;
+          c.beginPath();
+          c.moveTo(0.45 * r, 0);
+          c.bezierCurveTo(1.3 * r, 0.44 * r, 1.5 * r, -0.63 * r, 1.1 * r, -0.7 * r);
+          c.stroke();
+          oval(1.1 * r, -0.7 * r, 0.04 * r, 0.04 * r, '#ffffff');
+        } else if (id === 2) {
+          c.translate(r * (0.82 + 0.45 * t), 0);
+          c.rotate(0.52);
+          c.fillStyle = j % 2 ? '#c088ff' : '#ffbaff';
+          c.beginPath();
+          c.moveTo(0, -0.18 * r);
+          c.quadraticCurveTo(-0.23 * r, -0.12 * r, 0, 0.25 * r);
+          c.quadraticCurveTo(0.11 * r, -0.09 * r, 0, -0.18 * r);
+          c.fill();
+        } else {
+          c.translate(r * (1.02 + 0.1 * Math.sin(t * 7)), 0);
+          line(0, 0, 0.31 * r, 0, '#faff96', 2);
+          c.rotate(Math.PI * 0.5);
+          facet(0.16 * r, spell.col);
+        }
+        c.restore();
+      }
+    }
+    c.globalCompositeOperation = 'source-over';
+    c.translate(0, -r * 0.15 * t);
+    tile('grove', 12 + id, 0, r * 0.87, 1.72 * r);
+    c.restore();
+  }
   function moonField(b) {
     const x = screenX(b.x, 0.81),
       y = screenY(0.81),
@@ -1895,7 +2100,8 @@ const Paint = (() => {
     const sx = screenX(cast.x, 0.83),
       sy = screenY(0.83);
     c.globalAlpha = Math.min(1, (1.06 - t) * 3);
-    if (cast.hero >= 28) moonCast(cast, t);
+    if (cast.hero >= 32) groveCast(cast, t);
+    else if (cast.hero >= 28) moonCast(cast, t);
     else if (cast.hero >= 24) drawStormSpell(cast, t);
     else if (cast.hero >= 20) {
       drawZenithSpell(cast, sx, sy, t);
@@ -2243,11 +2449,14 @@ const Paint = (() => {
     if (b.dawnTime > 0 || b.canDawn()) dawnLane(b);
     if (b.lotus > 0 || b.pack > 0 || b.feathers > 0 || b.copies) moonField(b);
     if (b.wallTime > 0) wallWave(b);
+    if (b.surf > 0 || b.plates || b.marked || b.grove > 0) groveField(b);
     friends(b);
     if (b.beacon) signal(b);
+    if (b.crystal) heartDrop(b);
     magic(dt);
     c.globalCompositeOperation = 'lighter';
-    let live = 0;
+    let live = 0,
+      lastInk = null;
     for (const p of particles) {
       p.life -= dt;
       if (p.life <= 0) {
@@ -2265,7 +2474,10 @@ const Paint = (() => {
         const x = screenX(p.x, p.y),
           y = screenY(p.y),
           r = k * 2.7;
-        c.fillStyle = p.col;
+        if (p.col !== lastInk) {
+          c.fillStyle = p.col;
+          lastInk = p.col;
+        }
         c.globalAlpha = k;
         c.fillRect(x, y, r, r);
         if (!economy && k > 0.33) {
@@ -2274,6 +2486,7 @@ const Paint = (() => {
         }
         continue;
       }
+      lastInk = null;
       c.globalAlpha = k;
       if (p.cover) {
         c.globalAlpha = k * 0.32;
@@ -2294,13 +2507,20 @@ const Paint = (() => {
       } else if (p.zap) {
         let x = screenX(p.from.x, p.from.y),
           y = screenY(p.from.y) - unit * 0.33;
+        const endX = screenX(p.to.x, p.to.y),
+          endY = screenY(p.to.y) - unit * 0.33;
+        c.beginPath();
+        c.moveTo(x, y);
         for (let i = 5; i > 0; i--) {
-          const nx = x + (screenX(p.to.x, p.to.y) - x) / i + (i === 1 ? 0 : Math.random() * 18 - 9);
-          const ny = y + (screenY(p.to.y) - unit * 0.33 - y) / i;
-          line(x, y, nx, ny, p.color, 2.3);
+          const nx = x + (endX - x) / i + (i === 1 ? 0 : Math.random() * 18 - 9);
+          const ny = y + (endY - y) / i;
+          c.lineTo(nx, ny);
           x = nx;
           y = ny;
         }
+        c.strokeStyle = p.color;
+        c.lineWidth = 2.3;
+        c.stroke();
       } else if (p.ring) {
         c.lineWidth = 3 * k;
         oval(screenX(p.x, p.y), screenY(p.y), unit * p.s * (1 - k), unit * p.s * 0.52 * (1 - k), p.col, true);

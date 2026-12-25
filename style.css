@@ -3016,3 +3016,117 @@ body.low #modal {
     bottom: 30%;
   }
 }
+.sprite.grove,
+.face.grove {
+  background-image: url('assets/grove.webp');
+  background-size: 400% 400%;
+}
+.face.grove {
+  border: 0;
+  box-shadow: none;
+  border-radius: 50%;
+}
+.heart-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 38px;
+  aspect-ratio: 1;
+  color: #b8c2c9;
+  filter: drop-shadow(0 2px 6px #000b);
+}
+.heart-icon.h0 {
+  opacity: 0.52;
+}
+.heart-icon.h1 {
+  color: #58efff;
+}
+.heart-icon.h2 {
+  color: #ffb12b;
+}
+.heart-icon.h3 {
+  color: #be80ff;
+}
+.heart-icon.h4 {
+  color: #80f79f;
+}
+#paper .heart-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.heart-list {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin: 18px auto;
+}
+.heart-list button {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  align-items: center;
+  background: radial-gradient(ellipse at 50% 30%, #225169, #081622);
+  box-shadow: inset 0 0 0 3px #081622;
+  border-radius: 8px;
+  padding: 12px 3px;
+  border: 1px solid #668b9e;
+  color: #ffe9b7;
+}
+.heart-list .heart-icon {
+  width: clamp(35px, 6vw, 78px);
+}
+.heart-list button small {
+  color: #b4d8da;
+}
+.heart-list button:hover,
+.heart-list .chosen {
+  border-color: #ffdc81;
+  background: radial-gradient(ellipse at 50% 30%, #486c62, #15252c);
+  box-shadow:
+    inset 0 0 0 3px #232b29,
+    inset 0 0 0 4px #b58b51;
+}
+.offer.heart-offer {
+  background: radial-gradient(ellipse at 12% 0, #1f6c57, #0a1e2b 75%);
+}
+.heart-offer > .heart-icon,
+.product .heart-icon {
+  width: 74px;
+  grid-column: 1;
+  grid-row: 1/4;
+  margin: auto;
+}
+#nextAd {
+  font-size: 13px;
+  color: #c1ddde;
+}
+#nextAd .link {
+  display: block;
+  margin: auto;
+}
+@media (max-width: 740px) {
+  .heart-list {
+    gap: 7px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .heart-list button {
+    padding: 10px 0;
+    font-size: 13px;
+    gap: 4px;
+  }
+  .heart-list button small {
+    font-size: 10px;
+  }
+  #paper .enchant .action {
+    display: flex;
+    flex-direction: column;
+    overflow-wrap: anywhere;
+    font-size: 11px;
+  }
+  .enchant .heart-icon {
+    width: 23px;
+  }
+}

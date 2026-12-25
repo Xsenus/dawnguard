@@ -55,17 +55,17 @@ test('one best run per level, no double reward, tiebreaker favours the faster cl
 });
 test('full roster of personal records fits export limit and rejects invalid imports', () => {
   const save = World.fresh();
-  save.stars = Array(3800).fill(3);
-  save.next = 3800;
-  for (let n = 1; n <= 3800; n++) save.records[n] = [World.baseScore(n, 3) + 100, 31, 39, 101000, 75 + n];
+  save.stars = Array(4200).fill(3);
+  save.next = 4200;
+  for (let n = 1; n <= 4200; n++) save.records[n] = [World.baseScore(n, 3) + 100, 35, 43, 101000, 75 + n];
   for (let n = 2; n <= World.limit; n++) save.expeditions[n] = 3;
   const text = JSON.stringify(save);
   assert.ok(text.length < 250000);
   assert.deepEqual(World.read(JSON.parse(text)), save);
-  assert.equal(World.rating(save).score, 1945600);
+  assert.equal(World.rating(save).score, 2150400);
   assert.equal(World.rating(save).next, undefined);
   for (const records of [
-    { 3801: [1, 1, 1, 1, 1] },
+    { 4201: [1, 1, 1, 1, 1] },
     { 3: [501, 0, 1, 2, 3] },
     { 1: [500, 0, World.weapons.length, 100, 100] },
     { 1: [500, World.heroes.length, 0, 100, 100] },
@@ -131,21 +131,23 @@ test('out-of-order background decoding cannot evict the latest battlefield', asy
   assert.ok(trial.has('ascendants'));
   assert.ok(!trial.has('mythic') && !trial.has('sentinels'));
   const weaponAtlas = (id) =>
-    id >= 36
-      ? 'verdant'
-      : id >= 32
-        ? 'storm'
-        : id >= 28
-          ? 'zenith'
-          : id >= 24
-            ? 'eclipse'
-            : id >= 20
-              ? 'ascendants'
-              : id >= 16
-                ? 'sentinels'
-                : id >= 12
-                  ? 'mythic'
-                  : 'relics';
+    id >= 40
+      ? 'grove'
+      : id >= 36
+        ? 'verdant'
+        : id >= 32
+          ? 'storm'
+          : id >= 28
+            ? 'zenith'
+            : id >= 24
+              ? 'eclipse'
+              : id >= 20
+                ? 'ascendants'
+                : id >= 16
+                  ? 'sentinels'
+                  : id >= 12
+                    ? 'mythic'
+                    : 'relics';
   const guest = World.fresh();
   for (let n = 1; n <= World.limit; n++) {
     const l = World.stage(n);
@@ -158,7 +160,7 @@ test('out-of-order background decoding cannot evict the latest battlefield', asy
       }
   }
 });
-test('sound bank covers all 40 weapons, prevents overlapping bursts and stops marching when paused', async () => {
+test('sound bank covers all 44 weapons, prevents overlapping bursts and stops marching when paused', async () => {
   const sources = [];
   const param = () => ({ setTargetAtTime() {} });
   const node = () => ({ connect() {}, disconnect() {}, gain: param(), pan: param() });
@@ -225,14 +227,14 @@ test('sound bank covers all 40 weapons, prevents overlapping bursts and stops ma
     if (i >= 16) sources[i - 15].onended();
     engine.play(w[6], 0.2);
   }
-  assert.equal(new Set(sources.slice(1).map((s) => s.offset)).size, 40);
+  assert.equal(new Set(sources.slice(1).map((s) => s.offset)).size, 44);
   for (const s of sources.slice(1)) assert.ok(s.offset > 0 && s.duration > 0);
-  sources[25].onended(); // Free a voice after auditioning the full arsenal.
+  sources[29].onended(); // Free a voice after auditioning the full arsenal.
   for (let i = 0; i < 100; i++) engine.battle('death', { type: 0, x: 0 }, { x: 0 });
-  assert.equal(sources.length, 42);
+  assert.equal(sources.length, 46);
   engine.update(save, 'pause');
-  assert.ok(sources.slice(26).every((s) => s.stopped));
+  assert.ok(sources.slice(30).every((s) => s.stopped));
   engine.update({ ...save, muted: true }, 'army');
   engine.battle('shot', 'bow', { x: 0 });
-  assert.equal(sources.length, 42);
+  assert.equal(sources.length, 46);
 });
