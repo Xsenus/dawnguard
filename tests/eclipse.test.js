@@ -182,3 +182,45 @@ test('three cards per UTC day, time separation remains in force across midnight'
     shown: 1,
   });
 });
+test('upgrade from schema 3 preserves purchases, cleared campaign and ad pacing across restarts', (t) => {
+  const { DatabaseSync } = require('node:sqlite');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'dawn-upgrade-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'game.sqlite');
+  const open = () => openProfiles(file, { env: { DAWN_PAY_MODE: 'demo' } });
+  const old = open();
+  let player, veteran;
+  try {
+    player = old.register('Рэн', 'рэн', 'unused', 'unused');
+    veteran = old.register('Сэй', 'сэй', 'unused', 'unused', {
+      ...World.fresh(),
+      stars: Array(2200).fill(3),
+    });
+    const order = old.shop.checkout(old.profile(player), 'heroes');
+    old.shop.demoConfirm(player, order.ref);
+    for (let i = 0; i < 4; i++) old.shop.victory(player, World.fresh());
+  } finally {
+    old.close();
+  }
+  const db = new DatabaseSync(file);
+  db.exec('DROP TABLE ad_daily; PRAGMA user_version=3;');
+  db.close();
+  const updated = open();
+  try {
+    assert.equal(updated.profile(veteran).state.next, 2201);
+    assert.deepEqual(updated.profile(player).rights, ['heroes']);
+    assert.equal(updated.profile(player).adDue, true);
+    assert.ok(updated.shop.claim(player));
+  } finally {
+    updated.close();
+  }
+  const restarted = open();
+  try {
+    assert.equal(restarted.shop.claim(player), null);
+    assert.deepEqual(restarted.profile(player).rights, ['heroes']);
+  } finally {
+    restarted.close();
+  }
+});
