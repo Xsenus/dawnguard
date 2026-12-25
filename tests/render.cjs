@@ -1,7 +1,7 @@
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-const previous = execFileSync('git', ['show', 'v1.4.0:src/paint.js']);
+const previous = execFileSync('git', ['show', 'v1.5.0:src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -61,7 +61,7 @@ const server = createServer({ file: ':memory:', origin: '' });
     await p.close();
   }
   console.log(
-    'Median paint time in ms, v1.4.0 and current build',
+    'Median paint time in ms, v1.5.0 and current build',
     output.map((arr) => {
       arr.sort((a, b) => a - b);
       return (arr[8] + arr[9]) / 2;

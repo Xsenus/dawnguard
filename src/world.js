@@ -155,6 +155,34 @@ const World = (() => {
       3,
       'Четыре печати держат последние врата закрытыми. Переживите суд солнца и верните миру рассвет.',
     ],
+    [
+      'Кленовый перевал',
+      'Лиса девяти огней',
+      'regions6',
+      0,
+      'Девять огней охраняют ворота осени. После огненных следов лисы отойдите к краю моста.',
+    ],
+    [
+      'Дворец приливов',
+      'Кракен Тарос',
+      'regions6',
+      1,
+      'Следуйте за течением к затопленному дворцу. Не дайте щупальцам сомкнуться.',
+    ],
+    [
+      'Нефритовые пики',
+      'Дракон Шэнь',
+      'regions6',
+      2,
+      'Дракон обвил мост кольцами. Проскользните между ударами и смените сторону.',
+    ],
+    [
+      'Замок затмения',
+      'Морвен, владыка ночи',
+      'regions6',
+      3,
+      'Последний луч солнца исчезает. Уклонитесь от крыльев Морвена и разбейте печать затмения.',
+    ],
   ];
   const heroes = [
     [
@@ -317,6 +345,46 @@ const World = (() => {
       27,
       '#ffe68a',
     ],
+    [
+      'Рэн',
+      'Хранительница клёнов',
+      8,
+      'Лисий огонь',
+      'Следующие девять залпов выпускают по дополнительному огненному снаряду, который поджигает цель.',
+      0,
+      28,
+      '#ff9944',
+    ],
+    [
+      'Марен',
+      'Царь глубин',
+      48,
+      'Девятый вал',
+      'Отбрасывает орков на четверть моста. Каждая погашенная красная полоса даёт 2 с защиты, до 10 с.',
+      0,
+      29,
+      '#57dfff',
+    ],
+    [
+      'Сэй',
+      'Нефритовый монах',
+      205,
+      'Кольца дракона',
+      'Стягивает орков к центру. В течение 8 с точные попадания наносят двойной урон.',
+      0,
+      30,
+      '#61ffc0',
+    ],
+    [
+      'Вейра',
+      'Рыцарь затмения',
+      780,
+      'Багровая луна',
+      'На 7 с добивает орков с 25% здоровья и меньше. Каждая десятая победа за это время лечит отряд на 3%.',
+      0,
+      31,
+      '#eb87ff',
+    ],
   ];
   // name, unlock level, effect, attacks/second, simultaneous bolts, tint, effect type
   const weapons = [
@@ -464,6 +532,42 @@ const World = (() => {
       '#ffcf55',
       'corona',
     ],
+    [
+      'Веер искр',
+      1850,
+      'Поджигает цели на 2 с. Повторный удар по горящей цели вдвое сильнее.',
+      4.6,
+      6,
+      '#ff9442',
+      'fan',
+    ],
+    [
+      'Глас моря',
+      1950,
+      'Трезубец пробивает щиты. Каждый третий залп раздвигает строй и замедляет врагов на 2 с.',
+      4.2,
+      3,
+      '#56dcff',
+      'trident',
+    ],
+    [
+      'Змей гор',
+      2050,
+      'Каждый четвёртый залп выпускает ещё две цепные молнии с краёв моста.',
+      4,
+      4,
+      '#56ffb8',
+      'glaive',
+    ],
+    [
+      'Полумесяц',
+      2150,
+      'Коса бьёт по площади. По цели с 35% здоровья и меньше удар вчетверо сильнее.',
+      4.7,
+      5,
+      '#ff70db',
+      'reaper',
+    ],
   ];
   const troops = [
     ['Орк', 1, 1, 1],
@@ -499,6 +603,10 @@ const World = (() => {
     ['Грозовое перо', 'Каждые 8 залпов вызывают молнию', 25],
     ['Клятва клана', '+8 лучников и +25% урона', 26],
     ['Печать солнца', 'Щит на 12 с, возвращающий удары звёздными стрелами', 27],
+    ['Уголь лисы', 'Начинайте бой с девятью огненными снарядами', 28],
+    ['Рог глубин', '+4 мага и 10 секунд защиты', 29],
+    ['Чешуя Шэня', 'За каждый точный проход добавляет 2 рыцарей', 30],
+    ['Знак затмения', 'В начале боя на 12 с действует Багровая луна', 31],
   ];
   const upgrades = [
     ['Сила оружия', '+7% к урону отряда', 0, 80, 60, 55],
@@ -528,15 +636,25 @@ const World = (() => {
     ['Ритм', 18, 'Каждый шестой залп сокращает ожидание умения на 0,5 с.'],
     ['Бастион', 36, 'Каждые третьи ворота дают 2 с защиты, независимо от выбора стороны.'],
     ['Резонанс', 72, 'После применения умения залпы наносят на 35% больше урона в течение 5 с.'],
+    ['Искра', 108, 'Каждый точный проход через золотую метку вызывает 6 звёздных стрел.'],
+    ['Жатва', 260, 'Каждые 40 поверженных противников возвращают 4% здоровья.'],
   ];
-  const adPolicy = { wins: 4, interval: 180000 };
-  const dueAd = (stats, now) => stats.wins >= adPolicy.wins && now - stats.last >= adPolicy.interval;
+  const adPolicy = { wins: 4, interval: 180000, daily: 3 };
+  const adDay = (now) => Math.floor(now / 86400000);
+  function adShown(stats, now) {
+    return { last: now, wins: 0, shown: adDay(stats.last) === adDay(now) ? (stats.shown || 0) + 1 : 1 };
+  }
+  const dueAd = (stats, now) =>
+    stats.wins >= adPolicy.wins &&
+    now - stats.last >= adPolicy.interval &&
+    (adDay(stats.last) !== adDay(now) || (stats.shown || 0) < adPolicy.daily);
   const adBreak = (n) => n > 0 && n < limit && n % 10 !== 0 && (n + 1) % 10 !== 0;
   const products = [
     ['ads', 'Тихий поход', 'Отключить рекламные паузы', 99, 150],
-    ['map', 'Вольный путь', 'Экспедиции на любой из 2 200 уровней', 199, 100],
-    ['arms', 'Арсенал', '24 вида оружия, 6 рун и 4 гравировки', 149, 0],
-    ['heroes', 'Совет героев', 'Все 16 героев и их умения', 129, 0],
+    ['map', 'Вольный путь', 'Экспедиции на любой из 2 600 уровней', 199, 100],
+    ['arms', 'Арсенал', '28 видов оружия, 6 рун и 6 гравировок', 149, 0],
+    ['heroes', 'Совет героев', 'Все 20 героев и их умения', 129, 0],
+    ['guild', 'Союз стражей', 'Совет героев и Арсенал вместе', 219, 0],
   ];
   const training = (s, slot, id) => {
     const kit = { ...s, [slot]: id };
@@ -553,6 +671,8 @@ const World = (() => {
   const starsOf = (s) => s.stars.reduce((sum, x) => sum + x, 0);
   function access(s, rights, sku) {
     if (rights?.includes(sku)) return true;
+    if (sku === 'guild') return access(s, rights, 'arms') && access(s, rights, 'heroes');
+    if ((sku === 'heroes' || sku === 'arms') && rights?.includes('guild')) return true;
     if (sku === 'heroes') return s.next >= heroes.at(-1)[2];
     if (sku === 'arms') return s.next >= weapons.at(-1)[1];
     const gate = products.find((p) => p[0] === sku);
@@ -562,7 +682,7 @@ const World = (() => {
   // gold only. No account purchases, random drops or retries enter this table.
   const loans = [[0, 0, 0, 0, 0]];
   let balance = 0;
-  function expedition(n, version = 3) {
+  function expedition(n, version = 4) {
     while (loans.length < n) {
       const prev = loans.length;
       const levels = loans[prev - 1].slice(),
@@ -582,7 +702,8 @@ const World = (() => {
     return {
       levels: loans[n - 1].slice(),
       weapon: weapons.findLastIndex(
-        (w, i) => w[1] <= n && (version === 1 ? i < 16 : version === 2 ? i < 20 : true),
+        (w, i) =>
+          w[1] <= n && (version === 1 ? i < 16 : version === 2 ? i < 20 : version === 3 ? i < 24 : true),
       ),
     };
   }
@@ -627,13 +748,15 @@ const World = (() => {
           ? [8, 9, 11][n % 3]
           : tier === 2
             ? 12 + mask
-            : chapter >= 18
-              ? chapter - 6
-              : chapter >= 10
-                ? chapter - 2
-                : chapter === 9
-                  ? 15
-                  : chapter,
+            : chapter >= 22
+              ? chapter - 10
+              : chapter >= 18
+                ? chapter - 6
+                : chapter >= 10
+                  ? chapter - 2
+                  : chapter === 9
+                    ? 15
+                    : chapter,
       hazard:
         chapter < 10
           ? null
@@ -650,6 +773,10 @@ const World = (() => {
               'Грозовой разлом',
               'Лава',
               'Лучи суда',
+              'Лисий след',
+              'Водоворот',
+              'Хвост дракона',
+              'Крылья тьмы',
             ][chapter - 10],
       count: 75 + n,
       seconds: 24 + Math.sqrt(n) * 1.03,
@@ -720,6 +847,8 @@ const World = (() => {
     [910000, 'Владыка севера'],
     [990000, 'Страж небесных врат'],
     [1110000, 'Вестник рассвета'],
+    [1200000, 'Хранитель приливов'],
+    [1310000, 'Победитель затмения'],
   ];
   function baseScore(n, stars) {
     return stars ? 100 + stars * 100 + (n % 100 === 0 ? 300 : n % 10 === 0 ? 100 : 0) : 0;
@@ -769,8 +898,9 @@ const World = (() => {
   }
   function portable(s, rights = []) {
     const data = { ...s };
-    if (!rights.includes('heroes') && heroes[s.hero]?.[2] > s.next) data.hero = 0;
-    if (rights.includes('arms')) return data;
+    if (!rights.includes('guild') && !rights.includes('heroes') && heroes[s.hero]?.[2] > s.next)
+      data.hero = 0;
+    if (rights.includes('guild') || rights.includes('arms')) return data;
     if (engravings[s.engraving]?.[1] > s.next) data.engraving = 0;
     if (weapons[s.weapon]?.[1] > s.next) data.weapon = 0;
     if (runes[s.rune]?.[1] > s.next) data.rune = 0;
@@ -844,6 +974,7 @@ const World = (() => {
     adBreak,
     engravings,
     dueAd,
+    adShown,
     runes,
     products,
     ranked,

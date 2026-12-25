@@ -63,7 +63,11 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     player TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
     wins INTEGER NOT NULL, last INTEGER NOT NULL
   ) STRICT;
-  PRAGMA user_version=3;
+  CREATE TABLE IF NOT EXISTS ad_daily(
+    player TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
+    shown INTEGER NOT NULL
+  ) STRICT;
+  PRAGMA user_version=4;
   COMMIT;`);
   const query = (q) => db.prepare(q);
   const ledger = demo || test ? mode : 'live';
@@ -82,9 +86,13 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       World.adPolicy.wins,
     );
   }
+  const pacing = (id) =>
+    query(
+      'SELECT wins,last,COALESCE(shown,0) as shown FROM ad_pacing LEFT JOIN ad_daily USING(player) WHERE player=?',
+    ).get(id);
   function due(id) {
     if (!ad || !id) return false;
-    const stat = query('SELECT wins,last FROM ad_pacing WHERE player=?').get(id);
+    const stat = pacing(id);
     return !!stat && World.dueAd(stat, Date.now());
   }
   function canShow(id) {
@@ -97,7 +105,11 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     if (!ad) return null;
     return atomic(() => {
       if (!due(id) || !canShow(id)) return null;
-      query('UPDATE ad_pacing SET wins=0,last=? WHERE player=?').run(Date.now(), id);
+      const stat = World.adShown(pacing(id), Date.now());
+      query('UPDATE ad_pacing SET wins=0,last=? WHERE player=?').run(stat.last, id);
+      query(
+        'INSERT INTO ad_daily(player,shown) VALUES(?,?) ON CONFLICT(player) DO UPDATE SET shown=excluded.shown',
+      ).run(id, stat.shown);
       return ad;
     });
   }
@@ -119,17 +131,28 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       products: World.products,
     };
   }
+  // One owner may have a pending bundle OR individual orders. Reopening its own invoice is idempotent.
+  function conflict(id, sku) {
+    if (!['arms', 'heroes', 'guild'].includes(sku)) return;
+    const rows = query(
+      "SELECT sku FROM orders WHERE player=? AND mode=? AND sku IN ('arms','heroes','guild') AND status IN ('paid','pending')",
+    ).all(id, ledger);
+    return rows.some((o) => o.sku !== sku && (o.sku === 'guild' || sku === 'guild'));
+  }
   function checkout(profile, sku, email, expectedPrice) {
     const item = World.products.find((p) => p[0] === sku);
     if (!enabled || !item || (sku === 'ads' && !ad)) fail(400, 'unavailable');
     if (expectedPrice !== undefined && expectedPrice !== item[3]) fail(409, 'price');
     if (World.access(profile.state, profile.rights, sku)) fail(409, 'owned');
+    if (sku === 'guild' && ['arms', 'heroes'].some((key) => World.access(profile.state, profile.rights, key)))
+      fail(409, 'owned');
     if (
       !demo &&
       (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     )
       fail(400, 'email');
     const order = atomic(() => {
+      if (conflict(profile.id, sku)) fail(409, 'pending');
       const now = Date.now();
       query(
         "INSERT OR IGNORE INTO orders(ref,player,sku,price,mode,status,created,updated) VALUES(?,?,?,?,?,'pending',?,?)",
@@ -175,7 +198,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       checkpoint = JSON.parse(player.checkpoint);
     let cancel = false;
     if (status === 'revoked') {
-      if (order.sku === 'arms' || order.sku === 'heroes') {
+      if (['arms', 'heroes', 'guild'].includes(order.sku)) {
         const sanitized = World.portable(state, rights(order.player));
         cancel = ['hero', 'weapon', 'rune', 'engraving'].some((k) => sanitized[k] !== state[k]);
         Object.assign(state, sanitized);

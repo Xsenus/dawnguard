@@ -14,7 +14,7 @@ function openProfiles(file, options = {}) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(file);
   db.exec('PRAGMA foreign_keys=ON;PRAGMA busy_timeout=3000;PRAGMA journal_mode=WAL;PRAGMA synchronous=FULL;');
-  if (db.prepare('PRAGMA user_version').get().user_version > 3)
+  if (db.prepare('PRAGMA user_version').get().user_version > 4)
     throw Error('Database schema newer than server');
   db.exec(`BEGIN IMMEDIATE;
  CREATE TABLE IF NOT EXISTS players(

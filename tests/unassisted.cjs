@@ -1,0 +1,23 @@
+'use strict';
+// The same bot and normal rewards, with the optional gate bonus disabled for this process.
+const assert = require('node:assert/strict');
+const W = require('../src/world'),
+  Battle = require('../src/battle'),
+  { spend, simulate } = require('./balance');
+const s = W.fresh(),
+  losses = [];
+Battle.prototype.onSeal = () => false;
+for (let n = 1; n <= W.limit; n++) {
+  spend(s);
+  s.weapon = W.weapons.findLastIndex((w) => w[1] <= n);
+  const b = simulate(n, s, true, 1 / 60);
+  assert.equal(b.precision, 0);
+  if (b.status !== 'won') {
+    losses.push(n);
+    s.stars.push(1);
+    s.gold += W.stage(n).gold;
+    s.next = n + 1;
+  } else b.finish(s);
+}
+assert.deepEqual(losses, []);
+console.log(s.stars.length, 'campaign wins without precision bonuses');

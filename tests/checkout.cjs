@@ -48,16 +48,20 @@ async function test() {
     await page.goto(root + '/');
     await page.waitForSelector('#profile[data-state=online]');
     await page.click('[data-act=shop]');
-    await page.click('[data-act=order][data-id="1"]');
+    const bundle = process.argv.includes('--bundle');
+    const sku = bundle ? 'guild' : 'map';
+    const price = bundle ? 219 : 199;
+    if (bundle) await page.click('.guild [data-act=order]');
+    else await page.click('[data-act=order][data-id="1"]');
     await page.fill('#purchase input', 'qa@example.org');
     await page.click('#purchase button');
     await page.getByText('Return', { exact: true }).click();
     await page.waitForSelector('.offers');
     assert.equal(method, 'POST');
     assert.equal(fields.IsTest, '1');
-    assert.equal(fields.OutSum, '199.00');
+    assert.equal(fields.OutSum, price.toFixed(2));
     assert.equal(fields.Email, 'qa@example.org');
-    assert.equal(JSON.parse(decodeURIComponent(fields.Receipt)).items[0].sum, 199);
+    assert.equal(JSON.parse(decodeURIComponent(fields.Receipt)).items[0].sum, price);
     const rights = async () => (await (await page.request.get(root + '/api/me')).json()).profile.rights;
     assert.deepEqual(await rights(), []);
     await page.getByText('Ожидает оплаты', { exact: false }).first().waitFor({ state: 'attached' });
@@ -70,8 +74,12 @@ async function test() {
     });
     assert.equal(await notification.text(), 'OK' + InvId);
     // Wait for automatic delivery while the user stays in the shop.
-    await page.waitForSelector('.offers [data-act=map]');
-    assert.deepEqual(await rights(), ['map']);
+    if (bundle) {
+      await page.waitForSelector('.offers [data-act=heroes].primary');
+      assert.equal(await page.locator('.guild').count(), 0);
+      assert.equal(await page.locator('.offer [data-act=weapons]').count(), 1);
+    } else await page.waitForSelector('.offers [data-act=map].primary');
+    assert.deepEqual(await rights(), [sku]);
     assert.deepEqual(errors, []);
     console.log('Mocked payment form, browser return, delayed notification and refresh passed.');
   } finally {
