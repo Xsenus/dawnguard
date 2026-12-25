@@ -873,37 +873,69 @@ const Paint = (() => {
         my = screenY(0.42);
       c.lineWidth = 1.6;
       if (cast.hero === 8) {
+        const grow = Math.min(1, f * 1.85);
         for (let i = 0; i < 8; i++) {
           const lane = (i - 3.5) * 0.24;
-          c.beginPath();
-          c.moveTo(sx, sy);
+          let x = sx,
+            y = sy;
           for (let j = 1; j <= 24; j++) {
             const phase = j / 24,
-              py = 0.82 - 0.68 * phase * Math.min(1, f * 1.85);
+              py = 0.82 - 0.68 * phase * grow;
             const px = screenX(lane + 0.062 * Math.sin(phase * 14 + i + f * 4), py);
-            c.lineTo(px, py * H);
+            const tip = H * py;
+            const w = Math.max(1, unit * (0.064 - 0.05 * phase));
+            line(x, y, px, tip, '#54fe92a8', w);
+            if (j % 4 === 2) {
+              c.save();
+              c.translate(px, tip);
+              c.rotate(Math.atan2(tip - y, px - x) + ((j + i) % 3 ? 0.61 : -0.61));
+              const leaf = unit * (1 - phase * 0.75) * 0.26 * grow;
+              c.beginPath();
+              c.moveTo(0, 0);
+              c.quadraticCurveTo(leaf * 0.58, -leaf * 0.44, leaf, 0);
+              c.quadraticCurveTo(leaf * 0.58, leaf * 0.42, 0, 0);
+              c.fillStyle = j % 8 === 2 ? '#e1ff76bc' : '#51e681dc';
+              c.fill();
+              c.restore();
+            }
+            x = px;
+            y = tip;
           }
-          c.strokeStyle = i % 2 ? '#4efb88' : '#2dad65';
-          c.stroke();
-          const py = 0.82 - 0.68 * Math.min(1, f * 1.85);
-          light(screenX(lane, py), py * H, unit * 0.38, col);
+          light(x, y, unit * 0.38, col);
         }
       } else if (cast.hero === 9) {
-        for (const side of [-1, 1])
-          for (let i = 0; i < 11; i++) {
+        c.globalCompositeOperation = 'source-over';
+        for (const side of [-1, 1]) {
+          c.save();
+          c.translate(sx, sy - unit * 0.43);
+          c.scale(side, 1);
+          const span = half(0.68) * Math.sin(f * 2.35);
+          const rise = H * 0.55 * f;
+          const feather = c.createLinearGradient(0, 0, span, -rise);
+          feather.addColorStop(0, '#ffdba0c0');
+          feather.addColorStop(0.45, '#ff912a76');
+          feather.addColorStop(0.9, '#ffe5a2a3');
+          feather.addColorStop(1, '#fff5b372');
+          for (let i = 10; i >= 0; i--) {
             const p = i / 11,
-              span = half(0.68) * Math.sin(f * 2.35);
-            const x = sx + side * span * (1 - p * 0.62),
-              y = sy - H * (0.6 - 0.42 * p) * f;
+              x = span * (1 - p * 0.58),
+              y = -rise * (0.96 - 0.95 * p);
+            const baseX = span * (0.21 - 0.19 * p),
+              baseY = -rise * (0.46 - 0.43 * p);
             c.beginPath();
-            c.moveTo(sx, sy - unit * 0.43);
-            c.quadraticCurveTo(sx + side * span * 0.15, y + unit * 0.21, x, y);
-            c.quadraticCurveTo(x - side * unit * 0.34, y + unit * 1.2, sx, sy - unit * 0.43);
-            c.fillStyle = i % 2 ? '#ff8e4266' : '#ffce8088';
+            c.moveTo(0, 0);
+            c.quadraticCurveTo(baseX, baseY, x, y);
+            c.quadraticCurveTo(x * 0.7, y + rise * 0.29, baseX * 0.6, baseY * 0.56);
+            c.closePath();
+            c.fillStyle = feather;
             c.fill();
-            c.strokeStyle = '#ffedbd';
+            c.strokeStyle = i % 2 ? '#ffba61d9' : '#fff5caed';
+            c.lineWidth = 1.2;
             c.stroke();
+            light(x, y, unit * 0.16, '#ffcc7b', 0.64);
           }
+          c.restore();
+        }
       } else if (cast.hero === 10) {
         for (let j = 0; j < 5; j++) {
           const q = World.clamp((f - j * 0.115) * 2.1, 0, 1);
@@ -912,7 +944,10 @@ const Paint = (() => {
             y = my + Math.cos(j * 2.1) * H * 0.155;
           line(x, y, x, y - H * 0.5 * (1 - q), col, 2);
           const r = q * unit * 0.94;
-          light(x, y, r * 1.16, '#ff741f', 1 - q);
+          light(x, y, r * 1.16, '#ff741f', 1 - q * 0.74);
+          oval(x, y, r * 0.58, r * 0.28, col, true);
+          line(x - r * 0.28, y, x + r * 0.28, y, col, 1.3);
+          line(x, y - r * 0.16, x, y + r * 0.16, col, 1.3);
           oval(x, y, r, r * 0.49, '#ffb64d', true);
           for (let i = 0; i < 12; i++) {
             const a = (i * Math.PI) / 6 + q;
