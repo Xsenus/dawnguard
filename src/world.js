@@ -1,0 +1,107 @@
+'use strict';
+const World = (() => {
+  const regions = [
+    ['Изумрудный перевал','Гордан, князь орков','bridge',0,'Дозорные увидели знамёна орков у водопадов. Удержите первый мост на пути к столице.'],
+    ['Золотые кроны','Корнегнев','regions',0,'В сердце рощи пробудился древний страж. Освободите его от проклятия орков.'],
+    ['Грохочущий пролив','Крагор, царь глубин','regions',1,'Корабли орды разбиты о скалы. За выжившими на берег вышло нечто из глубин.'],
+    ['Туманные топи','Ткачиха яда','regions',3,'Светляки выводят отряд к логову Ткачихи. Спасите от яда речные истоки.'],
+    ['Ледяной предел','Каменное сердце','ice',0,'Ледяной исполин запечатал северный тракт. Разбейте его кристаллическую броню.'],
+    ['Врата солнца','Страж песков','regions2',0,'За львиными вратами ждут воины давно исчезнувшей империи.'],
+    ['Аметистовые недра','Осколок бездны','regions',2,'Под горой орки нашли живой кристалл. Каждый его удар дробит скалы.'],
+    ['Пепельная цитадель','Костяной змей','regions2',1,'Зелёный огонь разбудил дракона из мёртвых. Займите крепость до рассвета.'],
+    ['Огненная расселина','Багровое крыло','fire',0,'Армия орков отступает к огненным рекам. Над переправой кружит последний дракон.'],
+    ['Край вечной ночи','Владыка затмения','regions2',3,'Здесь начинается ночь, поглотившая десять земель. Свергните Владыку и верните рассвет.']
+  ];
+  const heroes = [
+    ['Эйра','Следопыт',1,'Звездопад','Град стрел по всему мосту. На 5 с. скорость стрельбы удваивается.',0,9,'#95ffcd'],
+    ['Рован','Паладин',5,'Оплот','Сокрушает передние ряды, восстанавливает 35% здоровья и ставит щит на 6 с.',5,14,'#ffd978'],
+    ['Лиора','Чародейка',12,'Стужа','Ледяной взрыв останавливает орду на 5 с. Боссы застывают на 2 с.',4,10,'#c7acff'],
+    ['Бранн','Берсерк',25,'Пламя феникса','Огненная волна обжигает всех врагов ещё 6 с. Особенно сильна против боссов.',7,11,'#ff9945']
+  ];
+  // name, unlock level, effect, attacks/second, simultaneous bolts, tint, effect type
+  const weapons = [
+    ['Лук рассвета',1,'Быстрые стрелы. Каждый четвёртый залп наносит двойной урон.',4.5,1,'#ffdf84','bow'],
+    ['Арбалет дозора',2,'Тяжёлые болты пробивают ряды и разбивают щиты.',2.6,1,'#ffaf72','pierce'],
+    ['Секиры бури',4,'Парные топоры рикошетят в соседние цели.',3.1,2,'#ff967a','bounce'],
+    ['Копьё стужи',7,'Ледяной осколок замедляет врагов вокруг цели.',3.4,1,'#75e4ff','ice'],
+    ['Посох вулкана',10,'Огненные шары взрываются в толпе.',2.3,1,'#ff7b32','blast'],
+    ['Глас грома',14,'Цепная молния бьёт до пяти врагов.',3.2,1,'#d7a0ff','chain'],
+    ['Змеиные клыки',19,'Частые удары отравляют врагов, яд накапливается.',6,2,'#a4f858','venom'],
+    ['Молот зари',26,'Ударная волна оглушает орков и пробивает броню.',1.9,1,'#ffd47b','stun'],
+    ['Лунный серп',35,'Клинки отскакивают от врагов и повторно бьют первую цель.',3.8,2,'#a5cbff','moon'],
+    ['Солнцеворот',50,'Пять лучей. Поражённая цель воспламеняется.',3.4,5,'#fff78c','sun'],
+    ['Том разлома',75,'Вихрь стягивает орков к центру взрыва.',2.7,1,'#f28fff','rift'],
+    ['Перо феникса',100,'Три огненные птицы поджигают площадь и восстанавливают здоровье.',3.6,3,'#ffab54','flame']
+  ];
+  const troops = [
+    ['Орк',1,1,1],['Щитоносец',1.65,.78,1.3],['Лучник',.82,.86,1],['Шаман',1.25,.78,1],
+    ['Волколак',.66,1.55,1],['Крушитель',2.2,.65,2],['Берсерк',1.05,1.32,1.2],['Подрывник',.77,1.1,1.8],['Тролль',2.8,.61,2.4]
+  ];
+  const upgrades = [
+    ['Сила оружия','+7% к урону отряда',0,80,60,55],
+    ['Быстрая тетива','+2% к скорости стрельбы',1,30,90,90],
+    ['Клятва стражей','+1 лучник в начале боя',14,25,95,80],
+    ['Латы героя','+8 к здоровью',7,45,65,58],
+    ['Древняя магия','−0,4 с. ожидания умения',10,10,250,180]
+  ];
+  const modes = ['Натиск','Охота стаи','Сомкнутый строй','Грозовой фронт','Кровавая луна','Осада','Засада','Чёрный ритуал'];
+  const bosses = ['Вождь клана','Шаман теней','Огненный исполин','Костяной рыцарь'];
+  const cost=(i,lv)=>upgrades[i][4]+upgrades[i][5]*lv;
+  const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
+  function random(seed){
+    let value=seed>>>0;
+    return ()=>{ value=(Math.imul(value,1664525)+1013904223)>>>0;return value/4294967296 };
+  }
+  function stage(n){
+    if(!Number.isInteger(n)||n<1||n>1000)throw RangeError('1…1000');
+    const chapter=Math.floor((n-1)/100), region=regions[chapter];
+    const tier=n%100===0?3:n%10===0?2:1, mask=(Math.floor(n/10)+chapter)%4;
+    const mode=n<=3?0:(n*5+Math.floor(n/8)+chapter)%modes.length;
+    return {n,chapter,region,tier,mode,seed:Math.imul(n,37201913)+61,
+      boss:tier===3?region[1]:tier===2?bosses[mask]:['Громила','Кровавый клык','Камнелом'][n%3],
+      bossSprite:tier===1?[8,9,11][n%3]:tier===2?12+mask:chapter===9?15:chapter,
+      count:35+n, seconds:24+Math.sqrt(n)*1.03, speed:.115+n*.000046,
+      hp:10+n*.0045, gold:60+Math.floor(n*.68)+[0,0,90,500][tier],
+      rank:Math.floor((n-1)/5)+1};
+  }
+  function army(l) {
+    const rand=random(l.seed), timeline=[];
+    let sum=0;
+    const rows=Math.ceil(l.count/(4+Math.floor(Math.sqrt(l.n)/5)));
+    for(let i=0;i<l.count;i++){
+      const row=Math.floor(i*rows/l.count);
+      const first=Math.ceil(row*l.count/rows), last=Math.ceil((row+1)*l.count/rows);
+      let type=rand()<.48?0:1+Math.floor(rand()*Math.min(8,Math.ceil(l.n/2)));
+      if(l.mode===1&&i%4===0)type=4;
+      if(l.mode===2&&i%5===0)type=1;
+      if(l.mode===5&&i%7===0)type=7;
+      if(l.mode===7&&i%6===0)type=3;
+      const shape=(l.n+Math.floor(row/3))%5;
+      const s=((i-first+.5)/(last-first)-.5)*1.8;
+      let x=shape===0?.52*s+Math.sin(row*.85)*.41:shape===2?s*.52+(row%2?.42:-.42):s;
+      if(l.mode===6)x=.35*s+(row%2?.54:-.54);
+      const t=row/(rows-1)*l.seconds+(shape===1?Math.abs(s)*.7:shape===3?(.95+s)*.38:rand()*.28);
+      timeline.push({id:i,t,x:clamp(x+(rand()-.5)*.09,-.91,.91),type,life:troops[type][1]});
+      sum+=troops[type][1];
+    }
+    // Preserve the rising health budget even when the unit composition changes.
+    for(const unit of timeline)unit.life*=l.hp*l.count/sum;
+    return timeline.sort((a,b)=>a.t-b.t);
+  }
+  const fresh=()=>({version:1,next:1,stars:[],gold:0,levels:[0,0,0,0,0],hero:0,weapon:0,music:true,fx:true,shake:true,tips:true,kills:0});
+  function read(o){
+    if(!o || o.version!==1 || !Array.isArray(o.stars)||!Array.isArray(o.levels))throw Error('Неверный формат');
+    const data=fresh();
+    const valid=(n,max,min=0)=>{if(!Number.isInteger(n)||n<min||n>max)throw Error('Повреждённое сохранение');return n};
+    data.stars=Array.from(o.stars,s=>valid(s,3,1));
+    data.next=Math.min(1000,valid(data.stars.length,1000)+1);
+    data.levels=upgrades.map((u,i)=>valid(o.levels[i],u[3]));
+    data.gold=valid(o.gold,1e12);data.kills=valid(o.kills,1e12);
+    data.hero=valid(o.hero,heroes.length-1);data.weapon=valid(o.weapon,weapons.length-1);
+    if(heroes[data.hero][2]>data.next||weapons[data.weapon][1]>data.next)throw Error('Недоступный предмет');
+    for(let k of ['music','fx','shake','tips'])data[k]=o[k]!==false;
+    return data;
+  }
+  return {regions,heroes,weapons,upgrades,modes,cost,stage,army,random,clamp,troops,fresh,read};
+})();
+if(typeof module!=='undefined')module.exports=World;

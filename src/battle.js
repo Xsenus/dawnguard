@@ -1,0 +1,343 @@
+'use strict';
+const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
+  const dist=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*2);
+  const gateLabels={add:'Лучники',mul:'Отряд',mage:'Маги',eagle:'Орлы',dwarf:'Гномы',guard:'Рыцари',speed:'Скорость',power:'Урон',heal:'Здоровье',ward:'Щит',drain:'Потери',rain:'Град стрел'};
+  function gates(l){
+    const r=random(l.seed^99882), pick=a=>a[Math.floor(r()*a.length)];
+    const list=[];
+    for(let i=0,t=0;t<l.seconds;t+=4.35-l.n*.00058,i++){
+      const number=()=>r()<.43?['mul',r()<.23?3:2]:['add',5+Math.floor(r()*11)];
+      const ally=()=>[pick(['mage','eagle','guard','dwarf']),1+Math.floor(r()*3)];
+      const effect=()=>pick([['power',35],['speed',30],['heal',40],['ward',7],['rain',100]]);
+      let pair=[number(),ally()];
+      if(i===1)pair=[['mage',2],['eagle',2]];
+      else if(i===2)pair=[effect(),['weapon',1+Math.floor(r()*11)]];
+      else if(i>2){
+        if(r()<.7)pair[Math.floor(r()*2)]=effect();
+        if(l.n>=3&&r()<.32)pair[Math.floor(r()*2)]=['drain',4+Math.floor(r()*16)];
+        if(l.n>=5&&r()<.3)pair[Math.floor(r()*2)]=['weapon',Math.floor(r()*12)];
+        if(r()<.07)pair[1]=['mul',5];
+      }
+      if(i===0)pair=l.n===1?[['add',7],['mul',3]]:[number(),pick([ally(),effect()])];
+      if(r()<.5)pair.reverse();
+      list.push({t:t-(i===0?1:0),options:pair.map(([kind,v])=>({kind,v,charge:0})),y:0});
+    }
+    return list;
+  }
+  function label({kind:k,v}){
+    if(k==='weapon')return ['✦',weapons[v][0]];
+    const sign=k==='mul'||k==='rain'?'×':k==='drain'?'−':'+';
+    return [sign+v+(['power','speed'].includes(k)?'%':k==='ward'?' с':''),gateLabels[k]];
+  }
+  class Combat {
+    constructor(n,save,emit=()=>{}){
+      const l=this.level=stage(n);
+      this.schedule=army(l);
+      this.r=random(l.seed^1736);
+      this.emit=emit;
+      this.choices=gates(l);
+      this.time=0;this.next=0;this.x=this.target=0;
+      this.units=[];this.shots=[];this.threats=[];this.drops=[];
+      this.hero=save.hero;this.weapon=save.weapon;
+      this.base=1+save.levels[0]*.07;
+      this.rate=1+save.levels[1]*.02;
+      this.maxHP=this.hp=100+save.levels[3]*8;
+      this.followers=3+save.levels[2];
+      this.mage=0;this.eagle=0;this.guard=0;this.dwarf=0;
+      this.skillMax=14-save.levels[4]*.4;
+      this.skill=2;this.shield=0;this.frenzy=0;
+      this.shower=0; this.dmg=1; this.haste=1;
+      this.coins=0;this.kills=0;this.escapes=0;this.shot=0;this.volley=0;
+      this.allyTimer=0;this.waveTimer=5;this.immunity=0;
+      this.status='battle';this.boss=null;
+      this.spawn();this.activateGate();
+    }
+    static label=label;
+    move(x){this.target=clamp(x,-.86,.86)}
+    spawn(){
+      const l=this.level;
+      while(this.next<l.count&&this.schedule[this.next].t<=this.time+.32){
+        const u=this.schedule[this.next++];
+        this.units.push({...u,y:.02+(this.next<5&&l.n<=4?.115:0),hp:u.life,max:u.life,
+          speed:l.speed*troops[u.type][2],frost:0,freeze:0,dot:0,flash:0,attack:1.55+this.r()*.7});
+      }
+      if(this.next===l.count&&!this.boss&&this.time>=l.seconds+1){
+        const hp=(390+this.level.n*5.3)*[0,1,1.58,2.4][l.tier];
+        this.boss={boss:true,id:-1,x:0,y:.07,hp,max:hp,speed:.12,attack:1.7,frost:0,freeze:0,dot:0,flash:0,phase:0};
+        this.units.push(this.boss);
+        this.emit('boss',l.boss);
+      }
+    }
+    activateGate(){
+      const gate=this.gate=this.choices.find(g=>!g.passed&&this.time>=g.t);
+      if(!gate)return;
+      gate.y=.035+(this.time-gate.t)*.207;
+      const i=this.x>=0?1:0;
+      const o=gate.options[i];
+      if(gate.y>=.785) {
+        this.collect(o);
+        gate.passed=true;
+        this.gate=null;
+      }
+    }
+    collect(o){
+      const k=o.kind,v=o.v;
+      if(k==='mul')this.followers*=v;
+      if(k==='add')this.followers+=v;
+      if(k==='drain')this.followers=Math.max(0,this.followers-v);
+      if(k==='power')this.dmg+=v*.01;
+      if(k==='speed')this.haste+=v*.01;
+      if(k==='weapon'){this.weapon=v;this.dmg+=.18}
+      if(k==='rain')this.shower=4;
+      if(k==='ward')this.shield+=v;
+      if(k==='heal')this.hp=Math.min(this.maxHP,this.hp+v);
+      if(['mage','eagle','guard','dwarf'].includes(k))this[k]+=v;
+      this.emit('gate',o);
+    }
+    // A volley that travels through a numbered gate improves that side.
+    charge(){
+      const g=this.gate;
+      if(!g||Math.abs(this.x)<.11)return;
+      const o=g.options[this.x<0?0:1];
+      if(!['add','drain'].includes(o.kind))return;
+      if(++o.charge>=3){
+        o.charge=0;
+        if(o.kind==='drain'){if(--o.v===0)o.kind='add'}
+        else o.v++;
+      }
+    }
+    skillCast(){
+      if(this.skill>0||this.status!=='battle')return;
+      this.skill=this.skillMax;
+      const h=this.hero;
+      const strike=this.power()*[1.65,1.25,1.45,2][h];
+      if(h===0)this.frenzy=5;
+      if(h===1){this.shield+=6;this.hp=Math.min(this.maxHP,this.hp+this.maxHP*.35)}
+      for(const u of this.units){
+        if(h===2)u.freeze=u.boss?2:5;
+        if(h===3){u.dot+=strike*.48;u.burn=6}
+        this.damage(u,strike*(u.boss?1:.72),'skill');
+      }
+      this.threats.length=0;
+      this.emit('skill',heroes[h]);
+    }
+    power(){
+      return (16+4.8*Math.pow(this.followers,.64)+this.guard*2.7)*this.base*this.dmg;
+    }
+    damage(u,d,kind){
+      if(u.hp<=0)return;
+      if(u.type===1&&kind!=='pierce'&&kind!=='stun')d*=.77;
+      u.hp-=d;
+      u.flash=.07;
+      if(u.hp<=0){
+        this.kills++;
+        this.emit('death',u);
+        if(u.boss){
+          this.threats.length=0;
+          this.emit('fall',u);
+        } else if((u.id+5)%Math.max(14,Math.floor(this.level.count/6))===0){
+          const kind=['coin','coin','mage','eagle','heal','dwarf','guard'][Math.floor(this.r()*7)];
+          this.drops.push({x:u.x,y:u.y,kind,v:kind==='coin'?8+this.level.chapter*4:kind==='heal'?18:1});
+        }
+      }
+    }
+    hurt(d,breach=false){
+      if(this.shield>0||(!breach&&this.immunity>0))return;
+      d=d*(1+this.level.n*.00135)/(1+.18*this.guard);
+      this.hp=Math.max(0,this.hp-d);
+      if(!breach)this.immunity=.55;
+      if(this.followers>0)this.followers=Math.max(0,this.followers-Math.ceil(this.followers*.09));
+      this.emit('hurt',d);
+    }
+    warn(x,radius,time,damage,source){
+      this.threats.push({x:clamp(x,-.86,.86),radius,life:time,max:time,damage,source});
+    }
+    bossAttack(u){
+      const l=this.level,t=l.tier;
+      const pattern=(u.phase+(t===3?l.chapter:l.n))%4;
+      const angry=u.hp<u.max*.48;
+      const delay=1.48-.00038*l.n-(angry?.13:0);
+      if(pattern===0)this.warn(this.x,.33,delay,19+3*t,u);
+      if(pattern===1){
+        const gap=this.x<=0?.67:-.67;
+        this.warn(-gap,.33,delay,17,u);
+        this.warn(0,.29,delay,17,u);
+      }
+      if(pattern===2){
+        for(let i=0;i<t+1;i++)this.warn(this.x+((i%2===0?1:-1)*.38*i),.19,delay+.34*i,15,u);
+      }
+      if(pattern===3){
+        this.warn(this.x<0?-.44:.44,.48,delay,23,u);
+        if(t===3)this.warn(this.x<0?.44:-.44,.48,delay+.9,23,u);
+      }
+      if(t===3&&u.phase%3===1){
+        const adds=4+l.chapter;
+        for(let i=0;i<adds;i++){
+          let type=1+(l.chapter%8),hp=l.hp*2;
+          this.units.push({id:2000+u.phase*100+i,type,x:(i+.5)/adds*1.7-.85,y:.13,hp,max:hp,
+            speed:l.speed*1.2,frost:0,freeze:0,dot:0,flash:0,attack:2});
+        }
+      }
+      u.phase++;
+      u.attack=3.45-.29*t-(angry?.45:0);
+    }
+    fight(u,dt){
+      u.flash=Math.max(0,u.flash-dt);
+      if(u.dot>0){
+        this.damage(u,u.dot*dt,'burn');
+        if((u.burn-=dt)<=0)u.dot=0;
+      }
+      if(u.hp<=0)return;
+      if(u.freeze>0){u.freeze-=dt;return}
+      u.frost-=dt;
+      u.attack-=dt;
+      if(u.boss){
+        u.y=Math.min(.395,u.y+dt*u.speed);
+        u.x=.49*Math.sin(this.time*(.68+this.level.tier*.09));
+        if(u.attack<=0)this.bossAttack(u);
+        return;
+      }
+      if(u.type===2||u.type===3){
+        if(u.attack<=0&&u.y<.63&&this.threats.length<2){
+          this.warn(this.x,u.type===2?.14:.24,1.38,7+u.type,u);u.attack=4;
+        }
+      }
+      u.y+=dt*u.speed*(u.frost>0?.38:1)*(this.level.mode===4&&u.hp<u.max*.6?1.32:1);
+      if(u.y>.8){
+        if(u.type!==7||Math.abs(this.x-u.x)<.4)this.hurt(8*troops[u.type][3],true);
+        u.hp=0;this.escapes++;
+        this.emit('breach',u);
+      }
+    }
+    choose(offset=0){
+      let best=null,score=Infinity;
+      const lane=this.x+offset;
+      for(const u of this.units){
+        if(u.hp<=0||u.y<.025)continue;
+        const s=Math.abs(lane-u.x)*.37-u.y+(u.boss?.15:0)+(u.incoming>=u.hp?.8:0);
+        if(s<score){score=s;best=u}
+      }
+      return best;
+    }
+    fire(u,d,kind,color,origin,offset=0){
+      const startX=clamp(this.x+offset,-.97,.97),startY=origin==='eagle'?.62:.788;
+      const duration=.046+Math.hypot((u.x-startX)*.27,(startY-u.y))*.34;
+      const shot={u,x:startX,y:startY,startX,startY,d,kind,color,origin,life:duration,max:duration};
+      u.incoming=(u.incoming||0)+d;
+      this.shots.push(shot);
+    }
+    shoot(){
+      const w=weapons[this.weapon],k=w[6],speed=w[3];
+      const volley=w[4],strength=this.power()/speed;
+      const count=Math.max(volley,Math.min(10,Math.ceil(this.followers/6)));
+      const total=this.shower>0?Math.max(count,14):count;
+      const damage=strength*(1+this.weapon*.04)*(k==='bow'&&this.volley%4===0?2:1)*(this.shower>0?3:1);
+      this.charge();
+      this.volley++;
+      for(let j=0;j<total;j++){
+        const s=total===1?0:j/(total-1)-.5;
+        const u=this.choose(s*(volley>2?1.65:.8));
+        if(!u)break;
+        const aimed=Math.abs(this.x-u.x)<.32;
+        this.fire(u,damage/total*(aimed?1.27:.92),k,w[5],'hero',s*.52);
+      }
+      this.emit('shot',k);
+      this.shot+=1/(speed*this.rate*this.haste*(this.frenzy>0?2:1));
+    }
+    strike(p){
+      let u=p.u;
+      u.incoming=Math.max(0,(u.incoming||0)-p.d);
+      if(u.hp<=0){u=this.choose();if(!u)return}
+      const {kind:k,d}=p;
+      this.damage(u,d,k);
+      this.emit('impact',{u,p});
+      if(k==='venom'||k==='flame'||k==='sun'){
+        u.dot+=d*.42;u.burn=2.15;
+        if(k==='flame')this.hp=Math.min(this.maxHP,this.hp+.16);
+      }
+      if(k==='bow'||k==='venom'||k==='sun')return;
+      if(k==='moon')this.damage(u,d*.42,k);
+      if(k==='ice')u.frost=2;
+      if(k==='stun'&&!u.boss)u.freeze=.75;
+      const chain=k==='chain'||k==='bounce'||k==='moon';
+      let left=k==='chain'?4:k==='pierce'?6:chain?2:8;
+      let from=u;
+      for(const v of this.units){
+        if(v===u||v.hp<=0)continue;
+        if(k==='pierce'?(Math.abs(v.x-u.x)>.17||v.y>u.y):dist(v,from)>(chain?.65:k==='rift'?.55:.39))continue;
+        if(k==='ice')v.frost=2;
+        if(k==='stun'&&!v.boss)v.freeze=.65;
+        if(k==='rift'&&!v.boss)v.x+=(u.x-v.x)*.5;
+        if(chain){this.emit('chain',{from,to:v,color:p.color});from=v}
+        this.damage(v,d*(k==='ice'?.43:k==='pierce'?.9:.7),k);
+        if(--left===0)break;
+      }
+    }
+    tick(dt){
+      if(this.status!=='battle')return;
+      this.time+=dt;
+      this.x+=clamp(this.target-this.x,-2.8*dt,2.8*dt);
+      for(const k of ['skill','shield','shower','frenzy','immunity'])this[k]=Math.max(0,this[k]-dt);
+      this.spawn();this.activateGate();
+      if(this.level.mode===3&&(this.waveTimer-=dt)<=0&&!this.boss){
+        this.warn(this.x,.22,1.45,9,null);this.waveTimer=4.5;
+      }
+      for(const u of this.units)this.fight(u,dt);
+      this.threats=this.threats.filter(a=>{
+        if((a.life-=dt)>0)return true;
+        if(Math.abs(this.x-a.x)<a.radius)this.hurt(a.damage);
+        this.emit('land',a);return false;
+      });
+      this.drops=this.drops.filter(o=>{
+        o.y+=dt*.24;
+        if(o.y<.752)return true;
+        if(Math.abs(o.x-this.x)<.29){
+          if(o.kind==='coin'){this.coins+=o.v;this.emit('coin',o)}
+          else this.collect(o);
+          return false;
+        }
+        return o.y<.865;
+      });
+      this.shots=this.shots.filter(p=>{
+        p.life-=dt;
+        if(p.life<=0){this.strike(p);return false}
+        const f=1-p.life/p.max;
+        p.x=p.startX+(p.u.x-p.startX)*f;
+        p.y=p.startY+(p.u.y-p.startY)*f;
+        return true;
+      });
+      this.units=this.units.filter(u=>u.hp>0);
+      if(this.hp<=0){this.status='lost';return}
+      if(this.boss&&!this.units.length){this.status='won';return}
+      this.shot=Math.max(this.shot-dt,-dt);
+      this.allyTimer-=dt;
+      if(this.units.length){
+        if(this.shot<=0)this.shoot();
+        if(this.allyTimer<=0){
+          this.allyTimer=.73;
+          for(const [name,type,c] of [['mage','chain','#ce91ff'],['eagle','bounce','#ffe373'],['dwarf','blast','#ffab65']]){
+            if(this[name]){
+              const u=this.choose(this.r()*1.5-.75);
+              if(u)this.fire(u,this[name]*7.2*this.base*this.dmg,type,c,name,name==='mage'?-.15:.15);
+            }
+          }
+        }
+      }
+    }
+    finish(save){
+      if(!['won','lost'].includes(this.status))return;
+      const won=this.status==='won',l=this.level,first=won&&l.n>save.stars.length;
+      const stars=won?1+Number(this.hp>=this.maxHP*.4)+Number(this.hp>=this.maxHP*.8):0;
+      const gold=this.coins+Math.floor(l.gold*(won?(first?1:.48):Math.min(.4,.42*this.kills/l.count)));
+      save.gold+=gold;save.kills+=this.kills;
+      if(won){
+        save.stars[l.n-1]=Math.max(stars,save.stars[l.n-1]||0);
+        save.next=Math.min(1000,save.stars.length+1);
+      }
+      this.status='settled';
+      return {first,gold,stars,won};
+    }
+  }
+  return Combat;
+})(typeof module!=='undefined'?require('./world.js'):World);
+if(typeof module!=='undefined')module.exports=Battle;
