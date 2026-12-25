@@ -60,8 +60,8 @@ const World = (() => {
     return {n,chapter,region,tier,mode,seed:Math.imul(n,37201913)+61,
       boss:tier===3?region[1]:tier===2?bosses[mask]:['Громила','Кровавый клык','Камнелом'][n%3],
       bossSprite:tier===1?[8,9,11][n%3]:tier===2?12+mask:chapter===9?15:chapter,
-      count:35+n, seconds:24+Math.sqrt(n)*1.03, speed:.115+n*.000046,
-      hp:10+n*.0045, gold:60+Math.floor(n*.68)+[0,0,90,500][tier],
+      count:35+n, seconds:24+Math.sqrt(n)*1.03, speed:.129+n*.000054,
+      hp:12+n*.098, gold:60+Math.floor(n*.68)+[0,0,90,500][tier],
       rank:Math.floor((n-1)/5)+1};
   }
   function army(l) {

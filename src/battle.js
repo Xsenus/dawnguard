@@ -59,11 +59,11 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
       while(this.next<l.count&&this.schedule[this.next].t<=this.time+.32){
         const u=this.schedule[this.next++];
         this.units.push({...u,y:.02+(this.next<5&&l.n<=4?.115:0),hp:u.life,max:u.life,
-          speed:l.speed*troops[u.type][2],frost:0,freeze:0,dot:0,flash:0,attack:1.55+this.r()*.7});
+          speed:l.speed*troops[u.type][2],frost:0,freeze:0,dot:0,flash:0,attack:.66+this.r()*.7});
       }
       if(this.next===l.count&&!this.boss&&this.time>=l.seconds+1){
-        const hp=(390+this.level.n*5.3)*[0,1,1.58,2.4][l.tier];
-        this.boss={boss:true,id:-1,x:0,y:.07,hp,max:hp,speed:.12,attack:1.7,frost:0,freeze:0,dot:0,flash:0,phase:0};
+        const hp=(475+this.level.n*9.5)*[0,1,1.58,2.4][l.tier];
+        this.boss={boss:true,id:-1,x:0,y:.07,hp,max:hp,speed:.12,attack:1.7,frost:0,freeze:0,dot:0,flash:0,phase:0,open:hp*.045,reserve:hp*.02};
         this.units.push(this.boss);
         this.emit('boss',l.boss);
       }
@@ -116,17 +116,24 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
       for(const u of this.units){
         if(h===2)u.freeze=u.boss?2:5;
         if(h===3){u.dot+=strike*.48;u.burn=6}
-        this.damage(u,strike*(u.boss?1:.72),'skill');
+        this.damage(u,strike*(u.boss?1:.45),'skill');
       }
       this.threats.length=0;
       this.emit('skill',heroes[h]);
     }
     power(){
-      return (16+4.8*Math.pow(this.followers,.64)+this.guard*2.7)*this.base*this.dmg;
+      return (16+4.8*Math.pow(Math.min(this.followers,80),.60)+Math.log1p(Math.max(0,this.followers-80))*3+this.guard*2.7)*this.base*this.dmg;
     }
     damage(u,d,kind){
       if(u.hp<=0)return;
       if(u.type===1&&kind!=='pierce'&&kind!=='stun')d*=.77;
+      if(u.boss){
+        // Armour recovers between volleys. Surplus damage wears it down at a lower rate.
+        const spend=Math.min(d,u.open);
+        u.open-=spend;
+        d=spend+Math.min((d-spend)*.04,u.reserve);
+        u.reserve-=d-spend;
+      }
       u.hp-=d;
       u.flash=.07;
       if(u.hp<=0){
@@ -182,6 +189,11 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
       u.attack=3.45-.29*t-(angry?.45:0);
     }
     fight(u,dt){
+      if(u.boss){
+        const rate=u.max/[0,6,9,16][this.level.tier];
+        u.open=Math.min(u.max*.10,u.open+rate*dt);
+        u.reserve=Math.min(u.max*.04,u.reserve+rate*dt*.36);
+      }
       u.flash=Math.max(0,u.flash-dt);
       if(u.dot>0){
         this.damage(u,u.dot*dt,'burn');
@@ -213,7 +225,7 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
       let best=null,score=Infinity;
       const lane=this.x+offset;
       for(const u of this.units){
-        if(u.hp<=0||u.y<.025)continue;
+        if(u.hp<=0||u.y<.205&&!u.boss)continue;
         const s=Math.abs(lane-u.x)*.37-u.y+(u.boss?.15:0)+(u.incoming>=u.hp?.8:0);
         if(s<score){score=s;best=u}
       }
@@ -229,7 +241,7 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
     shoot(){
       const w=weapons[this.weapon],k=w[6],speed=w[3];
       const volley=w[4],strength=this.power()/speed;
-      const count=Math.max(volley,Math.min(10,Math.ceil(this.followers/6)));
+      const count=Math.max(volley,Math.min(12,Math.ceil(this.followers/6)));
       const total=this.shower>0?Math.max(count,14):count;
       const damage=strength*(1+this.weapon*.04)*(k==='bow'&&this.volley%4===0?2:1)*(this.shower>0?3:1);
       this.charge();
@@ -279,8 +291,12 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
       this.x+=clamp(this.target-this.x,-2.8*dt,2.8*dt);
       for(const k of ['skill','shield','shower','frenzy','immunity'])this[k]=Math.max(0,this[k]-dt);
       this.spawn();this.activateGate();
-      if(this.level.mode===3&&(this.waveTimer-=dt)<=0&&!this.boss){
-        this.warn(this.x,.22,1.45,9,null);this.waveTimer=4.5;
+      if(this.level.n>1&&(this.waveTimer-=dt)<=0&&!this.boss){
+        const l=this.level;
+        this.warn(this.x,.21+.00015*l.n,1.65-l.n*.0006,13+l.n*.014,null);
+        if(l.n>=15)this.warn(this.x<0?.61:-.61,.21,1.55,14,null);
+        if(l.n>150&&l.mode%2)this.warn(this.x*.6,.29,2.1,18,null);
+        this.waveTimer=(l.mode===3?4:6.7)-l.n*.0019;
       }
       for(const u of this.units)this.fight(u,dt);
       this.threats=this.threats.filter(a=>{
@@ -311,7 +327,7 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
       if(this.boss&&!this.units.length){this.status='won';return}
       this.shot=Math.max(this.shot-dt,-dt);
       this.allyTimer-=dt;
-      if(this.units.length){
+      if(this.units.some(u=>u.y>=.205||u.boss)){
         if(this.shot<=0)this.shoot();
         if(this.allyTimer<=0){
           this.allyTimer=.73;
