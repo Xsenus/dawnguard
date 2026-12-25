@@ -27,8 +27,8 @@ const equipped = {
   ...W.fresh(),
   weapon: W.weapons.length - 1,
   rune: W.runes.length - 1,
-  engraving: 6,
-  hero: 19,
+  engraving: 7,
+  hero: 23,
 };
 const { spend } = require('./balance');
 for (let n = 1; n <= W.limit; n++) {
@@ -38,4 +38,4 @@ for (let n = 1; n <= W.limit; n++) {
   assert.equal(b.finish(equipped).first, true);
 }
 assert.equal(equipped.stars.length, W.limit);
-console.log('Full Arsenal route cleared with Veira, Crescent, Discharge and Harvest from level 1.');
+console.log('Full Arsenal route cleared with Lucian, Zenith, Discharge and Wave from level 1.');

@@ -10,6 +10,10 @@ async function test() {
   const env = {
     DAWN_PAY_MODE: 'test',
     DAWN_RK_LOGIN: 'qa',
+    DAWN_AD_TITLE: 'QA',
+    DAWN_AD_COPY: 'Test',
+    DAWN_AD_LABEL: 'Sample',
+    DAWN_AD_URL: 'https://example.org/',
     DAWN_RK_TEST_PASSWORD1: randomUUID(),
     DAWN_RK_TEST_PASSWORD2: randomUUID(),
   };
@@ -49,9 +53,11 @@ async function test() {
     await page.waitForSelector('#profile[data-state=online]');
     await page.click('[data-act=shop]');
     const bundle = process.argv.includes('--bundle');
-    const sku = bundle ? 'guild' : 'map';
-    const price = bundle ? 219 : 199;
-    if (bundle) await page.click('.guild [data-act=order]');
+    const travel = process.argv.includes('--journey');
+    const sku = travel ? 'journey' : bundle ? 'guild' : 'map';
+    const price = travel ? 239 : bundle ? 219 : 199;
+    if (travel) await page.click('.journey [data-act=order]');
+    else if (bundle) await page.click('.guild [data-act=order]');
     else await page.click('[data-act=order][data-id="1"]');
     await page.fill('#purchase input', 'qa@example.org');
     await page.click('#purchase button');
@@ -79,9 +85,14 @@ async function test() {
       assert.equal(await page.locator('.guild').count(), 0);
       assert.equal(await page.locator('.offer [data-act=weapons]').count(), 1);
     } else await page.waitForSelector('.offers [data-act=map].primary');
+    if (travel) {
+      await page.waitForSelector('.offer [data-act=perks].primary');
+      assert.equal(await page.locator('.journey').count(), 0);
+      assert.equal((await (await page.request.get(root + '/api/shop')).json()).ad, null);
+    }
     assert.deepEqual(await rights(), [sku]);
     assert.deepEqual(errors, []);
-    console.log('Mocked payment form, browser return, delayed notification and refresh passed.');
+    console.log(sku, 'Mocked payment form, browser return, delayed notification and refresh passed.');
   } finally {
     await browser?.close();
     server.close();

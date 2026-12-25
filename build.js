@@ -24,6 +24,7 @@ const textures = new Set([
   'sentinels.webp',
   'ascendants.webp',
   'eclipse.webp',
+  'zenith.webp',
 ]);
 const variable = (name) => '--img-' + path.basename(name, '.webp');
 const css = read('style.css').replace(/url\(\s*['"]?(assets\/[^'")\s]+)['"]?\s*\)/g, (_, src) =>
@@ -45,6 +46,8 @@ for (const name of [
   'regions4',
   'regions5',
   'regions6',
+  'regions7',
+  'zenith',
   'eclipse',
   'ascendants',
   'sentinels',

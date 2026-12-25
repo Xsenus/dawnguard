@@ -67,7 +67,11 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     player TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
     shown INTEGER NOT NULL
   ) STRICT;
-  PRAGMA user_version=4;
+  CREATE TABLE IF NOT EXISTS ad_quiet(
+    player TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
+    until_ms INTEGER NOT NULL
+  ) STRICT;
+  PRAGMA user_version=5;
   COMMIT;`);
   const query = (q) => db.prepare(q);
   const ledger = demo || test ? mode : 'live';
@@ -86,14 +90,21 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       World.adPolicy.wins,
     );
   }
+  function quiet(id) {
+    const until = (Math.floor(Date.now() / 86400000) + 1) * 86400000;
+    query(
+      'INSERT INTO ad_quiet VALUES(?,?) ON CONFLICT(player) DO UPDATE SET until_ms=excluded.until_ms',
+    ).run(id, until);
+    return until;
+  }
   const pacing = (id) =>
     query(
-      'SELECT wins,last,COALESCE(shown,0) as shown FROM ad_pacing LEFT JOIN ad_daily USING(player) WHERE player=?',
+      'SELECT wins,last,COALESCE(shown,0) as shown, COALESCE(until_ms,0) AS until_ms FROM ad_pacing LEFT JOIN ad_daily USING(player) LEFT JOIN ad_quiet USING(player) WHERE player=?',
     ).get(id);
   function due(id) {
     if (!ad || !id) return false;
     const stat = pacing(id);
-    return !!stat && World.dueAd(stat, Date.now());
+    return !!stat && stat.until_ms <= Date.now() && World.dueAd(stat, Date.now());
   }
   function canShow(id) {
     if (!ad) return false;
@@ -133,18 +144,20 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   }
   // One owner may have a pending bundle OR individual orders. Reopening its own invoice is idempotent.
   function conflict(id, sku) {
-    if (!['arms', 'heroes', 'guild'].includes(sku)) return;
+    const parts = World.bundles[sku] || [sku];
     const rows = query(
-      "SELECT sku FROM orders WHERE player=? AND mode=? AND sku IN ('arms','heroes','guild') AND status IN ('paid','pending')",
+      "SELECT sku FROM orders WHERE player=? AND mode=? AND status IN ('paid','pending')",
     ).all(id, ledger);
-    return rows.some((o) => o.sku !== sku && (o.sku === 'guild' || sku === 'guild'));
+    return rows.some(
+      (o) => o.sku !== sku && (World.bundles[o.sku] || [o.sku]).some((p) => parts.includes(p)),
+    );
   }
   function checkout(profile, sku, email, expectedPrice) {
     const item = World.products.find((p) => p[0] === sku);
-    if (!enabled || !item || (sku === 'ads' && !ad)) fail(400, 'unavailable');
+    if (!enabled || !item || ((sku === 'ads' || sku === 'journey') && !ad)) fail(400, 'unavailable');
     if (expectedPrice !== undefined && expectedPrice !== item[3]) fail(409, 'price');
     if (World.access(profile.state, profile.rights, sku)) fail(409, 'owned');
-    if (sku === 'guild' && ['arms', 'heroes'].some((key) => World.access(profile.state, profile.rights, key)))
+    if (World.bundles[sku]?.some((key) => World.access(profile.state, profile.rights, key)))
       fail(409, 'owned');
     if (
       !demo &&
@@ -203,7 +216,12 @@ function setup(db, atomic, fail, { env = {}, origin }) {
         cancel = ['hero', 'weapon', 'rune', 'engraving'].some((k) => sanitized[k] !== state[k]);
         Object.assign(state, sanitized);
       }
-      if (order.sku === 'map' && checkpoint?.n > state.next && !World.access(state, [], 'map')) cancel = true;
+      if (
+        ['map', 'journey'].includes(order.sku) &&
+        checkpoint?.n > state.next &&
+        !World.access(state, rights(order.player), 'map')
+      )
+        cancel = true;
     }
     query(
       'UPDATE players SET revision=revision+1,modified=?,state=?,checkpoint=CASE WHEN ? THEN NULL ELSE checkpoint END WHERE id=?',
@@ -255,6 +273,6 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       transition(query('SELECT * FROM orders WHERE invoice=? AND mode=?').get(invoice, ledger), 'revoked'),
     );
   }
-  return { victory, due, claim, options, rights, checkout, confirm, demoConfirm, revoke };
+  return { victory, due, quiet, claim, options, rights, checkout, confirm, demoConfirm, revoke };
 }
 module.exports = setup;

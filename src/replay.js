@@ -13,13 +13,15 @@ const Replay = (({ Battle, World }) => {
     ];
   }
   function create(n, s, id) {
-    return { v: 4, n, id, setup: setup(s), steps: 0, moves: [] };
+    return { v: 5, n, id, setup: setup(s), steps: 0, moves: [] };
   }
-  function step(b, run, cast) {
+  function step(b, run, cast, wall = false) {
+    const actions = (cast ? 1 : 0) | (wall && b.canWall() ? 2 : 0);
     const target = Math.round(b.target * 1000000);
     const prev = run.moves.at(-1);
-    if (cast || target !== (prev?.[1] ?? 0)) run.moves.push([run.steps, target, cast ? 1 : 0]);
+    if (actions || target !== (prev?.[1] ?? 0)) run.moves.push([run.steps, target, actions]);
     b.move(target / 1000000);
+    if (actions & 2) b.raiseWall();
     if (cast) b.skillCast();
     b.tick(1 / 60);
     run.steps++;
@@ -30,7 +32,9 @@ const Replay = (({ Battle, World }) => {
     };
     if (
       !r ||
-      ![1, 2, 3, 4].includes(r.v) ||
+      ![1, 2, 3, 4, 5].includes(r.v) ||
+      (r.v < 5 &&
+        (r.n > 2600 || save.hero >= 20 || save.weapon >= 28 || save.engraving > 6 || save.relic >= 26)) ||
       (r.v < 4 &&
         (r.n > 2200 || save.hero >= 16 || save.weapon >= 24 || save.engraving > 4 || save.relic >= 22)) ||
       (r.v < 3 &&
@@ -62,11 +66,14 @@ const Replay = (({ Battle, World }) => {
           m.length !== 3 ||
           !Number.isInteger(m[1]) ||
           Math.abs(m[1]) > 860000 ||
-          ![0, 1].includes(m[2])
+          !Number.isInteger(m[2]) ||
+          m[2] < 0 ||
+          m[2] > (r.v < 5 ? 1 : 3)
         )
           bad();
         b.move(m[1] / 1000000);
-        if (m[2]) b.skillCast();
+        if (m[2] & 2 && !b.raiseWall()) bad();
+        if (m[2] & 1) b.skillCast();
         at++;
       }
       b.tick(1 / 60);

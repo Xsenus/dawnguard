@@ -1,7 +1,7 @@
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-const previous = execFileSync('git', ['show', 'v1.5.0:src/paint.js']);
+const previous = execFileSync('git', ['show', 'v1.6.0:src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -11,7 +11,10 @@ const server = createServer({ file: ':memory:', origin: '' });
       (require('node:fs').existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
     headless: true,
   });
-  const output = [[], []];
+  const output = [
+    [[], []],
+    [[], []],
+  ];
   for (const i of [0, 1, 1, 0, 0, 1]) {
     const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     if (!i)
@@ -25,6 +28,8 @@ const server = createServer({ file: ':memory:', origin: '' });
       const canvas = document.querySelector('#field');
       document.querySelector('#home').hidden = true;
       document.querySelector('#arena').hidden = false;
+      let seed = 4421;
+      Math.random = () => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
       await Paint.ready;
       await Paint.prepare(900);
       Paint.quality('high');
@@ -41,32 +46,43 @@ const server = createServer({ file: ':memory:', origin: '' });
         x: ((n * 47) % 263) / 141 - 0.93,
       }));
       b.shots.length = 0;
-      let samples = [];
-      for (let j = 0; j < 7; j++) {
-        const t = performance.now();
-        for (let n = 0; n < 24; n++) {
-          b.time += 1 / 60;
-          Paint.paint(b, 1 / 60);
+      const samples = [[], []];
+      for (const sparks of [0, 1]) {
+        Paint.clear();
+        for (let j = 0; j < 7; j++) {
+          const t = performance.now();
+          for (let n = 0; n < 24; n++) {
+            b.time += 1 / 60;
+            if (sparks) {
+              // Fixed positions and deterministic particle trajectories for both builds.
+              for (let j = 0; j < 4; j++)
+                Paint.fx(
+                  'impact',
+                  { u: { x: (j - 1.5) * 0.45, y: 0.6 }, p: { kind: 'bow', color: '#94ffeb' } },
+                  b,
+                  false,
+                );
+            }
+            Paint.paint(b, 1 / 60);
+          }
+          canvas.getContext('2d').getImageData(0, 0, 1, 1);
+          if (j) samples[sparks].push((performance.now() - t) / 24);
         }
-        canvas.getContext('2d').getImageData(0, 0, 1, 1);
-        if (j) samples.push((performance.now() - t) / 24);
       }
       return samples;
     });
-    output[i].push(...result);
-    console.log(
-      i,
-      result.map((r) => r.toFixed(2)),
-    );
+    for (const mode of [0, 1]) output[mode][i].push(...result[mode]);
     await p.close();
   }
-  console.log(
-    'Median paint time in ms, v1.5.0 and current build',
-    output.map((arr) => {
-      arr.sort((a, b) => a - b);
-      return (arr[8] + arr[9]) / 2;
-    }),
-  );
+  for (const [mode, samples] of output.entries())
+    console.log(
+      mode ? 'Heavy particles' : 'Basic scene',
+      'median paint time in ms, v1.6.0 and current build',
+      samples.map((arr) => {
+        arr.sort((a, b) => a - b);
+        return (arr[8] + arr[9]) / 2;
+      }),
+    );
   await browser.close();
   server.close();
 })().catch((e) => {

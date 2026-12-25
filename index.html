@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#071619">
-  <meta name="description" content="Стражи Рассвета — фэнтезийная игра о защите двадцати шести земель. Выбирайте ворота, призывайте союзников и пройдите 2 600 битв.">
+  <meta name="description" content="Стражи Рассвета — фэнтезийная игра о защите тридцати земель. Выбирайте ворота, призывайте союзников и пройдите 3 000 битв.">
   <meta property="og:title" content="Стражи Рассвета">
   <meta property="og:type" content="website">
   <title>Стражи Рассвета</title>
@@ -87,6 +87,11 @@
       <div id="maneuver" hidden></div>
       <div id="squad"></div>
       <div id="hint"></div>
+      <button id="wall" data-act="wall" aria-label="Рубеж" aria-keyshortcuts="Q" hidden disabled>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3 43 10 40 29Q37 39 24 45Q11 39 8 29L5 10Z" fill="#115571" stroke="#ffe2a2" stroke-width="2.3"/>
+          <path d="M24 7 39 13 36 28Q33 35 24 40Z" fill="#2c969d"/><path d="M24 9 27 20 37 23 27 26 24 38 21 26 11 23 21 20Z" fill="#fff2b6"/></svg>
+        <small id="wallText"></small>
+      </button>
       <button id="cast" data-act="cast" aria-label="Умение героя"><i></i><b></b><small></small></button>
     </section>
     <div id="modal" hidden><section role="dialog" aria-modal="true" aria-labelledby="modalTitle" id="paper"></section></div>

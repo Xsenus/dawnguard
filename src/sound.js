@@ -23,6 +23,10 @@ const Sound = (() => {
     sun: [15.92394, 1.29241],
     rift: [17.31634, 0.76475],
     flame: [18.18109, 1.53072],
+    cannon: [11.18, 0.89],
+    glacier: [9.97, 0.74],
+    briar: [8.52, 0.49],
+    sabre: [15.26, 0.49],
     fan: [18.25, 0.78],
     trident: [9.96, 0.97],
     glaive: [12.59, 0.66],
@@ -77,6 +81,10 @@ const Sound = (() => {
     'tide',
     'glaive',
     'slain',
+    'forge',
+    'ice',
+    'briar',
+    'sun',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -246,6 +254,10 @@ const Sound = (() => {
     node.playbackRate.value =
       rate *
       ({
+        cannon: 0.76,
+        glacier: 1.19,
+        briar: 0.68,
+        sabre: 1.46,
         fan: 1.41,
         trident: 0.64,
         glaive: 1.43,
@@ -312,6 +324,10 @@ const Sound = (() => {
     play(key, key === 'tick' || key === 'open' ? 0.46 : 0.34, 0, 0.045, 'ui', 1, 'menu', true);
   }
   const weaponVolume = {
+    cannon: 0.14,
+    glacier: 0.15,
+    briar: 0.15,
+    sabre: 0.14,
     fan: 0.13,
     trident: 0.17,
     glaive: 0.15,
@@ -346,6 +362,15 @@ const Sound = (() => {
     const x = b.x;
     const variance = () => 0.95 + Math.random() * 0.1;
     switch (k) {
+      case 'wallReady':
+        play('forge', 0.18, x, 0.5, 'wallReady', 1.45);
+        break;
+      case 'wall':
+        play('quake', 0.28, x, 0.7, 'wall', 1.24);
+        break;
+      case 'blade':
+        play('sabre', 0.22, v.x, 0.55, 'blade', 0.65);
+        break;
       case 'precision':
         play(v % 2 ? 'equip' : 'pick', 0.3, x, 0.26, 'precision', 1.31);
         break;

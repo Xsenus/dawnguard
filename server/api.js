@@ -118,6 +118,11 @@ function api(store, origin) {
         cookie('');
         return send(200, { ok: true });
       }
+      if (url === '/api/ad/quiet') {
+        if (!id || data.player !== id) fail(401, 'login');
+        limit('ad:' + id, 15);
+        return send(200, { until: store.shop.quiet(id) });
+      }
       if (url === '/api/ad') {
         if (!id || data.player !== id) fail(401, 'login');
         limit('ad:' + id, 15);

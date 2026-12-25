@@ -2424,7 +2424,7 @@ body.low #modal {
 #paper .heroes .face.eclipse {
   border-radius: 50%;
 }
-.guild {
+.bundle {
   grid-column: 1/-1;
   border: 1px solid #c79759;
   color: #f5e5bb;
@@ -2437,22 +2437,22 @@ body.low #modal {
   text-align: left;
   padding: 13px 22px;
 }
-.guild .face {
+.bundle .face {
   width: 72px;
   flex-shrink: 0;
 }
-.guild .action {
+.bundle .action {
   margin-left: auto;
   white-space: nowrap;
 }
-#paper .guild h3,
-#paper .guild p {
+#paper .bundle h3,
+#paper .bundle p {
   margin: 0 0 3px;
 }
-#paper .guild p {
+#paper .bundle p {
   font-size: 15px;
 }
-.guild small {
+.bundle small {
   color: #e1c4a0;
 }
 #squad b {
@@ -2483,16 +2483,16 @@ body.low #modal {
   }
 }
 @media (max-width: 740px) {
-  .guild {
+  .bundle {
     display: grid;
     grid-template-columns: 52px 1fr;
     gap: 6px 12px;
     padding: 12px;
   }
-  .guild .face {
+  .bundle .face {
     width: 52px;
   }
-  .guild .action {
+  .bundle .action {
     grid-column: 2;
     width: 100%;
     margin: 2px 0;
@@ -2500,8 +2500,8 @@ body.low #modal {
     padding: 7px;
     font-size: 13px;
   }
-  #paper .guild p,
-  .guild small {
+  #paper .bundle p,
+  .bundle small {
     font-size: 12px;
   }
   #paper .seals {
@@ -2534,5 +2534,145 @@ body.low #modal {
   #paper:has(.weapons) .collection button {
     padding-block: 3px;
     gap: 2px;
+  }
+}
+/* Zenith portraits, equipment and active defence. */
+.sprite.zenith,
+.face.zenith {
+  background-image: url('assets/zenith.webp');
+  background-size: 400% 400%;
+}
+.face.zenith {
+  border: 0;
+  box-shadow: none;
+  background-size: 400% 416%;
+}
+#paper .heroes .face.zenith {
+  border-radius: 50%;
+}
+.sprite.zenith {
+  background-size: 400% 432%;
+  background-position: var(--px) 65%;
+}
+.compare {
+  color: #b4ccc9;
+  font-size: 13px;
+}
+.bundle.journey {
+  background:
+    radial-gradient(ellipse at 12% 0%, #216f6a8c, transparent 58%), linear-gradient(112deg, #123441, #081321);
+}
+.journey .sprite {
+  width: 72px;
+  flex-shrink: 0;
+}
+#wall {
+  --fill: 0deg;
+  position: absolute;
+  z-index: 3;
+  right: calc(4% + clamp(66px, 7vw, 106px) + 24px);
+  bottom: 4.5%;
+  aspect-ratio: 1;
+  width: clamp(54px, 5vw, 75px);
+  background:
+    radial-gradient(circle, #154754, #071720 61%, #031015 62%, transparent 64%),
+    conic-gradient(#84fff8 var(--fill), #334451 var(--fill));
+  border: 1px solid #e5bc7b;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 3px #151319,
+    0 0 0 4px #836943,
+    0 6px 12px #0009;
+  color: #f8eaca;
+}
+#wall svg {
+  width: 68%;
+  height: 68%;
+  margin: auto;
+}
+#wall:disabled {
+  opacity: 0.92;
+}
+#wall:disabled svg {
+  opacity: 0.63;
+}
+#wall[data-cells='1'] {
+  --fill: 120deg;
+}
+#wall[data-cells='2'] {
+  --fill: 240deg;
+}
+#wall[data-cells='3'] {
+  --fill: 360deg;
+  box-shadow:
+    0 0 0 3px #07141c,
+    0 0 0 4px #d8b456,
+    0 0 21px #3cf2ff;
+}
+#wall small {
+  position: absolute;
+  top: 110%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 13px;
+  text-shadow: 0 1px 3px black;
+}
+@media (min-width: 741px) {
+  .heroes {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+  .weapons {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+  #paper .seals {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+  }
+  .heroes small,
+  .weapons b,
+  .heroes b {
+    font-size: clamp(10px, 1vw, 13px);
+    overflow-wrap: anywhere;
+  }
+  #paper .heroes button {
+    padding: 5px 2px;
+  }
+}
+@media (max-width: 740px) {
+  .journey .sprite {
+    width: 52px;
+  }
+  #paper .seals {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 800px), (max-aspect-ratio: 6/5) {
+  #wall {
+    width: 48px;
+    bottom: 121px;
+    right: 22px;
+  }
+  #wall small {
+    font-size: 11px;
+  }
+  #arena:has(#wall:not([hidden])) #hint {
+    bottom: 22%;
+    max-width: 72%;
+    font-size: 12px;
+    padding: 6px 10px;
+  }
+}
+@media (max-height: 550px) and (min-aspect-ratio: 6/5) {
+  #wall {
+    width: 44px;
+    bottom: 24px;
+    right: calc(4% + 74px);
+  }
+  #wall small {
+    font-size: 11px;
+  }
+  #arena:has(#wall:not([hidden])) #squad {
+    max-width: 60%;
+    flex-wrap: wrap;
   }
 }
