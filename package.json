@@ -8,7 +8,9 @@
     "build": "node build.js",
     "balance": "node tests/balance.js",
     "backup": "node scripts/backup.js",
-    "test:browser": "node tests/browser.cjs"
+    "test:browser": "node tests/browser.cjs",
+    "package": "npm run build && python3 scripts/package.py",
+    "test:replays": "node tests/replays.cjs"
   },
   "engines": {
     "node": ">=24"

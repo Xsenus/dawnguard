@@ -14,9 +14,10 @@ function spend(s) {
     s.levels[i]++;
   }
 }
-function simulate(n, s, bot = true, step = 1 / 30) {
+function simulate(n, s, bot = true, step = 1 / 30, record = null) {
   const b = new Battle(n, s);
   for (let i = 0; i < 180 / step && b.status === 'battle'; i++) {
+    let cast = false;
     if (bot && i % 4 === 0) {
       const o = b.gate?.options;
       let target = b.units.find((u) => u.y > 0.41)?.x ?? b.boss?.x ?? 0;
@@ -46,9 +47,13 @@ function simulate(n, s, bot = true, step = 1 / 30) {
             .filter((x) => danger.every((a) => Math.abs(a.x - x) > a.radius + 0.03))
             .sort((a, c) => Math.abs(a - b.x) - Math.abs(c - b.x))[0] ?? target;
       b.move(target);
-      if (b.units.length > 2 || b.boss) b.skillCast();
+      cast = !!(b.units.length > 2 || b.boss);
     }
-    b.tick(step);
+    if (record) record(b, cast);
+    else {
+      if (cast) b.skillCast();
+      b.tick(step);
+    }
   }
   return b;
 }

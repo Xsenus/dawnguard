@@ -1,0 +1,65 @@
+channel	rule	path	статус	материал или следующий шаг
+common	work	brand/developer.png	подготовить	Уточнить у издателя
+common	work	sources/rights.md	проверить	README.md и assets/, требуется подтверждение издателя
+common	work	copy/ru/facts.md	есть	README.md, docs/publishing/card.md
+common	work	qa/results.md	есть	docs/publishing/qa/
+common	work	qa/links.md	проверено локально	docs/publishing/qa/README.md, домена пока нет
+common	if	sources/art/*	проверить	README.md и assets/, требуется подтверждение издателя
+common	if	sources/gameplay/ru/*	есть	docs/publishing/qa/
+common	if	commerce/products.tsv	исключено	Нет продаж, рекламного SDK и событий
+common	if	commerce/icons/*	исключено	Нет продаж, рекламного SDK и событий
+common	if	commerce/tests.md	исключено	Нет продаж, рекламного SDK и событий
+common	if	qa/review.md	отложено	Нет подачи на модерацию
+common	optional	qa/evidence/*	есть	docs/publishing/qa/
+yandex	required	yandex/build/game.zip	подготовить	Сверить с кабинетом и добавить SDK
+yandex	required	yandex/ru/card.md	черновик	docs/publishing/card.md, адаптировать к площадке
+yandex	required	yandex/common/icon.png	подготовить	Сверить с кабинетом и добавить SDK
+yandex	required	yandex/common/cover.png	подготовить	Сверить с кабинетом и добавить SDK
+yandex	if	yandex/ru/desktop/*.{jpg,jpeg,png}	подготовить	Сверить с кабинетом и добавить SDK
+yandex	if	yandex/ru/mobile/*.{jpg,jpeg,png}	подготовить	Сверить с кабинетом и добавить SDK
+yandex	required	yandex/ru/gameplay-16x9.mp4	подготовить	Сверить с кабинетом и добавить SDK
+yandex	optional	yandex/ru/gameplay-9x16.mp4	отложено	В эту версию не включено
+yandex	optional	yandex/ru/ad-16x9.mp4	отложено	В эту версию не включено
+yandex	optional	yandex/ru/ad-9x16.mp4	отложено	В эту версию не включено
+yandex	optional	yandex/common/hero-desktop.{jpg,png}	отложено	В эту версию не включено
+yandex	optional	yandex/common/hero-mobile.{jpg,png}	отложено	В эту версию не включено
+yandex	optional	yandex/common/maskable.png	отложено	В эту версию не включено
+yandex	if	yandex/products/*	исключено	Нет продаж, рекламного SDK и событий
+yandex	if	yandex/events/*	исключено	Нет продаж, рекламного SDK и событий
+vk	required	vk/card.md	черновик	docs/publishing/card.md, адаптировать к площадке
+vk	work	vk/launch.md	подготовить	Нужны приложение ВК и проверка запуска
+vk	required	vk/icons/universal-576.png	подготовить	Нужны приложение ВК и проверка запуска
+vk	required	vk/icons/catalog-278.png	подготовить	Нужны приложение ВК и проверка запуска
+vk	required	vk/icons/small-150.png	подготовить	Нужны приложение ВК и проверка запуска
+vk	optional	vk/icons/favicon-32.png	отложено	В эту версию не включено
+vk	required	vk/images/snippet-1120.png	подготовить	Нужны приложение ВК и проверка запуска
+vk	required	vk/screenshots/*.{jpg,jpeg,png}	подготовить	Нужны приложение ВК и проверка запуска
+vk	optional	vk/launch/animated.json	отложено	В эту версию не включено
+vk	optional	vk/video/promo.mp4	отложено	В эту версию не включено
+vk	optional	vk/video/highlight.mp4	отложено	В эту версию не включено
+vk	if	vk/attachments/*.{jpg,png,mp4,pdf}	подготовить	Нужны приложение ВК и проверка запуска
+ok	work	ok/launch.md	подготовить	Нужна привязка ОК и отдельный запуск
+ok	work	ok/card.md	черновик	docs/publishing/card.md, адаптировать к площадке
+ok	if	ok/media/*	подготовить	Нужна привязка ОК и отдельный запуск
+ok	if	ok/payments.md	исключено	Нет продаж, рекламного SDK и событий
+web	work	web/deploy.md	есть	docs/publishing/web.md
+web	work	web/preview/*.{png,jpg,webp,ico,svg}	частично	assets/star.svg, assets/cover.webp, проверить карточку на домене
+web	if	web/build/*	есть	dist/dawn-web-1.2.0.zip, отдельная закрытая часть dist/dawn-server-1.2.0.zip
+web	if	web/legal/terms.*	черновик	docs/publishing/data.md, нужны сведения оператора, условия и согласование
+web	if	web/legal/privacy.*	черновик	docs/publishing/data.md, нужны сведения оператора, условия и согласование
+web	if	web/offline/*.html	есть	dist/Dawn.html, только гость
+rustore	required	rustore/build/*.{apk,aab}	подготовить	Нужны проект Android и подпись издателя
+rustore	required	rustore/card.md	черновик	docs/publishing/card.md, адаптировать к площадке
+rustore	work	rustore/technical.md	подготовить	Нужны проект Android и подпись издателя
+rustore	required	rustore/icon.{jpg,png}	подготовить	Нужны проект Android и подпись издателя
+rustore	required	rustore/phone/*.{jpg,png}	подготовить	Нужны проект Android и подпись издателя
+rustore	if	rustore/tablet/*.{jpg,png}	исключено	Поддержка Android для этого типа устройств не заявлена
+rustore	if	rustore/tv/screens/*.{jpg,png}	исключено	Поддержка Android для этого типа устройств не заявлена
+rustore	if	rustore/tv/banner.*	исключено	Поддержка Android для этого типа устройств не заявлена
+rustore	optional	rustore/videos.md	отложено	В эту версию не включено
+rustore	optional	rustore/faq.md	отложено	В эту версию не включено
+rustore	if	rustore/legal/privacy.*	подготовить	Нужны проект Android и подпись издателя
+rustore	if	rustore/legal/terms.*	подготовить	Нужны проект Android и подпись издателя
+rustore	if	rustore/legal/return.*	исключено	Нет продаж, рекламного SDK и событий
+rustore	if	rustore/ads/verification.md	исключено	Нет продаж, рекламного SDK и событий
+rustore	if	rustore/ads/app-ads.txt	исключено	Нет продаж, рекламного SDK и событий

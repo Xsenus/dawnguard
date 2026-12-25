@@ -1,0 +1,84 @@
+"""Reproducible site archives. Only the files explicitly listed here can ship."""
+from pathlib import Path
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+from hashlib import sha256
+import json
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+dist = root / 'dist'
+version = json.loads((root / 'package.json').read_text())['version']
+public = [
+    'index.html', 'style.css', 'assets/star.svg',
+    *('src/' + s + '.js' for s in 'app battle cloud paint replay sound world'.split()),
+    *('assets/' + s + '.webp' for s in 'bridge cover faces fire guard horde ice lords nav regions regions2 relics'.split()),
+    *('assets/audio/' + s + '.mp3' for s in 'dawn realm siege'.split()),
+    *('assets/fonts/' + s + ext for s in ['cormorantgaramond','golostext'] for ext in ['.ttf','-LICENSE.txt']),
+]
+private = ['server.js','server/api.js','server/profile.js','server/simulation.js',
+           'scripts/backup.js','package.json','docs/publishing/web.md']
+
+def pack(kind, files):
+    out = dist / f'dawn-{kind}-{version}.zip'
+    with ZipFile(out, 'w') as archive:
+        for name in sorted(files):
+            p = root / name
+            if p.resolve() != p or not p.is_file():
+                raise ValueError(name)
+            item = ZipInfo(name, (2020,1,1,0,0,0))
+            item.create_system = 3
+            item.external_attr = 0o100644 << 16
+            data = p.read_bytes()
+            if name == 'package.json':
+                manifest = json.loads(data)
+                manifest['scripts'] = {k: manifest['scripts'][k] for k in ['start','backup']}
+                data = (json.dumps(manifest, indent=2) + '\n').encode()
+            archive.writestr(item, data, compress_type=ZIP_DEFLATED, compresslevel=9)
+    with ZipFile(out) as archive:
+        if archive.testzip() or archive.namelist() != sorted(files):
+            raise ValueError(out)
+    return out
+
+dist.mkdir(exist_ok=True)
+client, server = pack('web',public), pack('server',private)
+# Only the extracted release is visible to the test process. No real accounts.
+with tempfile.TemporaryDirectory() as sandbox:
+    for item in (client,server):
+        with ZipFile(item) as archive:
+            archive.extractall(sandbox)
+    subprocess.run(['node', '-e', r'''
+const {createServer}=require('./server.js');
+const assert=require('node:assert/strict');
+const server=createServer({file:':memory:',origin:''});
+server.listen(0,'127.0.0.1',async()=>{
+  try{
+    const root='http://127.0.0.1:'+server.address().port;
+    const html=await (await fetch(root)).text();
+    assert.ok(html.includes('id="profile"'));
+    for(const [,url] of html.matchAll(/(?:src|href)="((?:assets|src)\/[^"]+|style.css)"/g)){
+      const r=await fetch(root+'/'+url);
+      assert.equal(r.status,200,url);
+      await r.arrayBuffer();
+    }
+    const api=async(path,body,cookie='')=>{
+      const r=await fetch(root+'/api/'+path,{method:body?'POST':'GET',
+      headers:{'X-Dawn':'1','Content-Type':'application/json',cookie},body:body?JSON.stringify(body):undefined});
+      assert.equal(r.status,200,path);
+      return {data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}
+    }
+    const creds={name:'QA_Test',password:crypto.randomUUID()};
+    const {data:{profile:p},cookie}=await api('register',creds);
+    const Replay=require('./src/replay'),Battle=require('./src/battle');
+    const run=Replay.create(1,p.state,crypto.randomUUID()), b=new Battle(1,p.state);
+    while(b.status==='battle' && run.steps<10800)Replay.step(b,run,false);
+    await api('sync',{player:p.id,id:run.id,type:'fight',revision:0,run},cookie);
+    assert.equal((await api('login',creds)).data.profile.state.next,2);
+    assert.equal((await api('leaderboard')).data.top.length,1);
+  }finally{server.close()}
+});
+'''], cwd=sandbox,check=True)
+files = (client,server,dist/'Dawn.html')
+checks = ''.join(sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n' for p in files)
+(dist/'SHA256SUMS').write_text(checks,encoding='utf-8')
+print('Isolated web + server checks passed.\n'+checks)
