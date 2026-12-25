@@ -1,0 +1,85 @@
+'use strict';
+// Isolated checkout browser test. The browser only reaches the in-memory local server.
+// Intercept the external form before any network call, then simulate the two separate
+// steps of returning to the site and receiving the payment notification.
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const { randomUUID, createHash } = require('node:crypto');
+const { createServer } = require('../server');
+async function test() {
+  const env = {
+    DAWN_PAY_MODE: 'test',
+    DAWN_RK_LOGIN: 'qa',
+    DAWN_RK_TEST_PASSWORD1: randomUUID(),
+    DAWN_RK_TEST_PASSWORD2: randomUUID(),
+  };
+  const server = createServer({ file: ':memory:', origin: '', env });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const root = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  try {
+    browser = await chromium.launch({
+      executablePath:
+        process.env.CHROMIUM ||
+        (require('node:fs').existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
+      headless: true,
+    });
+    const page = await browser.newPage({ serviceWorkers: 'block' });
+    page.setDefaultTimeout(7500);
+    let fields, method;
+    const errors = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    await page.route('**/*', async (r) => {
+      const req = r.request();
+      if (req.url().startsWith(root + '/')) return r.continue();
+      if (req.url() !== 'https://auth.robokassa.ru/Merchant/Index.aspx') return r.abort();
+      method = req.method();
+      fields = Object.fromEntries(new URLSearchParams(req.postData()));
+      return r.fulfill({
+        contentType: 'text/html',
+        body: '<form method="post" action="' + root + '/api/payment/success"><button>Return</button></form>',
+      });
+    });
+    const result = await page.request.post(root + '/api/register', {
+      headers: { 'X-Dawn': '1' },
+      data: { name: 'Касса', password: randomUUID() },
+    });
+    assert.equal(result.status(), 200);
+    await page.goto(root + '/');
+    await page.waitForSelector('#profile[data-state=online]');
+    await page.click('[data-act=shop]');
+    await page.click('[data-act=order][data-id="1"]');
+    await page.fill('#purchase input', 'qa@example.org');
+    await page.click('#purchase button');
+    await page.getByText('Return', { exact: true }).click();
+    await page.waitForSelector('.offers');
+    assert.equal(method, 'POST');
+    assert.equal(fields.IsTest, '1');
+    assert.equal(fields.OutSum, '199.00');
+    assert.equal(fields.Email, 'qa@example.org');
+    assert.equal(JSON.parse(decodeURIComponent(fields.Receipt)).items[0].sum, 199);
+    const rights = async () => (await (await page.request.get(root + '/api/me')).json()).profile.rights;
+    assert.deepEqual(await rights(), []);
+    await page.getByText('Ожидает оплаты', { exact: false }).first().waitFor({ state: 'attached' });
+    const { OutSum, InvId, Shp_order } = fields;
+    const SignatureValue = createHash('sha256')
+      .update([OutSum, InvId, env.DAWN_RK_TEST_PASSWORD2, 'Shp_order=' + Shp_order].join(':'))
+      .digest('hex');
+    const notification = await page.request.post(root + '/api/payment/result', {
+      form: { OutSum, InvId, Shp_order, SignatureValue },
+    });
+    assert.equal(await notification.text(), 'OK' + InvId);
+    await page.click('[data-act=restoreBuys]');
+    await page.waitForSelector('.offers [data-act=map]');
+    assert.deepEqual(await rights(), ['map']);
+    assert.deepEqual(errors, []);
+    console.log('Mocked payment form, browser return, delayed notification and refresh passed.');
+  } finally {
+    await browser?.close();
+    server.close();
+  }
+}
+test().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});
