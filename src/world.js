@@ -13,7 +13,7 @@ const World = (() => {
     ['Край вечной ночи','Владыка затмения','regions2',3,'Здесь начинается ночь, поглотившая десять земель. Свергните Владыку и верните рассвет.']
   ];
   const heroes = [
-    ['Эйра','Следопыт',1,'Звездопад','Град стрел по всему мосту. На 5 с. скорость стрельбы удваивается.',0,9,'#95ffcd'],
+    ['Эйра','Следопыт',1,'Звездопад','Град стрел по всему мосту. На 5 секунд скорость стрельбы удваивается.',0,9,'#95ffcd'],
     ['Рован','Паладин',5,'Оплот','Сокрушает передние ряды, восстанавливает 35% здоровья и ставит щит на 6 с.',5,14,'#ffd978'],
     ['Лиора','Чародейка',12,'Стужа','Ледяной взрыв останавливает орду на 5 с. Боссы застывают на 2 с.',4,10,'#c7acff'],
     ['Бранн','Берсерк',25,'Пламя феникса','Огненная волна обжигает всех врагов ещё 6 с. Особенно сильна против боссов.',7,11,'#ff9945']
@@ -36,6 +36,13 @@ const World = (() => {
   const troops = [
     ['Орк',1,1,1],['Щитоносец',1.65,.78,1.3],['Лучник',.82,.86,1],['Шаман',1.25,.78,1],
     ['Волколак',.66,1.55,1],['Крушитель',2.2,.65,2],['Берсерк',1.05,1.32,1.2],['Подрывник',.77,1.1,1.8],['Тролль',2.8,.61,2.4]
+  ];
+  const relics = [
+    ['Штандарт дозора','+4 лучника',0],['Золотая ветвь','+1 рыцарь',14],
+    ['Жемчужина шторма','Щит на первые 9 с',13],['Глаз Ткачихи','+1 маг',6],
+    ['Ледяное сердце','+40 здоровья',3],['Пески времени','Умение готово на 1,5 с быстрее',9],
+    ['Кристалл эха','+20% к скорости стрельбы',5],['Перья змея','+2 орла',11],
+    ['Кровь дракона','+2 гнома и +14% урона',15],['Венец рассвета','Щит на 12 с, +3 орла и +3 мага',10]
   ];
   const upgrades = [
     ['Сила оружия','+7% к урону отряда',0,80,60,55],
@@ -60,14 +67,14 @@ const World = (() => {
     return {n,chapter,region,tier,mode,seed:Math.imul(n,37201913)+61,
       boss:tier===3?region[1]:tier===2?bosses[mask]:['Громила','Кровавый клык','Камнелом'][n%3],
       bossSprite:tier===1?[8,9,11][n%3]:tier===2?12+mask:chapter===9?15:chapter,
-      count:35+n, seconds:24+Math.sqrt(n)*1.03, speed:.129+n*.000054,
-      hp:12+n*.098, gold:60+Math.floor(n*.68)+[0,0,90,500][tier],
+      count:75+n, seconds:24+Math.sqrt(n)*1.03, speed:.129+n*.000054,
+      bossHP:470+n*11,hp:8.6+n*.103, gold:60+Math.floor(n*.68)+[0,0,90,500][tier],
       rank:Math.floor((n-1)/5)+1};
   }
   function army(l) {
     const rand=random(l.seed), timeline=[];
     let sum=0;
-    const rows=Math.ceil(l.count/(4+Math.floor(Math.sqrt(l.n)/5)));
+    const rows=Math.ceil(l.count/(7+Math.floor(Math.sqrt(l.n)/8)));
     for(let i=0;i<l.count;i++){
       const row=Math.floor(i*rows/l.count);
       const first=Math.ceil(row*l.count/rows), last=Math.ceil((row+1)*l.count/rows);
@@ -80,15 +87,15 @@ const World = (() => {
       const s=((i-first+.5)/(last-first)-.5)*1.8;
       let x=shape===0?.52*s+Math.sin(row*.85)*.41:shape===2?s*.52+(row%2?.42:-.42):s;
       if(l.mode===6)x=.35*s+(row%2?.54:-.54);
-      const t=row/(rows-1)*l.seconds+(shape===1?Math.abs(s)*.7:shape===3?(.95+s)*.38:rand()*.28);
-      timeline.push({id:i,t,x:clamp(x+(rand()-.5)*.09,-.91,.91),type,life:troops[type][1]});
+      const t=row<2 ? -1.65+row*.88+rand()*.16 : .25+(row-2)/(rows-3)*(l.seconds-.25)+(shape===1?Math.abs(s)*.7:shape===3?(.95+s)*.38:rand()*.28);
+      timeline.push({id:i,t,x:clamp((row<2?s+(row===1?.06:0):x)+(rand()-.5)*.06,-.91,.91),type,life:troops[type][1]});
       sum+=troops[type][1];
     }
     // Preserve the rising health budget even when the unit composition changes.
     for(const unit of timeline)unit.life*=l.hp*l.count/sum;
     return timeline.sort((a,b)=>a.t-b.t);
   }
-  const fresh=()=>({version:1,next:1,stars:[],gold:0,levels:[0,0,0,0,0],hero:0,weapon:0,music:true,fx:true,shake:true,tips:true,kills:0});
+  const fresh=()=>({version:1,next:1,stars:[],gold:0,levels:[0,0,0,0,0],hero:0,weapon:0,relic:-1,music:true,fx:true,shake:true,tips:true,kills:0});
   function read(o){
     if(!o || o.version!==1 || !Array.isArray(o.stars)||!Array.isArray(o.levels))throw Error('Неверный формат');
     const data=fresh();
@@ -96,12 +103,13 @@ const World = (() => {
     data.stars=Array.from(o.stars,s=>valid(s,3,1));
     data.next=Math.min(1000,valid(data.stars.length,1000)+1);
     data.levels=upgrades.map((u,i)=>valid(o.levels[i],u[3]));
+    data.relic=valid(o.relic??-1,Math.floor(data.stars.length/100)-1,-1);
     data.gold=valid(o.gold,1e12);data.kills=valid(o.kills,1e12);
     data.hero=valid(o.hero,heroes.length-1);data.weapon=valid(o.weapon,weapons.length-1);
     if(heroes[data.hero][2]>data.next||weapons[data.weapon][1]>data.next)throw Error('Недоступный предмет');
     for(let k of ['music','fx','shake','tips'])data[k]=o[k]!==false;
     return data;
   }
-  return {regions,heroes,weapons,upgrades,modes,cost,stage,army,random,clamp,troops,fresh,read};
+  return {regions,heroes,weapons,relics,upgrades,modes,cost,stage,army,random,clamp,troops,fresh,read};
 })();
 if(typeof module!=='undefined')module.exports=World;

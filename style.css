@@ -230,3 +230,30 @@ h1{font-size:8.4vw}
  #squad span{padding:3px;font-size:12px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(max-width:740px) and (orientation:portrait){
+ #hint{bottom:auto;top:10%;font-size:12px}
+ #arena:has(#bossHp:not([hidden])) #hint{top:16%}
+}
+@media(min-aspect-ratio:2/1){
+ .cover{background-position:center 25%}
+ #links button{font-size:clamp(16px,3.3vh,26px)}
+}
+.duel #battleInfo{display:none}
+.duel #bossHp{top:3%;z-index:2;min-height:44px;padding:7px 12px;width:min(42%,480px)}
+.duel #loot{top:57%}
+.duel #hint{bottom:2%}
+.treasures{grid-template-columns:repeat(5,1fr)}
+.treasures button{font-size:14px}
+@media(max-width:740px){
+ .treasures{grid-template-columns:repeat(2,1fr)}
+ .duel #bossHp{top:60px;width:78%;font-size:15px;min-height:32px}
+ .duel #hint{top:auto!important;bottom:22%}
+}
+@media(max-height:500px){
+ .duel #bossHp{top:8px;left:55%;width:40%;font-size:14px}
+ .duel #hint{bottom:1%}
+}
+.sprite.guard.eagle{clip-path:inset(0 0 25% 0);transform:translateY(12%)}
+.collection .locked:after{width:9px;height:7px;box-shadow:none;border-radius:1.5px}
+.collection .locked:before{content:'';position:absolute;top:3px;right:9px;width:5px;height:6px;border:1px solid #e8c378;border-radius:4px;z-index:1}
+#squad{max-width:66%;flex-wrap:wrap}

@@ -1,7 +1,7 @@
 'use strict';
 const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
   const dist=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*2);
-  const gateLabels={add:'Лучники',mul:'Отряд',mage:'Маги',eagle:'Орлы',dwarf:'Гномы',guard:'Рыцари',speed:'Скорость',power:'Урон',heal:'Здоровье',ward:'Щит',drain:'Потери',rain:'Град стрел'};
+  const gateLabels={add:'Лучники',mul:'Лучники',mage:'Маги',eagle:'Орлы',dwarf:'Гномы',guard:'Рыцари',speed:'Скорость',power:'Урон',heal:'Здоровье',ward:'Щит',drain:'Потери',rain:'Стрелы'};
   function gates(l){
     const r=random(l.seed^99882), pick=a=>a[Math.floor(r()*a.length)];
     const list=[];
@@ -19,6 +19,7 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
         if(r()<.07)pair[1]=['mul',5];
       }
       if(i===0)pair=l.n===1?[['add',7],['mul',3]]:[number(),pick([ally(),effect()])];
+      if(pair[0][0]===pair[1][0])pair[1]=['power',35];
       if(r()<.5)pair.reverse();
       list.push({t:t-(i===0?1:0),options:pair.map(([kind,v])=>({kind,v,charge:0})),y:0});
     }
@@ -36,9 +37,10 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
       this.r=random(l.seed^1736);
       this.emit=emit;
       this.choices=gates(l);
-      this.time=0;this.next=0;this.x=this.target=0;
+      this.time=0;this.next=0;this.range=.241+.000091*n;this.x=this.target=0;
       this.units=[];this.shots=[];this.threats=[];this.drops=[];
       this.hero=save.hero;this.weapon=save.weapon;
+      this.relic=save.relic??-1;
       this.base=1+save.levels[0]*.07;
       this.rate=1+save.levels[1]*.02;
       this.maxHP=this.hp=100+save.levels[3]*8;
@@ -46,10 +48,22 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
       this.mage=0;this.eagle=0;this.guard=0;this.dwarf=0;
       this.skillMax=14-save.levels[4]*.4;
       this.skill=2;this.shield=0;this.frenzy=0;
-      this.shower=0; this.dmg=1; this.haste=1;
+      this.rainCount=0;this.rainTimer=0; this.dmg=1; this.haste=1;
       this.coins=0;this.kills=0;this.escapes=0;this.shot=0;this.volley=0;
       this.allyTimer=0;this.waveTimer=5;this.immunity=0;
       this.status='battle';this.boss=null;
+      switch(this.relic){
+        case 0:this.followers+=4;break;
+        case 1:this.guard++;break;
+        case 2:this.shield=9;break;
+        case 3:this.mage++;break;
+        case 4:this.maxHP+=40;this.hp=this.maxHP;break;
+        case 5:this.skillMax-=1.5;break;
+        case 6:this.haste+=.2;break;
+        case 7:this.eagle+=2;break;
+        case 8:this.dwarf+=2;this.dmg+=.14;break;
+        case 9:this.shield+=12;this.mage+=3;this.eagle+=3;break;
+      }
       this.spawn();this.activateGate();
     }
     static label=label;
@@ -58,12 +72,12 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
       const l=this.level;
       while(this.next<l.count&&this.schedule[this.next].t<=this.time+.32){
         const u=this.schedule[this.next++];
-        this.units.push({...u,y:.02+(this.next<5&&l.n<=4?.115:0),hp:u.life,max:u.life,
+        this.units.push({...u,y:u.t<0?.045-u.t*.109:.02,hp:u.life,max:u.life,
           speed:l.speed*troops[u.type][2],frost:0,freeze:0,dot:0,flash:0,attack:.66+this.r()*.7});
       }
-      if(this.next===l.count&&!this.boss&&this.time>=l.seconds+1){
-        const hp=(475+this.level.n*9.5)*[0,1,1.58,2.4][l.tier];
-        this.boss={boss:true,id:-1,x:0,y:.07,hp,max:hp,speed:.12,attack:1.7,frost:0,freeze:0,dot:0,flash:0,phase:0,open:hp*.045,reserve:hp*.02};
+      if(this.next===l.count&&!this.boss&&this.time>=l.seconds+1.6){
+        const hp=l.bossHP;
+        this.boss={boss:true,id:-1,x:0,y:.25,hp,max:hp,speed:.185,attack:1.7,frost:0,freeze:0,dot:0,flash:0,phase:0,open:hp*.045,reserve:hp*.02};
         this.units.push(this.boss);
         this.emit('boss',l.boss);
       }
@@ -82,13 +96,13 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
     }
     collect(o){
       const k=o.kind,v=o.v;
-      if(k==='mul')this.followers*=v;
+      if(k==='mul')this.followers=Math.max(1,this.followers)*v;
       if(k==='add')this.followers+=v;
       if(k==='drain')this.followers=Math.max(0,this.followers-v);
       if(k==='power')this.dmg+=v*.01;
       if(k==='speed')this.haste+=v*.01;
       if(k==='weapon'){this.weapon=v;this.dmg+=.18}
-      if(k==='rain')this.shower=4;
+      if(k==='rain'){this.rainCount+=100;this.rainTimer=0}
       if(k==='ward')this.shield+=v;
       if(k==='heal')this.hp=Math.min(this.maxHP,this.hp+v);
       if(['mage','eagle','guard','dwarf'].includes(k))this[k]+=v;
@@ -102,7 +116,7 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
       if(!['add','drain'].includes(o.kind))return;
       if(++o.charge>=3){
         o.charge=0;
-        if(o.kind==='drain'){if(--o.v===0)o.kind='add'}
+        if(o.kind==='drain'){if(--o.v===0){o.kind='add';o.v=1}}
         else o.v++;
       }
     }
@@ -164,6 +178,23 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
       const pattern=(u.phase+(t===3?l.chapter:l.n))%4;
       const angry=u.hp<u.max*.48;
       const delay=1.48-.00038*l.n-(angry?.13:0);
+      if(t===3&&u.phase%3===0){
+        // Each chapter lord opens with a distinct telegraphed attack.
+        const mark=(x,r,time=0,d=25)=>this.warn(x,r,delay+time,d,u);
+        switch(l.chapter){
+          case 0: mark(this.x,.41,0,33);break;
+          case 1: mark(-.52,.47);mark(.52,.47);break;
+          case 2: for(let i=0;i<4;i++)mark(-.72+.48*i,.24,i*.47);break;
+          case 3: mark(this.x,.27);mark(-this.x,.27,.68);mark(this.x,.27,1.3);break;
+          case 4: mark(0,.62,0,49);break;
+          case 5: mark(this.x<=0?-.44:.44,.52);mark(0,.44,.67);break;
+          case 6: for(const i of [-1,0,1])mark(i*.78,.21,0,29);break;
+          case 7: mark(-.64,.36);mark(0,.34,.65);mark(.64,.36,1.3);mark(0,.34,1.95);break;
+          case 8: mark(0,.48);mark(.71,.35,.9);mark(-.71,.35,.9);mark(0,.48,1.8);break;
+          case 9: for(let i=0;i<4;i++)mark(i%2?.46:-.46,.55,i*.74,37);break;
+        }
+        u.phase++;u.attack=3.45;return;
+      }
       if(pattern===0)this.warn(this.x,.33,delay,19+3*t,u);
       if(pattern===1){
         const gap=this.x<=0?.67:-.67;
@@ -204,7 +235,7 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
       u.frost-=dt;
       u.attack-=dt;
       if(u.boss){
-        u.y=Math.min(.395,u.y+dt*u.speed);
+        u.y=Math.min(.483,u.y+dt*u.speed);
         u.x=.49*Math.sin(this.time*(.68+this.level.tier*.09));
         if(u.attack<=0)this.bossAttack(u);
         return;
@@ -225,14 +256,14 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
       let best=null,score=Infinity;
       const lane=this.x+offset;
       for(const u of this.units){
-        if(u.hp<=0||u.y<.205&&!u.boss)continue;
+        if(u.hp<=0||u.y<this.range&&!u.boss)continue;
         const s=Math.abs(lane-u.x)*.37-u.y+(u.boss?.15:0)+(u.incoming>=u.hp?.8:0);
         if(s<score){score=s;best=u}
       }
       return best;
     }
     fire(u,d,kind,color,origin,offset=0){
-      const startX=clamp(this.x+offset,-.97,.97),startY=origin==='eagle'?.62:.788;
+      const startX=clamp(this.x+offset,-.97,.97),startY=origin==='sky'?.04:origin==='eagle'?.62:.788;
       const duration=.046+Math.hypot((u.x-startX)*.27,(startY-u.y))*.34;
       const shot={u,x:startX,y:startY,startX,startY,d,kind,color,origin,life:duration,max:duration};
       u.incoming=(u.incoming||0)+d;
@@ -242,8 +273,8 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
       const w=weapons[this.weapon],k=w[6],speed=w[3];
       const volley=w[4],strength=this.power()/speed;
       const count=Math.max(volley,Math.min(12,Math.ceil(this.followers/6)));
-      const total=this.shower>0?Math.max(count,14):count;
-      const damage=strength*(1+this.weapon*.04)*(k==='bow'&&this.volley%4===0?2:1)*(this.shower>0?3:1);
+      const total=count;
+      const damage=strength*(1+this.weapon*.04)*(k==='bow'&&this.volley%4===3?2:1);
       this.charge();
       this.volley++;
       for(let j=0;j<total;j++){
@@ -289,7 +320,7 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
       if(this.status!=='battle')return;
       this.time+=dt;
       this.x+=clamp(this.target-this.x,-2.8*dt,2.8*dt);
-      for(const k of ['skill','shield','shower','frenzy','immunity'])this[k]=Math.max(0,this[k]-dt);
+      for(const k of ['skill','shield','frenzy','immunity'])this[k]=Math.max(0,this[k]-dt);
       this.spawn();this.activateGate();
       if(this.level.n>1&&(this.waveTimer-=dt)<=0&&!this.boss){
         const l=this.level;
@@ -327,7 +358,17 @@ const Battle = (({clamp,stage,army,random,weapons,heroes,troops}) => {
       if(this.boss&&!this.units.length){this.status='won';return}
       this.shot=Math.max(this.shot-dt,-dt);
       this.allyTimer-=dt;
-      if(this.units.some(u=>u.y>=.205||u.boss)){
+      if(this.rainCount&&this.units.length){
+        this.rainTimer-=dt;
+        while(this.rainCount&&this.rainTimer<=0){
+          const u=this.choose(this.r()*1.7-.85);
+          if(!u){this.rainTimer=0;break}
+          this.rainCount--;
+          this.fire(u,this.power()*.08,'bow','#eaffad','sky',this.r()-.5);
+          this.rainTimer+=.04;
+        }
+      }
+      if(this.units.some(u=>u.y>=this.range||u.boss)){
         if(this.shot<=0)this.shoot();
         if(this.allyTimer<=0){
           this.allyTimer=.73;

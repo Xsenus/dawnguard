@@ -34,12 +34,14 @@ if(require.main===module){
  for(let n=1;n<=1000;n++){
    spend(s);
    s.weapon=weapons.findLastIndex(w=>w[1]<=n);
-   const b=simulate(n,s,true,1/30);
+   const b=simulate(n,s,true,1/60);
    if(b.status!=='won')lost.push(n);
    times+=b.time;stars+=b.hp/b.maxHP;maxEsc=Math.max(maxEsc,b.escapes);
    if(n<11||n%50===0||n===999)console.log(n,s.weapon,s.levels,b.kills,b.escapes,b.hp.toFixed(1),b.time.toFixed(1),b.followers,b.boss?.max);
-   s.gold+=stage(n).gold;
+   if(b.status==='won'&&!lost.length)b.finish(s);
+   else s.gold+=stage(n).gold;
  }
- console.log({lost:lost.length,first:lost.slice(0,40),time:times,health:stars/1000,maxEsc});
+ console.log({lost:lost.length,first:lost.slice(0,40),time:times,health:stars/1000,maxEsc,completed:s.stars.length});
+ if(lost.length)process.exitCode=1;
 }
 module.exports={spend,simulate};

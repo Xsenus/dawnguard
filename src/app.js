@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
   const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
-  const {heroes,weapons,upgrades,cost,regions,stage,clamp}=World;
+  const {heroes,weapons,relics,upgrades,cost,regions,stage,clamp}=World;
   const KEY='dawn.guards.save.v1';
   const icons={
     volume:'<path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/>',
@@ -22,7 +22,7 @@
   const coin=sprite(12);
   const el={home:$('#home'),arena:$('#arena'),paper:$('#paper'),modal:$('#modal'),field:$('#field'),cast:$('#cast')};
   let save=World.fresh(),level=1,match=null,screen='home',currentChapter=0,focusId=0;
-  let soundOn=true,playing='',unlockedAudio=false,paused=false,pressed=new Set(),back=null,pending=false;
+  let lastAudio, soundOn=true,playing='',unlockedAudio=false,paused=false,pressed=new Set(),back=null,pending=false;
   let toastId,lootId,prevCounter='',lastTouch=0,skillButton=el.cast.querySelector('b');
   function toast(msg){
     const t=$('#toast');t.style.display='block';t.textContent=msg;clearTimeout(toastId);
@@ -56,6 +56,7 @@
     if(!unlockedAudio)return;
     let key=match?.boss&&match.status==='battle'?'siege':'dawn';
     if(!save.music||!soundOn||document.hidden||paused)key='';
+    if(paused||!soundOn||!save.fx||document.hidden)for(const item of Object.values(clips))item.audio.pause();
     if(playing===key&&(!key||!music[key].paused))return;
     if(playing)music[playing].pause();
     playing=key;
@@ -102,7 +103,7 @@
       cells+=btn('pickLevel',n+(stars?'<small>'+'★'.repeat(stars)+'</small>':''),(i%10?'':'elite ')+(n===level?'chosen':''),'data-id="'+n+'" aria-label="Уровень '+n+(i===100?' · супербосс':i%10?'':' · вождь')+'" '+(n>save.next?'disabled':''));
     }
     const l=stage(level),same=l.chapter===currentChapter;
-    const info=same?'Уровень '+level+' · '+World.modes[l.mode]+' · '+l.count+' врагов<br><strong>'+['','Босс','Вождь','Супербосс'][l.tier]+' — '+l.boss+'</strong>':'Победите в битве '+currentChapter*100+', чтобы открыть рубеж';
+    const info=same?'Уровень '+level+' · '+World.modes[l.mode]+' · Враги — '+l.count+'<br><strong>'+['','Босс','Вождь','Супербосс'][l.tier]+' — '+l.boss+'</strong>':'Победите в битве '+currentChapter*100+', чтобы открыть рубеж';
     modal('map','Кампания','<div class="maphead">'+btn('prev',icon('left'),'round','aria-label="Назад" '+(currentChapter===0?'disabled':''))+'<div><h3>'+ (currentChapter+1)+' · '+chapter[0]+'</h3><p class="hint">'+save.stars.length+' / 1 000 битв пройдено</p></div>'+btn('nextChapter',icon('right'),'round','aria-label="Вперёд" '+(currentChapter===9?'disabled':''))+'</div><p>'+chapter[4]+'</p><div class="mapgrid">'+cells+'</div><p class="details">'+info+'</p><div class="actions">'+btn('front','К текущему уровню')+(same?btn('start','В бой · '+level,'action primary'):'')+'</div>');
   }
   function select(kind,id){
@@ -120,7 +121,12 @@
       const lv=save.levels[i],price=cost(i,lv);
       return '<div class="lineitem">'+sprite(art)+'<div>'+name+' · '+lv+'<small>'+note+'</small></div>'+btn('buy',lv===max?'Макс.':coin+amount(price),'action primary','aria-label="Улучшить '+name+'" data-id="'+i+'" '+(lv===max||price>save.gold?'disabled':''))+'</div>';
     }).join('');
-    modal('forge','Кузница','<div class="inline">'+coin+amount(save.gold)+'</div><p>Улучшения действуют на всех героев во всех битвах.</p><div class="column">'+list+'</div>');
+    modal('forge','Кузница','<div class="inline">'+coin+amount(save.gold)+'</div><p>Улучшения действуют на всех героев во всех битвах.</p><div class="column">'+list+'</div><div class="actions">'+btn('treasury',sprite(13)+'Реликвии · '+Math.floor(save.stars.length/100)+' / 10')+'</div>');
+  }
+  function treasury(){
+    const total=Math.floor(save.stars.length/100);
+    const html=relics.map(([name,desc,art],i)=>btn('relic',sprite(art)+'<b>'+name+'</b><small>'+(i>=total?'За уровень '+(i+1)*100:save.relic===i?'✓ Надето':'Надеть')+'</small><small>'+desc+'</small>',i===save.relic?'chosen':'','data-id="'+i+'" '+(i>=total?'disabled':''))).join('');
+    modal('treasury','Реликвии','<p>Побеждайте супербоссов в конце каждого рубежа. В бой можно взять одну реликвию.</p><div class="collection treasures">'+html+'</div><div class="actions">'+btn('forge','К улучшениям')+'</div>');
   }
   function settings(){
     const list=[['music','Музыка'],['fx','Звуки боя'],['shake','Тряска камеры'],['tips','Подсказки в бою']].map(([k,t])=>btn('toggle',t+'<i></i>','setting','role="switch" aria-checked="'+save[k]+'" data-key="'+k+'"')).join('');
@@ -149,12 +155,20 @@
   }
   function event(k,v){
     Paint.fx(k,v,match,save.shake);
-    if(k==='shot')play('bow',.105);
+    if(k==='shot'){
+      if(['blast','rift','stun','flame'].includes(v))play('blast',.135);
+      else if(v==='chain'||v==='ice')play('pick',.063);
+      else play('bow',.115);
+    }
     if(k==='hurt'||k==='breach')play('hit',.24);
-    if(k==='gate'){play('pick',.36);showLoot(Battle.label(v).join(' '))}
+    if(k==='gate'){
+      play('pick',.36);
+      const [val,key]=Battle.label(v);
+      showLoot(v.kind==='weapon'?key+' · +18% урона':key+' '+val);
+    }
     if(k==='coin'){play('pick',.2);showLoot('+'+v.v+' золота')}
     if(k==='skill'){play('blast',.58);showLoot(v[3])}
-    if(k==='boss'){play('roar',.75);syncMusic();showLoot(['','Босс','Вождь','Супербосс'][match.level.tier]+' · '+v,1600)}
+    if(k==='boss'){play('roar',.75);syncMusic();showLoot('')}
     if(k==='fall')play('blast',.68);
   }
   let frameTime=0,acc=0;
@@ -165,7 +179,8 @@
     pending=false;
     match=new Battle(level,save,event);pressed.clear();paused=false;prevCounter='';
     Paint.clear();hideModal();el.arena.hidden=false;el.home.hidden=true;
-    const h=heroes[save.hero];
+    const h=heroes[save.hero];skillButton.textContent='';el.cast.disabled=false;
+    $('#arena').classList.remove('duel');
     $('#vitals').innerHTML=face(save.hero)+'<div><b id="hp"></b><div class="bar"><i id="life"></i></div></div>';
     el.cast.querySelector('i').outerHTML=sprite(h[6]);
     el.cast.querySelector('small').textContent=h[3];el.cast.title=h[4];
@@ -186,13 +201,14 @@
     write('subLevel',(b.boss?'Финальная битва':World.modes[l.mode]+' · '+b.next+' / '+l.count));
     if(b.boss){
       $('#bossHp').hidden=b.boss.hp<=0;
-      write('bossTitle',l.boss);
+      $('#arena').classList.toggle('duel',b.boss.hp>0);
+      write('bossTitle',['','Босс','Вождь','Супербосс'][l.tier]+' · '+l.boss);
       $('#bossHp i').style.width=Math.max(0,b.boss.hp/b.boss.max*100)+'%';
     }
-    const totals=[b.weapon,b.followers,b.mage,b.eagle,b.guard,b.dwarf,Math.ceil(b.shield),Math.ceil(b.shower)];
+    const totals=[b.weapon,b.followers,b.mage,b.eagle,b.guard,b.dwarf,Math.ceil(b.shield),b.rainCount];
     const counter=totals.join();
     if(counter!==prevCounter){
-      $('#squad').innerHTML='<span title="'+weapons[b.weapon][0]+'">'+sprite(b.weapon)+'</span>'+totals.slice(1).map((count,i)=>!count?'':'<span title="'+['Лучники','Маги','Орлы','Рыцари','Гномы','Щит','Град стрел'][i]+'">'+(i>4?sprite(i===5?14:9):sprite([0,4,9,5,7][i],'guard'))+amount(count)+(i>4?' с':'')+'</span>').join('');
+      $('#squad').innerHTML='<span title="'+weapons[b.weapon][0]+'">'+sprite(b.weapon)+'</span>'+totals.slice(1).map((count,i)=>!count?'':'<span title="'+['Лучники','Маги','Орлы','Рыцари','Гномы','Щит','Град стрел'][i]+'">'+(i>4?sprite(i===5?14:9):sprite([0,4,9,5,7][i],i===2?'guard eagle':'guard'))+amount(count)+(i===5?' с':'')+'</span>').join('');
       prevCounter=counter;
     }
     const val=b.skill>0?String(Math.ceil(b.skill)):'';
@@ -217,12 +233,13 @@
     if(!a)return;
     store();syncMusic();
     const final=level===1000&&a.won;
-    const rewards=a.first?[...heroes.filter(h=>h[2]===level+1),...weapons.filter(w=>w[1]===level+1)].map(h=>'<p>Открыто · <strong>'+h[0]+'</strong></p>').join(''):'';
+    const rewards=a.first?[...heroes.filter(h=>h[2]===level+1),...weapons.filter(w=>w[1]===level+1)].map(h=>'<p>Награда · <strong>'+h[0]+'</strong></p>').join(''):'';
     play(a.won?'pick':'roar',.53);
     const title=final?'Рассвет вернулся':a.won?level%100===0?'Рубеж спасён':'Победа':'Рубеж пал';
     const stats='<p>Уровень '+level+' · '+b.level.region[0]+'</p>'+(a.won?'<div class="rating"><span>'+'★'.repeat(a.stars)+'</span>'+'★'.repeat(3-a.stars)+'</div>':'<p>Уклоняйтесь от атак и усиливайте отряд в кузнице.</p>')+'<p>Побеждено врагов — '+b.kills+'<br>Прорывов — '+b.escapes+'</p><div class="inline rewards">'+coin+' +'+a.gold+'</div>'+rewards;
+    const prize=a.first&&level%100===0?'<p>'+sprite(relics[b.level.chapter][2])+' Получена реликвия <strong>'+relics[b.level.chapter][0]+'</strong></p>':'';
     const story=final?'<p>Пали цепи вечной ночи. Десять земель свободны, и над Изумрудным перевалом взошло солнце. Вы завершили все 1 000 битв!</p>':'';
-    modal('results',title,story+stats+'<div class="column">'+(a.won&&!final?btn('advance','Дальше · Уровень '+(level+1),'action primary'):'')+btn('retry','Ещё раз',a.won?'action':'action primary')+btn('forge','Кузница')+btn('home','Главное меню')+'</div>',true,false);
+    modal('results',title,story+stats+prize+'<div class="column">'+(a.won&&!final?btn('advance','Дальше · Уровень '+(level+1),'action primary'):'')+btn('retry','Ещё раз',a.won?'action':'action primary')+btn('forge','Кузница')+btn('home','Главное меню')+'</div>',true,false);
   }
   function close(){
     if(screen==='pause')resume();
@@ -246,7 +263,12 @@
       case 'pause':pause();break;
       case 'resume':resume();break;
       case 'sound':
-        soundOn=!soundOn;save.music=soundOn;save.fx=soundOn;store();syncMusic();break;
+        if(soundOn){
+          lastAudio=[save.music,save.fx];
+          save.music=save.fx=false;
+        }else [save.music,save.fx]=lastAudio??[true,true];
+        soundOn=save.music||save.fx;
+        store();syncMusic();break;
       case 'settings':settings();break;
       case 'toggle':{
         const key=node.dataset.key;save[key]=!save[key];soundOn=save.music||save.fx;
@@ -267,8 +289,12 @@
       case 'equip':
         if(screen==='heroes')save.hero=focusId;else save.weapon=focusId;
         store();home();break;
+      case 'treasury':treasury();break;
+      case 'relic':
+        if(id>=Math.floor(save.stars.length/100))break;
+        save.relic=id===save.relic?-1:id;store();treasury();play('pick',.3);break;
       case 'forge':
-        if(screen==='results'&&match.status==='settled')back=()=>{level=save.next;home()};
+        if(screen==='results'&&match.status==='settled')back=()=>{if(match.hp>0)level=Math.min(level+1,1000);home()};
         forge();break;
       case 'buy':{
         const lv=save.levels[id],price=cost(id,lv);
@@ -288,6 +314,8 @@
   }
   el.field.addEventListener('pointerdown',e=>{el.field.setPointerCapture(e.pointerId);pointer(e)});
   el.field.addEventListener('pointermove',pointer);
+  // Button taps must not drag the hero when a second finger casts a spell.
+  el.cast.addEventListener('pointerdown',e=>e.stopPropagation());
   window.addEventListener('keydown',e=>{
     if(e.code==='Escape'){
       if(e.repeat)return;

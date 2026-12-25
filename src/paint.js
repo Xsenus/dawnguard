@@ -19,7 +19,7 @@ const Paint=(()=>{
       el.width=Math.round(W*ratio);el.height=Math.round(H*ratio);
       ct.setTransform(ratio,0,0,ratio,0,0);
     }
-    unit=Math.min(W*.139,H*.088);
+    unit=Math.min(W*.134,H*.094);
     zoom=Math.max(1,Math.min(1.47,1.58-W/H*.37));
     cached='';
   }
@@ -36,7 +36,7 @@ const Paint=(()=>{
   const screenY=y=>y*H;
   const half=y=>Math.min((.087+y*.337)*W*zoom,W*.491);
   const screenX=(x,y)=>W/2+x*half(y);
-  const scale=y=>.39+.74*y;
+  const scale=y=>.48+.65*y;
   function background(b){
     const l=b.level;
     if(cached!==l.n){
@@ -141,8 +141,8 @@ const Paint=(()=>{
   function friends(b){
     const y=.836,x=screenX(b.x,y),sy=screenY(y),s=unit;
     const amount=Math.min(46,b.followers), cols=Math.min(10,Math.ceil(Math.sqrt(amount*2)));
-    const step=Math.min(unit*.53,W*.48/cols);
-    const base=World.clamp(x,cols*step/2+8,W-cols*step/2-8);
+    const step=Math.min(unit*.53,W*.48/Math.max(1,cols));
+    const base=World.clamp(x,Math.max(cols*step/2+8, W/2-half(.9)+cols*step*.45),Math.min(W-cols*step/2-8,W/2+half(.9)-cols*step*.45));
     const ink=World.heroes[b.hero][7];
     c.lineWidth=2;oval(x,sy,s*.51,s*.15,ink,true);
     for(let i=0;i<amount;i++){
@@ -168,7 +168,7 @@ const Paint=(()=>{
     }
     const label=String(b.followers+1+b.mage+b.eagle+b.dwarf+b.guard);
     const f=clampSize(s*.26,14,24);
-    const ty=sy-s*1.48;
+    const ty=sy-s*1.46;
     const tw=label.length*f*.7+19;
     c.lineWidth=1;c.strokeStyle='#ffdb81';c.fillStyle='#092a34ec';c.beginPath();c.roundRect(x-tw/2,ty-f*.7,tw,f*1.4,6);c.fill();c.stroke();
     words(label,x,ty,f);
@@ -178,12 +178,14 @@ const Paint=(()=>{
     const x=screenX(p.x,p.y),y=screenY(p.y)-unit*scale(p.y)*.48;
     const dx=x-screenX(p.u.x,p.u.y),dy=y-(screenY(p.u.y)-unit*.38);
     const d=Math.hypot(dx,dy)||1;
-    const size=unit*.39;
+    const size=unit*.44;
     const grad=c.createLinearGradient(x,y,x+dx*size/d,y+dy*size/d);
     grad.addColorStop(0,p.color);grad.addColorStop(1,p.color+'00');
     line(x,y,x+dx*size/d,y+dy*size/d,grad,Math.max(2,unit*.053));
-    if(['moon','bounce','stun'].includes(p.kind)&&p.origin==='hero'){
-      c.save();c.translate(x,y);c.rotate(b.time*18);tile('relics',b.weapon,0,size*.38,size*.76);c.restore();
+    if(p.kind==='flame'&&p.origin==='hero'){
+      light(x,y,size*.7,'#ff560d',.92);tile('relics',11,x,y+size*.3,size*.7);
+    }else if(['moon','bounce','stun'].includes(p.kind)&&p.origin==='hero'){
+      c.save();c.translate(x,y);c.rotate(b.time*18);tile('relics',({moon:8,bounce:2,stun:7})[p.kind],0,size*.38,size*.76);c.restore();
     }else{
       light(x,y,unit*.13,p.color,.84);oval(x,y,2.4,2.4,'#ffffe8');
     }
