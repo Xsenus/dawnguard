@@ -27,6 +27,10 @@ const Sound = (() => {
     glacier: [9.97, 0.74],
     briar: [8.52, 0.49],
     sabre: [15.26, 0.49],
+    anchor: [13.947, 0.82],
+    wing: [7.942, 0.38],
+    prism: [10.054, 0.76],
+    katana: [12.565, 0.57],
     fan: [18.25, 0.78],
     trident: [9.96, 0.97],
     glaive: [12.59, 0.66],
@@ -85,6 +89,10 @@ const Sound = (() => {
     'ice',
     'briar',
     'sun',
+    'tide',
+    'eagle',
+    'prism',
+    'quake',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -258,6 +266,10 @@ const Sound = (() => {
         glacier: 1.19,
         briar: 0.68,
         sabre: 1.46,
+        anchor: 0.7,
+        wing: 1.28,
+        prism: 1.46,
+        katana: 1.23,
         fan: 1.41,
         trident: 0.64,
         glaive: 1.43,
@@ -328,6 +340,10 @@ const Sound = (() => {
     glacier: 0.15,
     briar: 0.15,
     sabre: 0.14,
+    anchor: 0.14,
+    wing: 0.18,
+    prism: 0.13,
+    katana: 0.12,
     fan: 0.13,
     trident: 0.17,
     glaive: 0.15,
@@ -362,6 +378,18 @@ const Sound = (() => {
     const x = b.x;
     const variance = () => 0.95 + Math.random() * 0.1;
     switch (k) {
+      case 'signal':
+        play('tick', 0.17, v, 1, 'signal', 0.75);
+        break;
+      case 'beacon':
+        play('pick', 0.34, x, 1, 'beacon', 1.3);
+        break;
+      case 'thunder':
+        play('chain', 0.31, x, 0.24, 'thunder', 0.72);
+        break;
+      case 'dive':
+        play('pierce', 0.23, v.x, 0.49, 'dive', 0.8);
+        break;
       case 'wallReady':
         play('forge', 0.18, x, 0.5, 'wallReady', 1.45);
         break;

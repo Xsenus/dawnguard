@@ -52,6 +52,13 @@ async function test() {
     await page.goto(root + '/');
     await page.waitForSelector('#profile[data-state=online]');
     await page.click('[data-act=shop]');
+    if (!process.argv.includes('--bundle') && !process.argv.includes('--journey')) {
+      const silence = page.waitForResponse((r) => r.url().endsWith('/api/ad/quiet'));
+      await page.click('[data-act=quietToday]');
+      assert.equal((await silence).status(), 200);
+      await page.waitForSelector('.ad-control span');
+      assert.ok((await (await page.request.get(root + '/api/shop')).json()).quietUntil > Date.now());
+    }
     const bundle = process.argv.includes('--bundle');
     const travel = process.argv.includes('--journey');
     const sku = travel ? 'journey' : bundle ? 'guild' : 'map';
@@ -91,6 +98,27 @@ async function test() {
       assert.equal((await (await page.request.get(root + '/api/shop')).json()).ad, null);
     }
     assert.deepEqual(await rights(), [sku]);
+    if (sku === 'map') {
+      await page.click('[data-act=order][data-id="0"]');
+      assert.match(await page.textContent('.discount'), /40 ₽/);
+      await page.fill('#purchase input', 'qa@example.org');
+      await page.click('#purchase button');
+      await page.getByText('Return', { exact: true }).click();
+      await page.waitForSelector('.offers');
+      assert.equal(fields.OutSum, '40.00');
+      assert.equal(JSON.parse(decodeURIComponent(fields.Receipt)).items[0].sum, 40);
+      assert.deepEqual(await rights(), ['map']);
+      const { OutSum, InvId, Shp_order } = fields;
+      const SignatureValue = createHash('sha256')
+        .update([OutSum, InvId, env.DAWN_RK_TEST_PASSWORD2, 'Shp_order=' + Shp_order].join(':'))
+        .digest('hex');
+      const reply = await page.request.post(root + '/api/payment/result', {
+        form: { OutSum, InvId, Shp_order, SignatureValue },
+      });
+      assert.equal(await reply.text(), 'OK' + InvId);
+      await page.waitForSelector('.offer [data-act=perks].primary');
+      assert.deepEqual(await rights(), ['ads', 'map']);
+    }
     assert.deepEqual(errors, []);
     console.log(sku, 'Mocked payment form, browser return, delayed notification and refresh passed.');
   } finally {

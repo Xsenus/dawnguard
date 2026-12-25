@@ -2676,3 +2676,122 @@ body.low #modal {
     flex-wrap: wrap;
   }
 }
+.sprite.storm,
+.face.storm {
+  background-image: url('assets/storm.webp');
+  background-size: 400% 417%;
+}
+.face.storm {
+  border: 0;
+  box-shadow: none;
+}
+#paper .heroes .face.storm {
+  border-radius: 50%;
+}
+.sprite.storm {
+  background-size: 400% 427%;
+  background-position: var(--px) 65%;
+}
+#paper .discount {
+  color: #ffdc91;
+  font-weight: 600;
+}
+@media (min-width: 930px) {
+  .heroes {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+  .weapons {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+  }
+  #paper .seals {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+.ad-control {
+  text-align: center;
+  font-size: 13px;
+  color: #a7f1cf;
+  margin: 10px auto 15px;
+}
+.ad-control button {
+  min-height: 36px;
+  max-width: 100%;
+  white-space: normal;
+  font-size: 13px;
+}
+.filter-kit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 8px auto 12px;
+}
+.filter-kit button {
+  padding: 6px clamp(8px, 2vw, 20px);
+  min-height: 32px;
+  font:
+    500 13px Golos,
+    sans-serif;
+  color: #c2d2cd;
+  border-radius: 4px;
+  border: 1px solid transparent;
+}
+.filter-kit [aria-pressed='true'] {
+  border-color: #c49a58;
+  color: #ffdf9a;
+  background: linear-gradient(#60492d82, #2d2822ba);
+}
+#paper .collection.latest {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  max-width: 670px;
+  margin-inline: auto;
+}
+@media (min-width: 741px) {
+  #paper .collection.latest .sprite,
+  #paper .collection.latest .face {
+    width: min(90%, 12vh, 113px);
+  }
+  #paper .collection.latest b {
+    font-size: 14px;
+  }
+  #paper .collection.latest button {
+    padding: 10px 4px;
+    gap: 7px;
+  }
+}
+@media (max-width: 440px) {
+  #paper .collection.latest {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #paper .collection.latest .sprite,
+  #paper .collection.latest .face {
+    width: clamp(54px, 9vh, 85px);
+  }
+  #paper .collection.latest b {
+    font-size: 13px;
+  }
+  #paper .collection.latest small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 360px) {
+  .filter-kit button {
+    padding: 5px 6px;
+    font-size: 12px;
+  }
+}
+@media (min-width: 930px) and (max-height: 820px) {
+  #paper:has(.heroes, .weapons) .filter-kit {
+    margin: 3px auto 7px;
+  }
+  #paper .heroes .face {
+    width: min(90%, 8.6vh, 72px);
+    margin-bottom: 2px;
+  }
+  #paper .weapons .sprite {
+    width: clamp(32px, 5.4vh, 46px);
+  }
+  #paper .weapons small {
+    font-size: 10px;
+  }
+}

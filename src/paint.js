@@ -24,32 +24,36 @@ const Paint = (() => {
   }
   let generation = 0;
   const heroSheet = (id) =>
-    id >= 20
-      ? 'zenith'
-      : id >= 16
-        ? 'eclipse'
-        : id >= 12
-          ? 'ascendants'
-          : id >= 8
-            ? 'sentinels'
-            : id >= 4
-              ? 'mythic'
-              : 'guard';
+    id >= 24
+      ? 'storm'
+      : id >= 20
+        ? 'zenith'
+        : id >= 16
+          ? 'eclipse'
+          : id >= 12
+            ? 'ascendants'
+            : id >= 8
+              ? 'sentinels'
+              : id >= 4
+                ? 'mythic'
+                : 'guard';
   const heroCell = (id) => (id >= 8 ? 4 + (id % 4) : id >= 4 ? id - 4 : id + 12);
   const weaponSheet = (id) =>
-    id >= 28
-      ? 'zenith'
-      : id >= 24
-        ? 'eclipse'
-        : id >= 20
-          ? 'ascendants'
-          : id >= 16
-            ? 'sentinels'
-            : id >= 12
-              ? 'mythic'
-              : 'relics';
+    id >= 32
+      ? 'storm'
+      : id >= 28
+        ? 'zenith'
+        : id >= 24
+          ? 'eclipse'
+          : id >= 20
+            ? 'ascendants'
+            : id >= 16
+              ? 'sentinels'
+              : id >= 12
+                ? 'mythic'
+                : 'relics';
   // Match the exact loan, hero and gate rolls for this battle, including older checkpoints.
-  function sheets(level, save = {}, version = 5, practice = false) {
+  function sheets(level, save = {}, version = 6, practice = false) {
     const l = World.stage(level);
     const weapon = level > save.next ? World.expedition(level, version).weapon : save.weapon;
     const requested = new Set([
@@ -65,7 +69,7 @@ const Paint = (() => {
       }
     return requested;
   }
-  async function prepare(level, save = {}, version = 5, practice = false) {
+  async function prepare(level, save = {}, version = 6, practice = false) {
     const request = ++generation;
     const requested = sheets(level, save, version, practice);
     await Promise.all([...requested].map(load));
@@ -249,13 +253,18 @@ const Paint = (() => {
             '#87feff',
             '#ff5478',
             '#95c5ff',
+            '#59ffe1',
+            '#fff195',
+            '#d7a2ff',
+            '#98cfff',
           ][l.chapter - 10]
         : l.chapter === 4
           ? '#e1faff'
           : l.chapter === 3
             ? '#aeff82'
             : '#ffd788';
-    const falling = [1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29].includes(l.chapter);
+    if (reduced.matches) return;
+    const falling = [1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33].includes(l.chapter);
     // Stagger the twinkle of four groups. One fill per group instead of per spark.
     for (let phase = 0; phase < 4; phase++) {
       c.globalAlpha = 0.35 + 0.26 * Math.sin((phase * Math.PI) / 2 + b.time * 2);
@@ -264,10 +273,17 @@ const Paint = (() => {
         const [x, y, r] = motes[i];
         const cx = x * W + 14 * Math.sin(b.time * 0.81 + r * 3);
         const cy = H * ((y + b.time * 0.034 * r) % 1) * (falling ? 1 : -1) + (falling ? 0 : H);
-        c.moveTo(cx + r, cy);
-        c.arc(cx, cy, r, 0, Math.PI * 2);
+        if (l.chapter === 33) c.rect(cx, cy, 1, r * 6);
+        else if (l.chapter === 30) {
+          c.moveTo(cx + r * 2, cy);
+          c.arc(cx, cy, r * 2, 0, Math.PI * 2);
+        } else c.rect(cx - r * 0.8, cy - r * 0.8, r * 1.6, r * 1.6);
       }
-      c.fill();
+      if (l.chapter === 30) {
+        c.strokeStyle = c.fillStyle;
+        c.lineWidth = 1;
+        c.stroke();
+      } else c.fill();
     }
     c.globalAlpha = 1;
   }
@@ -280,6 +296,7 @@ const Paint = (() => {
     ascendants: 80,
     eclipse: 96,
     zenith: 112,
+    storm: 128,
   };
   // Most soldiers occupy a small number of physical pixels. Cache one
   // antialiased raster per size band and draw it at native scale on the hot path.
@@ -341,10 +358,15 @@ const Paint = (() => {
       cell = i.width / n;
     let h = cell,
       sy = Math.floor(idx / n) * cell;
-    if (sheet === 'eclipse' || sheet === 'zenith') {
+    if (sheet === 'eclipse' || sheet === 'zenith' || sheet === 'storm') {
       const row = Math.floor(idx / 4);
       // The four painted rows have slightly different heights.
-      const bounds = sheet === 'zenith' ? [0, 0.24, 0.497, 0.725, 1] : [0, 0.236, 0.502, 0.732, 1];
+      const bounds =
+        sheet === 'storm'
+          ? [0, 0.241, 0.498, 0.734, 1]
+          : sheet === 'zenith'
+            ? [0, 0.24, 0.497, 0.725, 1]
+            : [0, 0.236, 0.502, 0.732, 1];
       sy = bounds[row] * i.height;
       h = (bounds[row + 1] - bounds[row]) * i.height;
     }
@@ -580,6 +602,7 @@ const Paint = (() => {
   }
   function bossSheet(l) {
     if (l.tier !== 3 || l.chapter === 9) return 'horde';
+    if (l.chapter >= 30) return 'storm';
     if (l.chapter >= 26) return 'zenith';
     return l.chapter >= 22
       ? 'eclipse'
@@ -627,6 +650,10 @@ const Paint = (() => {
               '#46faff',
               '#ff1c5e',
               '#506dff',
+              '#11fada',
+              '#ffd285',
+              '#c967ff',
+              '#ff421a',
             ][l.chapter - 14] || '#ff7300';
       light(x, y - s * 0.48, s * 0.78, aura, 0.52);
     }
@@ -840,6 +867,8 @@ const Paint = (() => {
     reaper: 19,
     briar: 22,
     sabre: 23,
+    anchor: 24,
+    katana: 27,
   };
   function shot(p, b) {
     const x = screenX(p.x, p.y),
@@ -855,6 +884,7 @@ const Paint = (() => {
       c.save();
       c.translate(x, y);
       const turn =
+        p.kind === 'anchor' ||
         p.kind === 'briar' ||
         p.kind === 'reaper' ||
         p.kind === 'fan' ||
@@ -869,26 +899,48 @@ const Paint = (() => {
       c.rotate(turn);
       light(0, 0, size * 0.8, p.color, 0.62);
       tile(
-        special >= 20
-          ? 'zenith'
-          : special >= 16
-            ? 'eclipse'
-            : special >= 12
-              ? 'ascendants'
-              : special >= 8
-                ? 'sentinels'
-                : 'mythic',
-        special >= 20 ? special - 12 : special >= 16 ? special - 8 : special >= 12 ? special - 4 : special,
+        special >= 24
+          ? 'storm'
+          : special >= 20
+            ? 'zenith'
+            : special >= 16
+              ? 'eclipse'
+              : special >= 12
+                ? 'ascendants'
+                : special >= 8
+                  ? 'sentinels'
+                  : 'mythic',
+        special >= 24
+          ? special - 16
+          : special >= 20
+            ? special - 12
+            : special >= 16
+              ? special - 8
+              : special >= 12
+                ? special - 4
+                : special,
         0,
         size * 0.46,
         size * 0.92,
       );
       c.restore();
-    } else if (p.kind === 'glacier') {
+    } else if (p.kind === 'wing') {
+      const tx = (dx / d) * size,
+        ty = (dy / d) * size;
+      for (const side of [-1, 1])
+        line(
+          x - tx * 0.22,
+          y - ty * 0.22,
+          x + tx * 0.55 + side * ty * 0.22,
+          y + ty * 0.55 - side * tx * 0.22,
+          '#fffbc9',
+          2,
+        );
+    } else if (p.kind === 'glacier' || p.kind === 'prism') {
       c.save();
       c.translate(x, y);
       c.rotate(Math.atan2(dy, dx));
-      c.fillStyle = '#beffff';
+      c.fillStyle = p.kind === 'prism' ? '#ffcdff' : '#beffff';
       c.beginPath();
       c.moveTo(-size * 0.68, 0);
       c.lineTo(0, -size * 0.16);
@@ -896,8 +948,8 @@ const Paint = (() => {
       c.lineTo(0, size * 0.16);
       c.closePath();
       c.fill();
-      line(-size * 0.55, 0, size * 0.7, 0, '#2cbcfb', 2);
-      light(0, 0, size * 0.65, '#70ffff', 0.66);
+      line(-size * 0.55, 0, size * 0.7, 0, p.kind === 'prism' ? '#a367ff' : '#2cbcfb', 2);
+      light(0, 0, size * 0.65, p.color, 0.66);
       c.restore();
     } else if (p.kind === 'mortar' || p.kind === 'cannon') {
       light(x, y, size * 0.8, '#ff6c26');
@@ -999,6 +1051,27 @@ const Paint = (() => {
       ring(b.x, 0.82, '#ffc752', 2.45);
       burst(b.x, 0.79, '#fff088', 18);
     }
+    if (event === 'beacon') {
+      burst(b.x, 0.79, '#55ffe3', 28);
+      ring(b.x, 0.81, '#ffffb0', 2.4);
+    }
+    if (event === 'dive') {
+      particles.push({ dive: true, x: v.x, y: v.y, life: 0.46, max: 0.46 });
+      burst(v.x, v.y, '#ffc946', 16);
+    }
+    if (event === 'thunder') {
+      for (const x of [-0.65, 0, 0.65]) {
+        particles.push({
+          zap: true,
+          from: { x: -x * 0.3, y: 0.1 },
+          to: { x, y: 0.81 },
+          color: '#fff1d7',
+          life: 0.32,
+          max: 0.32,
+        });
+        burst(x, 0.71, '#ff553b', 12);
+      }
+    }
     if (event === 'wall') {
       for (let j = -4; j <= 4; j++) burst(j * 0.21, 0.755, '#82fff3', 9);
       ring(b.x, 0.8, '#befffa', 4);
@@ -1042,7 +1115,21 @@ const Paint = (() => {
         lastBoss = u;
         lastSpark = b.time;
       }
-      if (['ice', 'blast', 'stun', 'rift', 'flame', 'mortar', 'sickle', 'cannon', 'sabre'].includes(p.kind))
+      if (
+        [
+          'ice',
+          'blast',
+          'stun',
+          'rift',
+          'flame',
+          'mortar',
+          'sickle',
+          'cannon',
+          'sabre',
+          'anchor',
+          'prism',
+        ].includes(p.kind)
+      )
         ring(u.x, u.y, p.color, 0.74);
       burst(u.x, u.y - 0.019, p.color, 3);
     }
@@ -1381,6 +1468,163 @@ const Paint = (() => {
       line(X, Y - r * 0.78, X, Y + r * 0.78, '#fff5cd', 3);
     }
   }
+  // Keep the signal above the gate, anchored to the same contact line as the player.
+  function signal(b) {
+    const fire = b.beacon,
+      first = b.beacons % 2 === 0;
+    const hue = first ? '#ffdf78' : '#c6a2ff';
+    const x = screenX(fire.x, 0.823),
+      y = screenY(0.823),
+      r = Math.max(16, unit * 0.38);
+    const ready = fire.life <= 2.4;
+    const lift = ready || reduced.matches ? 0 : (fire.life - 2.4) * r * 1.6;
+    const cy = y - lift - r * 1.03;
+    c.save();
+    c.lineWidth = 2;
+    oval(x, y, half(0.823) * (b.engraving === 9 ? 0.34 : 0.17), r * 0.3, hue, true);
+    light(x, cy, r * 1.7, hue, ready ? 0.72 : 0.39);
+    oval(x, cy, r, r, '#0c1826e9');
+    oval(x, cy, r, r, '#a57f48', true);
+    c.strokeStyle = ready ? '#93ffda' : '#ffeba0';
+    c.lineWidth = 3.5;
+    c.beginPath();
+    c.arc(x, cy, r + 2, -Math.PI / 2, Math.PI * 2 * Math.min(1, fire.life / 2.4) - Math.PI / 2);
+    c.stroke();
+    tile('guard', first ? 9 : 4, x, cy + r * 0.82, r * 1.68);
+    caption('+2', x, cy + r * 0.82, Math.max(13, r * 0.56), r * 1.9);
+    c.restore();
+  }
+  function currents(b) {
+    c.save();
+    const t = reduced.matches ? 0 : b.time;
+    const x = screenX(b.anchorX, 0.55),
+      y = screenY(0.55);
+    if (b.eddy > 0) {
+      const size = Math.min(unit * 2.7, W * 0.31);
+      c.translate(x, y);
+      c.scale(1, 0.52);
+      c.globalCompositeOperation = 'lighter';
+      light(0, 0, size, '#04aaad', 0.5);
+      c.globalAlpha = Math.min(0.75, b.eddy);
+      for (let j = 0; j < 6; j++) {
+        c.beginPath();
+        for (let i = 0; i < 32; i++) {
+          const a = (j * Math.PI) / 3 + t * 2.6 - i * 0.075,
+            r = size * (0.1 + 0.029 * i);
+          c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        c.strokeStyle = j % 2 ? '#24dbd8' : '#a2ffe4';
+        c.lineWidth = j % 2 ? 4 : 2;
+        c.stroke();
+      }
+    }
+    if (b.reflection > 0) {
+      const px = screenX(b.anchorX, 0.79),
+        py = screenY(0.79) - unit * 0.46;
+      const active = b.x * b.anchorX <= 0 && Math.abs(b.x - b.anchorX) > 0.05;
+      c.translate(px, py);
+      c.globalAlpha = active ? 1 : 0.64;
+      light(0, 0, unit * 1.1, '#aa26ff', active ? 0.95 : 0.5);
+      c.translate(0, unit * 0.09 * Math.sin(t * 5));
+      facet(unit * 0.5, '#c176ff');
+      if (active) line(0, 0, screenX(b.x, 0.79) - px, 0, '#debaff8c', 2);
+    }
+    if (b.arcs && b.thunder > 0) {
+      const px = screenX(-b.bank * 0.61, 0.81),
+        py = screenY(0.81);
+      for (let i = 0; i < b.arcs; i++) {
+        const sx = px + (i - (b.arcs - 1) / 2) * 14;
+        line(sx + 4, py - 16, sx - 3, py, '#ff7953', 5);
+        line(sx - 3, py, sx + 3, py - 2, '#fffcad', 3);
+        line(sx + 3, py - 2, sx - 4, py + 12, '#ff7953', 5);
+      }
+    }
+    c.restore();
+  }
+  function facet(r, col) {
+    for (const s of [-1, 1]) {
+      c.beginPath();
+      c.moveTo(0, -r);
+      c.lineTo(s * 0.5 * r, 0);
+      c.lineTo(0, r);
+      c.closePath();
+      c.fillStyle = s === 1 ? col : '#fff1ff';
+      c.fill();
+    }
+  }
+  function drawStormSpell(spell, t) {
+    const x = screenX(spell.x, 0.48),
+      y = screenY(0.48),
+      r = unit * (1.45 + Math.min(t, 0.42) * 2.1);
+    c.save();
+    c.translate(x, y);
+    c.globalCompositeOperation = 'source-over';
+    if (spell.hero === 24) {
+      for (let j = 0; j < 7; j++) {
+        const a = t * 3 + (j * Math.PI * 2) / 7;
+        c.save();
+        c.translate(Math.cos(a) * r, Math.sin(a) * r * 0.58);
+        c.rotate(a);
+        light(0, 0, unit * 0.7, '#17ffc0', 0.55);
+        tile('storm', 8, 0, unit * 0.47, unit * 0.96);
+        c.restore();
+      }
+    } else if (spell.hero === 25) {
+      for (const s of [-1, 1]) {
+        c.save();
+        c.scale(s, 1);
+        for (let j = 0; j < 13; j++) {
+          c.save();
+          c.translate(r * (0.18 + j * 0.066), r * (0.32 - 0.09 * j + Math.sin(j * 0.24 + t * 6) * 0.18));
+          c.rotate(0.39 + j * 0.048);
+          const length = r * (0.45 - j * 0.014);
+          c.beginPath();
+          c.moveTo(0, -length * 0.85);
+          c.quadraticCurveTo(-0.53 * length, 0.24 * length, 0.05 * length, length);
+          c.quadraticCurveTo(0.36 * length, 0.18 * length, 0, -length * 0.85);
+          c.fillStyle = j % 2 ? '#fff5bf' : '#ffce67';
+          c.fill();
+          c.lineWidth = 1.5;
+          c.strokeStyle = '#9f4b24';
+          c.stroke();
+          line(0, -length * 0.74, 0, length * 0.7, '#fffada', 2);
+          c.restore();
+        }
+        c.restore();
+      }
+      light(0, 0, r * 0.8, '#ff9900', 0.7);
+      tile('guard', 9, 0, r * 0.46, r);
+    } else if (spell.hero === 26) {
+      c.rotate(t * 1.8);
+      for (let j = 0; j < 10; j++) {
+        c.rotate(Math.PI / 5);
+        c.save();
+        c.translate(0, -r);
+        light(0, 0, unit * 0.85, '#8f3bff', 0.85);
+        facet(unit * 0.5, spell.col);
+        c.restore();
+      }
+    } else {
+      c.globalCompositeOperation = 'lighter';
+      c.rotate(-0.63 + t * 0.3);
+      for (const s of [-1, 1]) {
+        c.rotate(Math.PI);
+        for (let j = 0; j < 3; j++) {
+          c.lineWidth = (3 - j) * 3;
+          c.strokeStyle = j === 1 ? '#fff5b4' : '#ff3826';
+          c.beginPath();
+          c.ellipse(0, 0, r * (1.56 - 0.1 * j), r * 0.5, 0, t * 3, t * 3 + 2.7);
+          c.stroke();
+        }
+        for (let j = 0; j < 9; j++) {
+          const dx = Math.cos(t * 3 + j * 0.26) * r * 1.5,
+            dy = Math.sin(t * 3 + j * 0.26) * r * 0.5;
+          light(dx, dy, unit * 0.59, '#ff3e10', 0.7);
+        }
+      }
+    }
+    c.restore();
+  }
   function magic(dt) {
     if (!cast) return;
     const t = (cast.age += dt);
@@ -1394,7 +1638,8 @@ const Paint = (() => {
     const sx = screenX(cast.x, 0.83),
       sy = screenY(0.83);
     c.globalAlpha = Math.min(1, (1.06 - t) * 3);
-    if (cast.hero >= 20) {
+    if (cast.hero >= 24) drawStormSpell(cast, t);
+    else if (cast.hero >= 20) {
       drawZenithSpell(cast, sx, sy, t);
     } else if (cast.hero >= 16) {
       drawEclipseSpell(cast, sx, sy, t);
@@ -1700,6 +1945,7 @@ const Paint = (() => {
     if (shakes > 0) c.translate((Math.random() - 0.5) * 24 * shakes, (Math.random() - 0.5) * 24 * shakes);
     background(b);
     if (b.iceTime > 0) frostTrail(b);
+    if (b.eddy > 0 || b.reflection > 0 || b.thunder > 0) currents(b);
     for (const a of b.threats) threat(a, b);
     aftermath(dt);
     for (const u of b.units) layers[Math.min(95, Math.max(0, (u.y * 112) | 0))].push(u);
@@ -1729,6 +1975,7 @@ const Paint = (() => {
     if (b.hp <= 0) fallTime = Math.min(1, fallTime + dt / 0.6);
     if (b.wallTime > 0) wallWave(b);
     friends(b);
+    if (b.beacon) signal(b);
     magic(dt);
     c.globalCompositeOperation = 'lighter';
     let live = 0;
@@ -1763,6 +2010,12 @@ const Paint = (() => {
         c.globalAlpha = k * 0.32;
         c.fillStyle = p.col;
         c.fillRect(0, 0, W, H);
+      } else if (p.dive) {
+        const sy = screenY(p.y),
+          x = screenX(p.x, p.y);
+        line(screenX(p.x, 0.07), screenY(0.07), x, sy, '#ffaa30', 11 * k);
+        line(screenX(p.x, 0.07), screenY(0.07), x, sy, '#fffad4', 3 * k);
+        tile('guard', 9, x, sy + unit * 0.25, unit * 0.85);
       } else if (p.blade) {
         const x = screenX(p.x, p.y),
           y = screenY(p.y);
