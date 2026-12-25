@@ -106,10 +106,15 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     query(
       'SELECT wins,last,COALESCE(shown,0) as shown, COALESCE(until_ms,0) AS until_ms FROM ad_pacing LEFT JOIN ad_daily USING(player) LEFT JOIN ad_quiet USING(player) WHERE player=?',
     ).get(id);
-  function due(id) {
+  const savedState = (id) => JSON.parse(query('SELECT state FROM players WHERE id=?').get(id).state);
+  function due(id, state) {
     if (!ad || !id) return false;
     const stat = pacing(id);
-    return !!stat && stat.until_ms <= Date.now() && World.dueAd(stat, Date.now());
+    return (
+      !!stat &&
+      stat.until_ms <= Date.now() &&
+      World.dueAd(stat, Date.now(), World.starsOf(state || savedState(id)))
+    );
   }
   function canShow(id) {
     if (!ad) return false;
@@ -120,7 +125,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   function claim(id) {
     if (!ad) return null;
     return atomic(() => {
-      if (!due(id) || !canShow(id)) return null;
+      if (!canShow(id) || !due(id)) return null;
       const stat = World.adShown(pacing(id), Date.now());
       query('UPDATE ad_pacing SET wins=0,last=? WHERE player=?').run(stat.last, id);
       query(
@@ -131,13 +136,30 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   }
   // Only a settled payment grants the second-item discount. Campaign discounts are separate.
   // Never count a free milestone, another account, or an earlier refunded order.
+  // Completed campaign stages only. A replay or a borrowed expedition cannot move this tier.
+  function gearQuote(state) {
+    const rates = [
+      [0, 149, 129],
+      [100, 139, 109],
+      [500, 119, 89],
+      [1000, 99, 69],
+      [1500, 69, 39],
+      [2000, 59, 39],
+      [3500, 39, 39],
+      [4500, 19, 39],
+    ];
+    const [completed, arms, heroes] = rates.findLast(([n]) => state.stars.length >= n);
+    // Keep either purchase order equal to the combined offer, with at least 10 ₽ left to pay.
+    return { completed, arms, heroes, guild: arms + heroes - Math.min(59, arms - 10, heroes - 10) };
+  }
   function catalog(id, state) {
     if (!id) return World.products;
     const orders = query(
       "SELECT sku, price, status FROM orders WHERE player=? AND mode=? AND status IN ('paid','pending')",
     ).all(id, ledger);
     // The authenticated save determines the discount, even for first-time buyers.
-    const progress = state || JSON.parse(query('SELECT state FROM players WHERE id=?').get(id).state);
+    const progress = state || savedState(id);
+    const gear = gearQuote(progress);
     const offer = World.heartOffer(progress);
     const travel = World.travelOffer(progress);
     return World.products.map((item) => {
@@ -178,13 +200,26 @@ function setup(db, atomic, fail, { env = {}, origin }) {
           },
         ];
       }
-      const bundle = World.products.find((p) => World.bundles[p[0]]?.includes(sku));
-      if (!bundle) return item;
-      const credit = orders.find((o) => o.status === 'paid' && World.bundles[bundle[0]].includes(o.sku));
-      if (!credit) return item;
-      const price = Math.max(1, bundle[3] - credit.price);
-      if (price >= item[3]) return item;
-      return [sku, item[1], item[2], price, item[4], { bundle: bundle[1], discount: item[3] - price }];
+      if (!['arms', 'heroes', 'guild'].includes(sku)) return item;
+      const companion = sku === 'heroes' ? 'arms' : 'heroes';
+      const paidPartner = sku !== 'guild' && orders.some((o) => o.sku === companion && o.status === 'paid');
+      const rate = gear[sku];
+      const discount = paidPartner ? gear.arms + gear.heroes - gear.guild : 0;
+      const price = rate - discount;
+      if (price === item[3]) return item;
+      return [
+        sku,
+        item[1],
+        item[2],
+        price,
+        item[4],
+        {
+          completed: gear.completed,
+          levelDiscount: item[3] - rate,
+          bundle: paidPartner ? World.products.find((p) => p[0] === 'guild')[1] : null,
+          discount,
+        },
+      ];
     });
   }
   function options(id) {

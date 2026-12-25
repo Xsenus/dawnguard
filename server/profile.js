@@ -70,7 +70,7 @@ function openProfiles(file, options = {}) {
     return {
       ...row,
       rights,
-      adDue: !World.access(state, rights, 'ads') && shop.due(id),
+      adDue: !World.access(state, rights, 'ads') && shop.due(id, state),
       state,
       checkpoint: JSON.parse(row.checkpoint),
     };
@@ -168,9 +168,13 @@ function openProfiles(file, options = {}) {
       if (snapshot.duplicate) return snapshot;
       if (!run || typeof run.id !== 'string' || (kind === 'fight' && run.id !== op.id)) fail(400, 'replay');
       if (sql('SELECT id FROM commands WHERE player=? AND id=?').get(id, run.id)) fail(409, 'finished');
+      // Personal records and expedition medals are only needed to settle a completed run.
+      const state =
+        kind === 'checkpoint' ? { ...snapshot.state, records: {}, expeditions: {} } : snapshot.state;
       result = await pool.run({
+        player: id,
         run,
-        state: snapshot.state,
+        state,
         rights: snapshot.rights,
         checkpoint: kind === 'checkpoint',
       });

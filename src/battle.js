@@ -137,7 +137,7 @@ const Battle = (({
     }
   }
   class Combat {
-    constructor(n, save, emit = () => {}, version = 10) {
+    constructor(n, save, emit = () => {}, version = 11) {
       const l = (this.level = stage(n));
       this.away = n > save.next;
       this.version = version;
@@ -204,19 +204,21 @@ const Battle = (({
           this.range,
           0.8 -
             l.speed *
-              (n > 4600
-                ? 2.23
-                : n > 4200
-                  ? 2.08
-                  : save.weapon < 16
-                    ? 2.12
-                    : n > 3800
-                      ? 1.94
-                      : n > 3400
-                        ? 1.77
-                        : n > 3000
-                          ? 1.57
-                          : 1.41),
+              (n > 5000
+                ? 2.36
+                : n > 4600
+                  ? 2.23
+                  : n > 4200
+                    ? 2.08
+                    : save.weapon < 16
+                      ? 2.12
+                      : n > 3800
+                        ? 1.94
+                        : n > 3400
+                          ? 1.77
+                          : n > 3000
+                            ? 1.57
+                            : 1.41),
         );
       this.x = this.target = 0;
       this.units = [];
@@ -250,6 +252,24 @@ const Battle = (({
       this.longest = 0;
       this.startWeapon = save.weapon;
       this.minWeapon = weaponFloor(n);
+      this.echoEnabled = version >= 11 && n >= 30;
+      this.echoLife = this.echoX = this.echoFlash = this.echoBeam = this.twins = this.orbitBoost = 0;
+      this.reefTime =
+        this.reefX =
+        this.astralTimer =
+        this.hunt =
+        this.leaps =
+        this.huntSide =
+        this.leapTime =
+          0;
+      this.jewels =
+        this.rubyTime =
+        this.rubyFlash =
+        this.rubyBase =
+        this.skyTime =
+        this.skyX =
+        this.catchDelay =
+          0;
       this.iceWave =
         this.sunGate =
         this.parries =
@@ -270,6 +290,10 @@ const Battle = (({
       this.status = 'battle';
       this.boss = null;
       switch (this.relic) {
+        case 51:
+          this.eagle = 6;
+          this.chargeWall(3);
+          break;
         case 47:
           this.mage = 4;
           this.shield = 3;
@@ -489,6 +513,27 @@ const Battle = (({
       if (this.relic === 42) this.hp = Math.min(this.maxHP, this.hp + 0.15 * this.maxHP);
       this.emit('interrupt', this.boss);
     }
+    echoReady() {
+      return this.echoLife > 1e-8 && abs(this.x - this.echoX) >= 0.55;
+    }
+    // Move away from a planted shield to cover two lanes with a single shot.
+    echoShot(power) {
+      this.twins++;
+      this.echoBeam = this.echoX;
+      this.echoFlash = 0.75;
+      this.echoLife = 0;
+      if (this.engraving === 20) {
+        this.chargeWall(2);
+        this.addLight(40);
+      }
+      if (this.relic === 52) this.hp = Math.min(this.maxHP, this.hp + 0.2 * this.maxHP);
+      for (const u of this.units)
+        if (u.hp > 0 && abs(u.x - this.echoBeam) <= this.dawnWidth) {
+          if (!u.boss && this.engraving === 19) u.freeze = Math.max(u.freeze, 2);
+          this.damage(u, power * (this.engraving === 19 ? 1 : 0.75), 'skill');
+        }
+      this.emit('twin', this.echoBeam);
+    }
     dawnShot() {
       if (!this.canDawn()) return false;
       this.light = 0;
@@ -504,6 +549,7 @@ const Battle = (({
       const power = this.power() * 3;
       this.emit('dawn', this.dawnX);
       this.interruptBoss();
+      if (this.echoReady()) this.echoShot(power);
       for (const u of this.units)
         if (u.hp > 0 && abs(u.x - this.dawnX) <= this.dawnWidth) {
           if (!u.boss && this.engraving === 11) u.freeze = Math.max(u.freeze, 2);
@@ -574,6 +620,12 @@ const Battle = (({
           u.y = Math.max(0.02, u.y - (empowered ? 0.32 : 0.16));
           if (this.relic === 33) u.freeze = Math.max(u.freeze, 2);
         }
+      if (this.echoEnabled) {
+        this.echoLife = 6;
+        this.echoX = this.x;
+      }
+      if (this.weapon === 55) this.orbitBoost = 6;
+      if (this.relic === 50) this.overdrive = Math.max(3, this.overdrive);
       this.emit('wall', this.walls);
       if (precise) {
         this.parries++;
@@ -704,7 +756,7 @@ const Battle = (({
         [
           1.65, 1.25, 1.45, 2, 1.6, 2.4, 1.25, 1.65, 1.42, 1.8, 1.25, 1.6, 1.5, 1.4, 1.6, 1.25, 1.55, 1.5,
           1.6, 1.7, 1.45, 1.5, 1.6, 1.25, 1.35, 1.45, 1.45, 1.5, 1.38, 1.56, 1.45, 1.55, 1.37, 1.45, 1.52,
-          1.4, 1.39, 1.46, 1.55, 1.42, 1.42, 1.48, 1.38, 1.46,
+          1.4, 1.39, 1.46, 1.55, 1.42, 1.42, 1.48, 1.38, 1.46, 1.39, 1.49, 1.36, 1.43,
         ][h];
       if (this.engraving === 4) this.resonance = Math.max(5, this.resonance);
       if (this.relic === 36) this.hp = Math.min(this.maxHP, this.hp + this.maxHP * 0.12);
@@ -713,6 +765,30 @@ const Battle = (({
       if (this.relic === 49) {
         this.rainCount += 20;
         this.shield += 4;
+      }
+      if (this.relic === 53) {
+        this.addLight(30);
+        this.chargeWall(1);
+      }
+      if (h === 44) {
+        this.reefTime = 6;
+        this.reefX = this.x;
+        this.astralTimer = 0;
+      }
+      if (h === 45) {
+        this.hunt = 8;
+        this.huntSide = abs(this.x) >= 0.45 ? Math.sign(this.x) : 0;
+        this.leaps = 0;
+      }
+      if (h === 46) {
+        this.rubyTime = 7;
+        this.rubyBase = this.kills;
+        this.jewels = 0;
+      }
+      if (h === 47) {
+        this.skyTime = 8;
+        this.skyX = 0.76;
+        this.catchDelay = this.astralTimer = 0;
       }
       if (h === 40) {
         this.tolls = 3;
@@ -1159,6 +1235,24 @@ const Battle = (({
             mark(this.x * 0.56, 0.36, 1.6, 50);
             mark(-this.x * 0.56, 0.44, 2.4, 50);
             break;
+          case 50:
+            mark(this.x, 0.39, 0, 57);
+            mark(0, 0.52, 0.76, 60);
+            for (const sign of [-1, 1]) mark(sign * 0.63, 0.36, 1.58, 58);
+            mark(this.x, 0.4, 2.4, 61);
+            break;
+          case 51:
+            for (const [j, gap] of [-0.38, 0.26, -0.18, 0.4].entries())
+              for (const sign of [-1, 1]) mark(gap + sign * 0.62, 0.4, 0.8 * j, 60);
+            break;
+          case 52:
+            for (const [j, x] of [0.33, -0.33, 0.4, -0.4, 0.18].entries()) mark(x, 0.59, 0.78 * j, 62);
+            break;
+          case 53:
+            for (const [j, x] of [0.76, 0.48, 0.68, 0.56].entries())
+              for (const sign of [-1, 1]) mark(sign * x, 0.32, 0.82 * j, 62);
+            mark(0, 0.56, 3.38, 66);
+            break;
           case 46:
             for (const [j, x] of [this.x, -this.x, this.x, -this.x].entries()) mark(x, 0.41, j * 0.77, 56);
             break;
@@ -1266,7 +1360,9 @@ const Battle = (({
             break;
         }
         u.phase++;
-        u.attack = 3.45;
+        // The last antler burst hits 3.38 s after the opening strike. Leave a
+        // full movement window before the next pattern can close its safe lane.
+        u.attack = l.chapter >= 50 ? 4.18 : 3.45;
         return;
       }
       if (pattern === 0) this.warn(this.x, 0.33, delay, 19 + 3 * t, u);
@@ -1302,7 +1398,8 @@ const Battle = (({
         }
       }
       u.phase++;
-      u.attack = 3.45 - 0.29 * t - (angry ? 0.45 : 0);
+      // Each new stage shortens the gap between attacks, never the warning time.
+      u.attack = 3.45 - 0.29 * t - (angry ? 0.45 : 0) - Math.max(0, l.n - 5000) * 0.00072;
     }
     fight(u, dt) {
       if (u.boss) {
@@ -1377,6 +1474,7 @@ const Battle = (({
       shot.startY = startY;
       shot.d = d;
       shot.kind = kind;
+      shot.whirl = kind === 'reef' && this.volley % 3 === 0;
       shot.toll = kind === 'bell' && this.volley % 4 === 0;
       shot.surge = kind === 'trident' && this.volley % 3 === 0;
       shot.hook = kind === 'anchor' && this.volley % 4 === 0;
@@ -1415,6 +1513,13 @@ const Battle = (({
           this.fox--;
         }
       }
+      if (k === 'chakram' && proc % 4 === 0)
+        for (const side of [-1, 1]) {
+          const u = this.choose(side * 0.71);
+          if (u) this.fire(u, strength * 0.58, k, w[5], 'sky', side * 0.88 - this.x);
+        }
+      if (k === 'shamshir' && proc % 4 === 0) this.chargeWall(1);
+      if (k === 'orbit' && proc % 5 === 0) this.addLight(6);
       if (this.spirits) this.foxFire(this.spirits-- % 2 ? 1 : -1, strength);
       if (k === 'bell' && proc % 4 === 0) this.addLight(5);
       if (k === 'kitsune' && proc % 3 === 0) {
@@ -1481,6 +1586,8 @@ const Battle = (({
         (this.rally > 0 ? 1.25 : 1) *
         ((k === 'corona' || k === 'sabre') && proc % 5 === 0 ? 2 : 1) *
         (this.sunGate > 0 && abs(this.x - this.sunX) <= 0.34 ? 1.5 : 1) *
+        (k === 'shamshir' && proc % 4 === 0 ? 3 : 1) *
+        (k === 'orbit' && this.orbitBoost > 0 ? 2 : 1) *
         (k === 'daystar' && this.shield > 0 ? 2 : 1) *
         (k === 'jade' && this.moving > 0 ? 2 : 1) *
         (k === 'katana' && this.moving > 0 ? 1.35 : 1) *
@@ -1537,38 +1644,41 @@ const Battle = (({
       const k = p.kind,
         d =
           p.d *
-          (k === 'iceaxe' && u.frost > 0
-            ? 3
-            : k === 'kitsune' && u.dot > 0
-              ? 2
-              : k === 'chrono' && u.freeze > 0
+          (k === 'reef' && u.frost > 0
+            ? 2
+            : k === 'iceaxe' && u.frost > 0
+              ? 3
+              : k === 'kitsune' && u.dot > 0
                 ? 2
-                : k === 'magma' && u.dot > 0
-                  ? 3
-                  : k === 'brine' && u.frost > 0
-                    ? 2
-                    : k === 'raven' && u.hp < u.max * 0.5
-                      ? 3
-                      : k === 'ember' && u.type === 1
+                : k === 'chrono' && u.freeze > 0
+                  ? 2
+                  : k === 'magma' && u.dot > 0
+                    ? 3
+                    : k === 'brine' && u.frost > 0
+                      ? 2
+                      : k === 'raven' && u.hp < u.max * 0.5
                         ? 3
-                        : k === 'luna' && u.frost > 0
-                          ? 2
-                          : k === 'anchor' && u.type === 1
+                        : k === 'ember' && u.type === 1
+                          ? 3
+                          : k === 'luna' && u.frost > 0
                             ? 2
-                            : k === 'wing' && (u.type === 2 || u.type === 3)
-                              ? 3
-                              : k === 'prism' && u.crystal
+                            : k === 'anchor' && u.type === 1
+                              ? 2
+                              : k === 'wing' && (u.type === 2 || u.type === 3)
                                 ? 3
-                                : k === 'glacier' && u.frost > 0
+                                : k === 'prism' && u.crystal
                                   ? 3
-                                  : k === 'fan' && u.dot > 0
-                                    ? 2
-                                    : k === 'reaper' && u.hp <= u.max * 0.35
-                                      ? 4
-                                      : k === 'cleaver' && u.hp <= u.max * 0.5
-                                        ? 3
-                                        : 1);
+                                  : k === 'glacier' && u.frost > 0
+                                    ? 3
+                                    : k === 'fan' && u.dot > 0
+                                      ? 2
+                                      : k === 'reaper' && u.hp <= u.max * 0.35
+                                        ? 4
+                                        : k === 'cleaver' && u.hp <= u.max * 0.5
+                                          ? 3
+                                          : 1);
       if (k === 'foxfire' || k === 'iceaxe' || p.toll) this.solsticeHit(u, p, d);
+      if (k === 'shamshir' || p.whirl) this.celestialHit(u, p, d);
       if (p.flood && !u.boss) {
         u.frost = 1.6;
         u.x = clamp(u.x * 1.35, -0.93, 0.93);
@@ -1630,6 +1740,8 @@ const Battle = (({
       if (k === 'ice') u.frost = 2;
       if (k === 'stun' && !u.boss) u.freeze = 0.75;
       const chain =
+        k === 'orbit' ||
+        k === 'chakram' ||
         k === 'daystar' ||
         k === 'bell' ||
         k === 'comet' ||
@@ -1643,64 +1755,72 @@ const Battle = (({
         k === 'bounce' ||
         k === 'moon';
       let left =
-        k === 'daystar'
-          ? 14
-          : k === 'bell' || k === 'iceaxe' || k === 'kitsune'
-            ? 13
-            : k === 'comet'
-              ? 13
-              : k === 'raven' || p.flood || p.honey
-                ? 12
-                : k === 'folio'
-                  ? 10
-                  : p.lunar || p.scorch
-                    ? 12
-                    : p.arc
+        k === 'orbit'
+          ? 16
+          : k === 'chakram'
+            ? 15
+            : k === 'reef' || k === 'shamshir'
+              ? 14
+              : k === 'daystar'
+                ? 14
+                : k === 'bell' || k === 'iceaxe' || k === 'kitsune'
+                  ? 13
+                  : k === 'comet'
+                    ? 13
+                    : k === 'raven' || p.flood || p.honey
                       ? 12
-                      : p.shrapnel
-                        ? 14
-                        : k === 'briar'
-                          ? 9
-                          : k === 'sabre'
-                            ? 11
-                            : k === 'tempest'
-                              ? 8
-                              : k === 'cleaver'
-                                ? 11
-                                : k === 'corona'
-                                  ? 10
-                                  : k === 'mortar'
-                                    ? 12
-                                    : k === 'halo'
-                                      ? 5
-                                      : k === 'chain'
-                                        ? this.level.n > 3800
-                                          ? 8
-                                          : 4
-                                        : k === 'pierce'
-                                          ? 6
-                                          : chain
-                                            ? this.level.n > 1400
-                                              ? 5
-                                              : 2
-                                            : 8;
+                      : k === 'folio'
+                        ? 10
+                        : p.lunar || p.scorch
+                          ? 12
+                          : p.arc
+                            ? 12
+                            : p.shrapnel
+                              ? 14
+                              : k === 'briar'
+                                ? 9
+                                : k === 'sabre'
+                                  ? 11
+                                  : k === 'tempest'
+                                    ? 8
+                                    : k === 'cleaver'
+                                      ? 11
+                                      : k === 'corona'
+                                        ? 10
+                                        : k === 'mortar'
+                                          ? 12
+                                          : k === 'halo'
+                                            ? 5
+                                            : k === 'chain'
+                                              ? this.level.n > 3800
+                                                ? 8
+                                                : 4
+                                              : k === 'pierce'
+                                                ? 6
+                                                : chain
+                                                  ? this.level.n > 1400
+                                                    ? 5
+                                                    : 2
+                                                  : 8;
       // Tight formations in the final four realms grant the original weapons a wider burst.
-      const support = this.level.n > 4200 && this.weapon < 16;
-      if (support) left = Math.max(12, left);
+      const support = this.level.n > 5000 ? this.weapon < 48 : this.level.n > 4200 && this.weapon < 16;
+      if (support) left = Math.max(this.level.n > 5000 ? 14 : 12, left);
       const radius2 =
-        (k === 'iceaxe' || k === 'kitsune'
-          ? 0.62
-          : support
-            ? 0.69
-            : chain
-              ? 0.65
-              : p.shrapnel
-                ? 0.61
-                : k === 'mortar'
-                  ? 0.54
-                  : k === 'rift'
-                    ? 0.55
-                    : 0.39) ** 2;
+        (k === 'reef' || k === 'shamshir'
+          ? 0.64
+          : k === 'iceaxe' || k === 'kitsune'
+            ? 0.62
+            : support
+              ? 0.69
+              : chain
+                ? 0.65
+                : p.shrapnel
+                  ? 0.61
+                  : k === 'mortar'
+                    ? 0.54
+                    : k === 'rift'
+                      ? 0.55
+                      : 0.39) ** 2;
       let from = u;
       const group = this.units;
       for (let j = 0; j < group.length; j++) {
@@ -1709,6 +1829,7 @@ const Battle = (({
         if (k === 'pierce' && !support ? abs(v.x - u.x) > 0.17 || v.y > u.y : dist2(v, from) > radius2)
           continue;
         if (k === 'foxfire' || k === 'iceaxe' || p.toll) this.solsticeHit(v, p, d);
+        if (k === 'shamshir' || p.whirl) this.celestialHit(v, p, d);
         if (p.flood && !v.boss) {
           v.frost = 1.6;
           v.x = clamp(v.x * 1.35, -0.93, 0.93);
@@ -1858,6 +1979,85 @@ const Battle = (({
       let best = null;
       for (const u of this.units) if (u.hp > 0 && (!best || u.hp > best.hp)) best = u;
       this.marked = best;
+    }
+    celestialHit(u, p, d) {
+      if (p.whirl) {
+        if (!u.boss) {
+          u.x += (p.startX - u.x) * 0.38;
+          u.frost = 1.8;
+        }
+      } else {
+        u.dot += 0.28 * d;
+        u.burn = 2;
+      }
+    }
+    celestialSkills(dt) {
+      if (this.reefTime > 0) {
+        this.reefTime -= dt;
+        for (const u of this.units)
+          if (!u.boss && abs(u.x - this.reefX) < 0.53) u.x += (this.reefX - u.x) * Math.min(1, dt * 1.8);
+        if ((this.astralTimer -= dt) <= 0 && this.reefTime > 1e-8) {
+          this.astralTimer += 1;
+          let hit = false;
+          for (const u of this.units)
+            if (u.hp > 0 && abs(u.x - this.reefX) < 0.32) {
+              this.damage(u, this.power() * 0.66, 'skill');
+              hit = true;
+            }
+          if (hit) this.hp = Math.min(this.maxHP, this.hp + this.maxHP * 0.03);
+        }
+      }
+      if (this.leapTime > 0) this.leapTime -= dt;
+      if (this.hunt > 0) {
+        this.hunt -= dt;
+        if (abs(this.x) >= 0.45 && Math.sign(this.x) !== this.huntSide) {
+          if (this.huntSide) {
+            this.leapTime = 0.52;
+            this.addLight(20);
+            this.emit('pounce', this.x);
+            for (const u of this.units)
+              if (u.hp > 0) {
+                if (!u.boss) u.y = Math.max(0.02, u.y - 0.14);
+                this.damage(u, this.power() * 0.9, 'skill');
+              }
+            if (++this.leaps === 3) this.hunt = 0;
+          }
+          this.huntSide = Math.sign(this.x);
+        }
+      }
+      if (this.rubyFlash > 0) this.rubyFlash -= dt;
+      if (this.rubyTime > 0) {
+        this.rubyTime -= dt;
+        if (this.kills - this.rubyBase >= 12 && this.rubyFlash <= 0) {
+          this.rubyBase += 12;
+          this.rubyFlash = 0.42;
+          this.hp = Math.min(this.maxHP, this.hp + this.maxHP * 0.05);
+          for (const u of this.units)
+            if (u.hp > 0) {
+              u.dot += this.power() * 0.39;
+              u.burn = 2;
+            }
+          this.emit('ruby', this.x);
+          if (++this.jewels === 6) this.rubyTime = 0;
+        }
+      }
+      if (this.skyTime > 0) {
+        this.skyTime -= dt;
+        this.skyX = 0.76 * Math.cos((8 - this.skyTime) * Math.PI * 0.75);
+        this.catchDelay -= dt;
+        if (abs(abs(this.x) - abs(this.skyX)) < 0.14 && this.catchDelay <= 0) {
+          this.shield += 1;
+          this.addLight(10);
+          this.catchDelay = 1;
+          this.emit('starcatch', this.x);
+        }
+        if ((this.astralTimer -= dt) <= 0 && this.skyTime > 1e-8) {
+          this.astralTimer += 0.5;
+          for (const u of this.units)
+            if (u.hp > 0 && abs(abs(u.x) - abs(this.skyX)) <= 0.27)
+              this.damage(u, this.power() * 0.68, 'skill');
+        }
+      }
     }
     solsticeHit(u, p, d) {
       if (p.kind === 'foxfire') {
@@ -2180,6 +2380,20 @@ const Battle = (({
         if (type === 49)
           for (const [j, x] of [0, 0.62, 0, -0.62].entries())
             this.warn(x * side, 0.49, 1.32 + j * 0.74, 50, null);
+        if (type === 50) {
+          this.warn(this.x, 0.32, 1.24, 49, null);
+          for (const q of [-1, 1]) this.warn(q * 0.57, 0.34, 2.15, 49, null);
+          this.warn(0, 0.36, 3.05, 50, null);
+        }
+        if (type === 51)
+          for (const [j, gap] of [-0.27, 0.27, 0].entries())
+            for (const q of [-1, 1]) this.warn(gap * side + q * 0.61, 0.37, 1.28 + j * 0.88, 51, null);
+        if (type === 52)
+          for (const [j, x] of [-0.41, 0.4, -0.31].entries())
+            this.warn(x * side, 0.55, 1.34 + j * 0.8, 52, null);
+        if (type === 53)
+          for (const [j, x] of [-0.61, 0, 0.61, 0].entries())
+            this.warn(x * side, 0.46, 1.31 + j * 0.74, 53, null);
         this.emit('hazard', this.level.hazard);
       }
     }
@@ -2258,7 +2472,11 @@ const Battle = (({
       if (this.shatter > 0) this.shatter -= dt;
       if (this.parryTime > 0) this.parryTime -= dt;
       if (this.sunGate > 0) this.sunGate -= dt;
-      if (this.hero >= 40) this.solsticeSkills(dt);
+      if (this.echoLife > 0) this.echoLife = Math.max(0, this.echoLife - dt);
+      if (this.echoFlash > 0) this.echoFlash -= dt;
+      if (this.orbitBoost > 0) this.orbitBoost -= dt;
+      if (this.hero >= 44) this.celestialSkills(dt);
+      else if (this.hero >= 40) this.solsticeSkills(dt);
       else if (this.hero >= 36) this.astralSkills(dt);
       else if (this.hero >= 32) this.groveSkills(dt);
       else if (this.hero >= 28) this.moonSkills(dt);

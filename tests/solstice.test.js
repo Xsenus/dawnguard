@@ -29,7 +29,7 @@ test('completed 1.11 campaign advances to 4601 and legacy expedition preserves i
   assert.equal(past.relic, 45);
   const s = W.fresh(),
     run = Replay.create(4600, s, randomUUID());
-  assert.equal(run.v, 10);
+  assert.equal(run.v, 11);
   const restore = (r) => Replay.restore(r, s, undefined, ['map']);
   assert.equal(restore({ ...run, v: 9 }).startWeapon, 47);
   assert.equal(restore(run).startWeapon, 51);

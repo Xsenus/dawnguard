@@ -14,7 +14,7 @@ const Replay = (({ Battle, World }) => {
     ];
   }
   function create(n, s, id) {
-    return { v: 10, n, id, setup: setup(s), steps: 0, moves: [] };
+    return { v: 11, n, id, setup: setup(s), steps: 0, moves: [] };
   }
   function step(b, run, cast, wall = false, dawn = false) {
     const actions = (cast ? 1 : 0) | (wall && b.canWall() ? 2 : 0) | (dawn && b.canDawn() ? 4 : 0);
@@ -28,13 +28,15 @@ const Replay = (({ Battle, World }) => {
     b.tick(1 / 60);
     run.steps++;
   }
-  function restore(r, save, emit = () => {}, rights = []) {
+  function replay(r, save, emit, rights, prior) {
     const bad = () => {
       throw Error('Invalid run');
     };
     if (
       !r ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(r.v) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(r.v) ||
+      (r.v < 11 &&
+        (r.n > 5000 || save.hero >= 44 || save.weapon >= 52 || save.engraving > 18 || save.relic >= 50)) ||
       (r.v < 10 &&
         (r.n > 4600 || save.hero >= 40 || save.weapon >= 48 || save.engraving > 16 || save.relic >= 46)) ||
       (r.v < 9 &&
@@ -72,9 +74,27 @@ const Replay = (({ Battle, World }) => {
       JSON.stringify(r.setup) !== JSON.stringify(setup(save))
     )
       bad();
-    const b = new Battle(r.n, save, undefined, r.v);
-    let at = 0;
-    for (let i = 0; i < r.steps; i++) {
+    // A worker can consume a private, previously verified prefix exactly once.
+    // All headers and the current expedition permission above are checked on every request.
+    const reuse =
+      prior &&
+      prior.run.n === r.n &&
+      prior.run.v === r.v &&
+      prior.run.id === r.id &&
+      prior.next === save.next &&
+      prior.run.steps <= r.steps &&
+      prior.run.setup.length === r.setup.length &&
+      prior.run.setup.every((value, i) => value === r.setup[i]) &&
+      prior.run.moves.length <= r.moves.length &&
+      prior.run.moves.every((m, i) => {
+        const next = r.moves[i];
+        return (
+          Array.isArray(next) && next.length === 3 && m[0] === next[0] && m[1] === next[1] && m[2] === next[2]
+        );
+      });
+    const b = reuse ? prior.battle : new Battle(r.n, save, undefined, r.v);
+    let at = reuse ? prior.run.moves.length : 0;
+    for (let i = reuse ? prior.run.steps : 0; i < r.steps; i++) {
       if (b.status !== 'battle') bad();
       const m = r.moves[at];
       if (m?.[0] === i) {
@@ -100,7 +120,25 @@ const Replay = (({ Battle, World }) => {
     b.emit = emit;
     return b;
   }
-  return { create, step, restore, setup };
+  function restore(r, save, emit = () => {}, rights = []) {
+    return replay(r, save, emit, rights);
+  }
+  // The cache belongs to one worker. It never accepts a snapshot supplied by a client.
+  function verifier() {
+    const cache = new Map();
+    return ({ player, run, state, checkpoint, rights = [] }) => {
+      const key = player && JSON.stringify([player, run.id]);
+      const prior = key && cache.get(key);
+      cache.delete(key);
+      const battle = replay(run, state, () => {}, rights, prior);
+      if (key && checkpoint && battle.status === 'battle') {
+        if (cache.size >= 4) cache.delete(cache.keys().next().value);
+        cache.set(key, { run, next: state.next, battle });
+      }
+      return battle;
+    };
+  }
+  return { create, step, restore, setup, verifier };
 })(
   typeof module !== 'undefined'
     ? { Battle: require('./battle.js'), World: require('./world.js') }

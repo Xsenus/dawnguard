@@ -47,6 +47,10 @@ const Sound = (() => {
     kitsune: [11.189, 0.67],
     iceaxe: [13.914, 0.72],
     daystar: [15.377, 0.53],
+    reef: [11.225, 0.64],
+    chakram: [13.965, 0.58],
+    shamshir: [17.516, 0.49],
+    orbit: [16.11, 0.72],
     fan: [18.25, 0.78],
     trident: [9.96, 0.97],
     glaive: [12.59, 0.66],
@@ -125,6 +129,10 @@ const Sound = (() => {
     'kitsune',
     'iceaxe',
     'daystar',
+    'reef',
+    'chakram',
+    'shamshir',
+    'orbit',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -318,6 +326,10 @@ const Sound = (() => {
         kitsune: 1.55,
         iceaxe: 0.73,
         daystar: 1.27,
+        reef: 0.79,
+        chakram: 1.55,
+        shamshir: 1.23,
+        orbit: 1.34,
         fan: 1.41,
         trident: 0.64,
         glaive: 1.43,
@@ -408,6 +420,10 @@ const Sound = (() => {
     kitsune: 0.12,
     iceaxe: 0.14,
     daystar: 0.115,
+    reef: 0.14,
+    chakram: 0.13,
+    shamshir: 0.13,
+    orbit: 0.15,
     fan: 0.13,
     trident: 0.17,
     glaive: 0.15,
@@ -466,6 +482,19 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'twin':
+        play('orbit', 0.46, v, 0.5, 'twin', 1.64);
+        play('halo', 0.31, x, 0.5, 'twinecho', 0.91);
+        break;
+      case 'pounce':
+        play('chakram', 0.43, x, 0.52, 'pounce', 0.72);
+        break;
+      case 'ruby':
+        play('shamshir', 0.36, x, 0.42, 'ruby', 0.83);
+        break;
+      case 'starcatch':
+        play('bell', 0.32, x, 0.42, 'starcatch', 1.78);
         break;
       case 'parry':
         play('forge', 0.46, x, 0.5, 'parry', 1.45);

@@ -47,7 +47,8 @@ async function test() {
     const hearts = process.argv.includes('--hearts');
     const progress = process.argv.includes('--progress'),
       journey = process.argv.includes('--journey');
-    const stars = hearts ? 24 : journey ? 50 : progress ? 75 : 0;
+    const veteran = process.argv.includes('--veteran');
+    const stars = veteran ? 1500 : hearts ? 24 : journey ? 50 : progress ? 75 : 0;
     const guest = stars ? { ...require('../src/world').fresh(), stars: Array(stars).fill(1) } : undefined;
     const result = await page.request.post(root + '/api/register', {
       headers: { 'X-Dawn': '1' },
@@ -57,19 +58,19 @@ async function test() {
     await page.goto(root + '/');
     await page.waitForSelector('#profile[data-state=online]');
     await page.click('[data-act=shop]');
-    if (!process.argv.includes('--bundle') && !process.argv.includes('--journey')) {
-      assert.match(await page.textContent('.ad-control'), /0 \/ 3/);
+    if (!veteran && !process.argv.includes('--bundle') && !process.argv.includes('--journey')) {
+      assert.match(await page.textContent('.ad-control'), progress ? /0 \/ 2/ : /0 \/ 3/);
       const silence = page.waitForResponse((r) => r.url().endsWith('/api/ad/quiet'));
       await page.click('[data-act=quietToday]');
       assert.equal((await silence).status(), 200);
       await page.waitForSelector('.ad-control span');
       assert.ok((await (await page.request.get(root + '/api/shop')).json()).quietUntil > Date.now());
     }
-    const bundle = process.argv.includes('--bundle');
+    const bundle = veteran || process.argv.includes('--bundle');
     const travel = process.argv.includes('--journey');
     const flags = process.argv.includes('--banners');
     const sku = hearts ? 'hearts' : flags ? 'banners' : travel ? 'journey' : bundle ? 'guild' : 'map';
-    const price = hearts ? 45 : flags ? 79 : travel ? 139 : bundle ? 219 : progress ? 79 : 199;
+    const price = veteran ? 79 : hearts ? 45 : flags ? 79 : travel ? 139 : bundle ? 219 : progress ? 79 : 199;
     if (hearts) {
       assert.match(await page.textContent('.heart-offer .discount'), /44 ₽/);
       if (process.env.SCREENSHOTS) await page.setViewportSize({ width: 375, height: 812 });
@@ -81,12 +82,14 @@ async function test() {
     else if (travel) await page.click('.journey [data-act=order]');
     else if (bundle) await page.click('.guild [data-act=order]');
     else await page.click('[data-act=order][data-id="1"]');
-    if (progress || travel) {
+    if (progress || travel || veteran) {
       assert.match(await page.textContent('.discount'), new RegExp('К оплате ' + price + ' ₽'));
       if (process.env.SCREENSHOTS) {
         await page.setViewportSize({ width: 375, height: 812 });
         await page.screenshot({
-          path: process.env.SCREENSHOTS + (travel ? '/travel-discount.jpg' : '/map-discount.jpg'),
+          path:
+            process.env.SCREENSHOTS +
+            (veteran ? '/gear-discount.jpg' : travel ? '/travel-discount.jpg' : '/map-discount.jpg'),
           quality: 90,
         });
       }

@@ -1,6 +1,6 @@
 {
   "name": "dawnguard",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "private": true,
   "scripts": {
     "start": "node server.js",
@@ -13,6 +13,7 @@
     "package": "npm run build && python3 scripts/package.py",
     "test:replays": "node tests/replays.cjs",
     "test:routes": "node tests/routes.cjs",
+    "test:celestial": "node tests/celestial-route.cjs",
     "test:solstice": "node tests/solstice-route.cjs",
     "test:astral": "node tests/astral-route.cjs",
     "test:grove": "node tests/grove-route.cjs",
@@ -20,8 +21,8 @@
     "test:arsenal": "node tests/arsenal.cjs",
     "revoke": "node scripts/revoke.js",
     "demo": "node scripts/demo.js",
-    "bench": "node tests/render.cjs && node tests/simulation.cjs",
-    "test:checkout": "node tests/checkout.cjs && node tests/checkout.cjs --bundle && node tests/checkout.cjs --journey && node tests/checkout.cjs --banners && node tests/checkout.cjs --hearts && node tests/checkout.cjs --progress"
+    "bench": "node tests/render.cjs && node tests/simulation.cjs && node tests/checkpoints.cjs",
+    "test:checkout": "node tests/checkout.cjs && node tests/checkout.cjs --bundle && node tests/checkout.cjs --journey && node tests/checkout.cjs --banners && node tests/checkout.cjs --hearts && node tests/checkout.cjs --progress && node tests/checkout.cjs --veteran"
   },
   "engines": {
     "node": ">=24"

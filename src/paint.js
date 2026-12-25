@@ -36,12 +36,13 @@ const Paint = (() => {
     'grove',
     'astral',
     'solstice',
+    'celestial',
   ];
   const heroSheet = (id) => editions[id >> 2];
   const heroCell = (id) => (id >= 8 ? 4 + (id % 4) : id >= 4 ? id - 4 : id + 12);
   const weaponSheet = (id) => (id >= 12 ? editions[(id - 8) >> 2] : 'relics');
   // Match the exact loan, hero and gate rolls for this battle, including older checkpoints.
-  function sheets(level, save = {}, version = 10, practice = false) {
+  function sheets(level, save = {}, version = 11, practice = false) {
     const l = World.stage(level);
     const weapon = level > save.next ? World.expedition(level, version).weapon : save.weapon;
     const requested = new Set([
@@ -57,7 +58,7 @@ const Paint = (() => {
       }
     return requested;
   }
-  async function prepare(level, save = {}, version = 10, practice = false) {
+  async function prepare(level, save = {}, version = 11, practice = false) {
     const request = ++generation;
     const requested = sheets(level, save, version, practice);
     await Promise.all([...requested].map(load));
@@ -195,15 +196,17 @@ const Paint = (() => {
       const sw = i.width / tiles,
         sh = i.height / tiles;
       const trim =
-        l.chapter >= 46
-          ? sh * 0.132
-          : l.chapter >= 42
-            ? sh * 0.119
-            : l.chapter >= 22
-              ? sh * 0.112
-              : l.chapter >= 18
-                ? sh * 0.15
-                : 0;
+        l.chapter >= 50
+          ? sh * 0.177
+          : l.chapter >= 46
+            ? sh * 0.132
+            : l.chapter >= 42
+              ? sh * 0.119
+              : l.chapter >= 22
+                ? sh * 0.112
+                : l.chapter >= 18
+                  ? sh * 0.15
+                  : 0;
       ctx.drawImage(
         i,
         sw * (v % tiles) + 1,
@@ -271,6 +274,10 @@ const Paint = (() => {
             '#ff9e3a',
             '#bbfcff',
             '#fff49f',
+            '#87fff5',
+            '#a0ff91',
+            '#ffbd62',
+            '#b5deff',
           ][l.chapter - 10]
         : l.chapter === 4
           ? '#e1faff'
@@ -278,9 +285,9 @@ const Paint = (() => {
             ? '#aeff82'
             : '#ffd788';
     if (reduced.matches) return;
-    const starlight = [45, 46, 48, 49].includes(l.chapter);
+    const starlight = [45, 46, 48, 49, 53].includes(l.chapter);
     const falling = [
-      1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33, 34, 35, 37, 40, 41, 43, 45, 47, 48,
+      1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33, 34, 35, 37, 40, 41, 43, 45, 47, 48, 51, 52,
     ].includes(l.chapter);
     // Stagger the twinkle of four groups. One fill per group instead of per spark.
     for (let phase = 0; phase < 4; phase++) {
@@ -295,6 +302,7 @@ const Paint = (() => {
           l.chapter === 35 ||
           l.chapter === 41 ||
           l.chapter === 43 ||
+          l.chapter === 51 ||
           l.chapter === 47
         ) {
           const dx = Math.cos(i + b.time) * r * 1.9;
@@ -314,12 +322,12 @@ const Paint = (() => {
           c.lineTo(cx - r * 0.55, cy - r * 0.4);
           c.closePath();
         } else if (l.chapter === 33) c.rect(cx, cy, 1, r * 6);
-        else if (l.chapter === 30 || l.chapter === 38) {
+        else if (l.chapter === 30 || l.chapter === 38 || l.chapter === 50) {
           c.moveTo(cx + r * 2, cy);
           c.arc(cx, cy, r * 2, 0, Math.PI * 2);
         } else c.rect(cx - r * 0.8, cy - r * 0.8, r * 1.6, r * 1.6);
       }
-      if (l.chapter === 30 || l.chapter === 38) {
+      if (l.chapter === 30 || l.chapter === 38 || l.chapter === 50) {
         c.strokeStyle = c.fillStyle;
         c.lineWidth = 1;
         c.stroke();
@@ -341,20 +349,59 @@ const Paint = (() => {
     grove: 160,
     astral: 176,
     solstice: 192,
+    celestial: 208,
   };
   // Most soldiers occupy a small number of physical pixels. Cache one
   // antialiased raster per size band and draw it at native scale on the hot path.
   const soldiers = new Map();
-  function soldier(sheet, idx, x, y, s) {
+  // A burning or frozen troop uses the same depth order as the rest of the army.
+  // Bake its coloured rim and halo into the size-band stamp to avoid changing
+  // blend mode twice per soldier. Keep these larger stamps in their own bounded cache.
+  const auras = new Map();
+  function auraStamp(stamp, px, key, kind) {
+    const id = key * 4 + kind;
+    let halo = auras.get(id);
+    if (halo) return halo;
+    const edge = px / 4;
+    const canvas =
+      typeof OffscreenCanvas === 'function'
+        ? new OffscreenCanvas(px + edge * 2, px + edge * 2)
+        : document.createElement('canvas');
+    canvas.width = canvas.height = px + edge * 2;
+    const q = canvas.getContext('2d');
+    q.drawImage(stamp, edge, edge);
+    q.globalCompositeOperation = 'source-atop';
+    q.fillStyle = kind === 1 ? '#6ad4ff4a' : kind === 2 ? '#ff4c2036' : '#cc8dff48';
+    q.fillRect(0, 0, canvas.width, canvas.height);
+    q.globalCompositeOperation = 'destination-over';
+    const center = px * 0.75;
+    const gradient = q.createRadialGradient(center, center, 0, center, center, center);
+    gradient.addColorStop(0, '#ffffffed');
+    gradient.addColorStop(0.54, kind === 1 ? '#55ceffb3' : kind === 2 ? '#ff6424b3' : '#d091ffbd');
+    gradient.addColorStop(1, kind === 1 ? '#278aff00' : kind === 2 ? '#ff3d1200' : '#ba76ff00');
+    q.fillStyle = gradient;
+    q.fillRect(0, 0, canvas.width, canvas.height);
+    halo = canvas.transferToImageBitmap?.() || canvas;
+    if (auras.size >= 192) {
+      const first = auras.keys().next().value;
+      auras.get(first).close?.();
+      auras.delete(first);
+    }
+    auras.set(id, halo);
+    return halo;
+  }
+  function soldier(sheet, idx, x, y, s, aura = 0) {
     if (s * ratio > 112) return tile(sheet, idx, x, y, s);
     const px = Math.max(8, Math.round((s * ratio) / 4) * 4);
     const key = (offsets[sheet] + idx) * 128 + px;
     let stamp = soldiers.get(key);
     if (!stamp) stamp = makeSoldier(sheet, idx, px, key);
-    const tx = Math.round(x * ratio - px / 2),
-      ty = Math.round(y * ratio - px);
+    const pad = aura ? px / 4 : 0;
+    if (aura) stamp = auraStamp(stamp, px, key, aura);
+    const tx = Math.round(x * ratio - px / 2) - pad,
+      ty = Math.round(y * ratio - px) - pad;
     if (ratio === 1) c.drawImage(stamp, tx, ty);
-    else c.drawImage(stamp, tx / ratio, ty / ratio, px / ratio, stamp.height / ratio);
+    else c.drawImage(stamp, tx / ratio, ty / ratio, stamp.width / ratio, stamp.height / ratio);
   }
   function makeSoldier(sheet, idx, px, key) {
     let stamp =
@@ -416,6 +463,12 @@ const Paint = (() => {
               : [0, 0.236, 0.502, 0.732, 1];
       sy = bounds[row] * i.height;
       h = (bounds[row + 1] - bounds[row]) * i.height;
+    }
+    if (sheet === 'celestial') {
+      const bounds = [0, 306, 621, idx % 4 === 1 ? 899 : 911, 1254];
+      const row = Math.floor(idx / 4);
+      sy = (bounds[row] * i.height) / 1254;
+      h = ((bounds[row + 1] - bounds[row]) * i.height) / 1254;
     }
     if (sheet === 'solstice') {
       // The wings reach the edge of the painted weapon row.
@@ -657,6 +710,7 @@ const Paint = (() => {
   }
   function bossSheet(l) {
     if (l.tier !== 3 || l.chapter === 9) return 'horde';
+    if (l.chapter >= 50) return 'celestial';
     if (l.chapter >= 46) return 'solstice';
     if (l.chapter >= 42) return 'astral';
     if (l.chapter >= 38) return 'grove';
@@ -685,9 +739,12 @@ const Paint = (() => {
     const phase = still || u.freeze > 0 ? 0 : b.time * (u.type === 4 ? 16 : 10) + u.id * 7;
     const step = Math.abs(Math.sin(phase));
     const idx = big ? l.bossSprite : u.type ? u.type + 3 : Math.floor(phase * 0.68) % 4;
-    if (big || s * ratio > 112) shadowAt(x, y, s * 0.49, s * 0.145);
-    if (u.frost > 0 || u.freeze > 0) light(x, y - s * 0.45, s * 0.79, '#75e0ff');
-    if (u.dot > 0) light(x, y - s * 0.5, s * 0.66, '#ff6323');
+    const aura = (u.frost > 0 || u.freeze > 0 ? 1 : 0) | (u.dot > 0 ? 2 : 0);
+    if (big || s * ratio > 112) {
+      shadowAt(x, y, s * 0.49, s * 0.145);
+      if (aura & 1) light(x, y - s * 0.45, s * 0.79, '#75e0ff');
+      if (aura & 2) light(x, y - s * 0.5, s * 0.66, '#ff6323');
+    }
     if (big) {
       const aura =
         l.tier < 3
@@ -729,6 +786,10 @@ const Paint = (() => {
               '#ff4931',
               '#74f5ff',
               '#ffbf14',
+              '#39ffe6',
+              '#96ff33',
+              '#ff4532',
+              '#87b7ff',
             ][l.chapter - 14] || '#ff7300';
       light(x, y - s * 0.48, s * 0.78, aura, 0.52);
     }
@@ -745,7 +806,7 @@ const Paint = (() => {
       c.restore();
       if (winding) light(x, y - s * 0.48, s * 0.57, '#ff440d', wind * 0.26);
     } else if (big) tile(sheet, idx, x, y - elevation - recoil * 0.92, s);
-    else soldier(sheet, idx, x, y - elevation - recoil * 0.92, s);
+    else soldier(sheet, idx, x, y - elevation - recoil * 0.92, s, aura);
     if (u.flash > 0 && !still) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * (big ? 2.4 : 9));
     if (!big && u.hp < u.max * 0.98 && s > 22) {
       const top = y - s * 1.07;
@@ -1042,6 +1103,10 @@ const Paint = (() => {
     kitsune: 41,
     iceaxe: 42,
     daystar: 43,
+    reef: 44,
+    chakram: 45,
+    shamshir: 46,
+    orbit: 47,
   };
   // Hide duplicate icons only when a volley converges. Keep individual trails on
   // approach. A fixed grid bounds the cost of the closest volleys on narrow screens.
@@ -1074,6 +1139,8 @@ const Paint = (() => {
       c.save();
       c.translate(x, y);
       const turn =
+        p.kind === 'chakram' ||
+        p.kind === 'orbit' ||
         p.kind === 'iceaxe' ||
         p.kind === 'kitsune' ||
         p.kind === 'magma' ||
@@ -1191,7 +1258,17 @@ const Paint = (() => {
       y = screenY(0.84),
       r = half(0.84) * a.radius;
     const from = a.source || { x: a.x, y: 0 };
-    const charge = 1 - a.life / a.max;
+    // Long combos show a fine outline for later strikes. Only approaching
+    // hazards fill the road, so the current escape route stays visible.
+    if (a.life > 1.5 && b.level.chapter >= 50) {
+      c.save();
+      c.lineWidth = 1.5;
+      c.setLineDash([5, 6]);
+      oval(x, y, r, unit * 0.21, '#ffd895aa', true);
+      c.restore();
+      return;
+    }
+    const charge = 1 - a.life / (b.level.chapter >= 50 ? Math.min(1.5, a.max) : a.max);
     const top = from.y * H;
     c.beginPath();
     c.moveTo(screenX(a.x - a.radius, from.y), top);
@@ -2072,6 +2149,201 @@ const Paint = (() => {
     c.lineWidth = 2;
     c.stroke();
   }
+  function starGem(x, y, r, ink) {
+    light(x, y, r * 2.7, ink, 0.68);
+    c.fillStyle = '#fffcde';
+    c.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4,
+        d = i % 2 ? r * 0.27 : r;
+      c.lineTo(x + d * Math.cos(a), y + 1.3 * d * Math.sin(a));
+    }
+    c.closePath();
+    c.fill();
+  }
+  function echoLane(b) {
+    const fired = b.echoFlash > 0,
+      ready = b.echoReady() && b.canDawn(),
+      x = fired ? b.echoBeam : b.echoX,
+      px = screenX(x, 0.79),
+      py = H * 0.79;
+    const t = reduced.matches ? 0 : b.time;
+    c.save();
+    c.globalAlpha = fired ? Math.min(1, b.echoFlash * 2.6) : Math.min(1, b.echoLife * 2);
+    if (!fired) c.setLineDash([6, 6]);
+    for (const side of [-1, 1]) {
+      const lane = x + side * b.dawnWidth;
+      line(
+        screenX(lane, 0.8),
+        H * 0.8,
+        screenX(lane, 0.14),
+        H * 0.14,
+        ready || fired ? '#81fffb' : '#68caf980',
+        ready ? 2.3 : 1.55,
+      );
+    }
+    c.setLineDash([]);
+    if (fired) {
+      c.globalCompositeOperation = 'lighter';
+      for (let j = -3; j <= 3; j++) {
+        const lane = x + (j * b.dawnWidth) / 4;
+        const y = reduced.matches
+          ? 0.18
+          : 0.79 - Math.min(0.67, (0.75 - b.echoFlash) * 2.1) + Math.abs(j) * 0.027;
+        line(screenX(lane, 0.79), py, screenX(lane, y), H * y, j % 2 ? '#7efffe' : '#2caffe', j ? 2 : 4);
+        starGem(screenX(lane, y), H * y, unit * 0.12, '#66f8ff');
+      }
+    } else {
+      const r = unit * 0.53;
+      oval(px, py, r, r * 0.49, '#07255fc9');
+      c.lineWidth = 3;
+      c.strokeStyle = '#7efaff';
+      c.beginPath();
+      c.ellipse(px, py, r, r * 0.49, 0, -Math.PI / 2, (Math.PI * b.echoLife) / 3 - Math.PI / 2);
+      c.stroke();
+      starGem(px, py - r * 0.49, r * (ready ? 0.72 : 0.49) + Math.sin(t * 5) * 1.5, '#4bf0ff');
+    }
+    c.restore();
+  }
+  function celestialField(b) {
+    const t = reduced.matches ? 0 : b.time,
+      r = unit;
+    c.save();
+    if (b.reefTime > 0) {
+      const x = screenX(b.reefX, 0.43),
+        y = H * 0.43;
+      c.translate(x, y);
+      c.scale(1, 0.51);
+      c.globalAlpha = Math.min(0.93, b.reefTime);
+      for (let i = 0; i < 4; i++) {
+        c.rotate(Math.PI / 2);
+        c.beginPath();
+        for (let j = 0; j <= 24; j++) {
+          const a = j * 0.11 + t * 2,
+            d = (0.16 + j * 0.07) * r;
+          c.lineTo(d * Math.cos(a), d * Math.sin(a));
+        }
+        c.strokeStyle = i % 2 ? '#affffd' : '#27ebea';
+        c.lineWidth = i % 2 ? 2 : 4;
+        c.stroke();
+      }
+    } else if (b.hunt > 0 || b.leapTime > 0) {
+      for (const side of [-1, 1])
+        if (b.huntSide !== side && b.hunt > 0) {
+          const x = screenX(side * 0.62, 0.745);
+          for (let i = 0; i < 2; i++)
+            for (const f of [-1, 1])
+              line(
+                x + i * side * 9 - side * 9,
+                H * 0.745 + f * 10,
+                x + i * side * 9,
+                H * 0.745,
+                '#bfff6c',
+                4,
+              );
+          light(x, H * 0.745, r * 0.65, '#82ff38');
+        }
+      if (b.leapTime > 0) {
+        c.globalAlpha = b.leapTime / 0.52;
+        for (let i = 0; i < 3; i++)
+          line(
+            screenX(-b.huntSide * 0.81, 0.61),
+            H * (0.61 + i * 0.035),
+            screenX(0.79 * b.huntSide, 0.27),
+            H * (0.27 + i * 0.035),
+            '#cfff74',
+            3,
+          );
+      }
+    } else if (b.rubyTime > 0 || b.rubyFlash > 0) {
+      const x = screenX(b.x, 0.8),
+        y = H * 0.8;
+      for (let i = 0; i < 6 - b.jewels; i++) {
+        const a = t + (i * Math.PI) / 3;
+        starGem(x + r * Math.cos(a), y + r * 0.4 * Math.sin(a), r * 0.095, '#ff4539');
+      }
+      if (b.rubyFlash > 0) {
+        c.globalAlpha = b.rubyFlash / 0.42;
+        const d = r * (reduced.matches ? 2 : 1 + (0.42 - b.rubyFlash) * 6);
+        c.lineWidth = 5;
+        oval(W / 2, H * 0.49, d, d * 0.61, '#ff6227', true);
+      }
+    } else if (b.skyTime > 0) {
+      for (const sign of [-1, 1]) {
+        const lane = sign * b.skyX;
+        line(screenX(lane, 0.78), H * 0.78, screenX(lane, 0.12), H * 0.12, '#a4e7ff6b', 3);
+        starGem(screenX(lane, 0.755), H * 0.755, r * 0.29, '#4797ff');
+        for (let j = 0; j < 4; j++)
+          light(screenX(lane, 0.73 - j * 0.076), H * (0.73 - j * 0.076), r * 0.2, '#947afa', 0.63 - j * 0.11);
+      }
+    }
+    c.restore();
+  }
+  function celestialCast(spell, t) {
+    const id = spell.hero - 44,
+      col = spell.col,
+      r = unit * (1.38 + Math.sin(t * Math.PI) * 0.44);
+    c.save();
+    c.translate(screenX(spell.x, 0.45), H * 0.445);
+    light(0, 0, r * 1.52, col, 0.51);
+    c.save();
+    c.rotate(t * (id === 1 ? 3 : 0.6));
+    if (id === 0) {
+      for (let i = 0; i < 9; i++) {
+        c.rotate((Math.PI * 2) / 9);
+        c.beginPath();
+        c.moveTo(r * 0.28, 0);
+        c.bezierCurveTo(r, -0.84 * r, 1.52 * r, 0, r * 1.16, 0.5 * r);
+        c.quadraticCurveTo(1.13 * r, -0.14 * r, 0.28 * r, 0);
+        c.fillStyle = i % 2 ? '#36f7ff99' : '#348affae';
+        c.fill();
+        c.strokeStyle = '#96ffff';
+        c.lineWidth = 1.6;
+        c.stroke();
+        starGem(r * 1.25, 0, r * 0.051, col);
+      }
+    } else if (id === 1) {
+      for (let i = 0; i < 16; i++) {
+        c.rotate(Math.PI / 8);
+        c.beginPath();
+        c.moveTo(r * 0.73, 0);
+        c.lineTo(r * (i % 2 ? 1.13 : 1.4), -r * 0.32);
+        c.lineTo(r * 0.9, r * 0.22);
+        c.closePath();
+        c.fillStyle = i % 2 ? '#7ee81b99' : '#0aad52c9';
+        c.fill();
+        c.strokeStyle = '#e7ff7c';
+        c.lineWidth = 1.4;
+        c.stroke();
+      }
+    } else if (id === 2) {
+      for (let i = 0; i < 8; i++) {
+        c.rotate(Math.PI / 4);
+        c.beginPath();
+        c.moveTo(0.54 * r, 0);
+        c.quadraticCurveTo(1.59 * r, 0.32 * r, 1.24 * r, -r * 0.52);
+        c.quadraticCurveTo(1.33 * r, -r * 0.05, 0.54 * r, 0);
+        c.fillStyle = '#ff4613cc';
+        c.fill();
+        c.strokeStyle = '#ffb960';
+        c.lineWidth = 2;
+        c.stroke();
+        starGem(1.1 * r, 0, 0.088 * r, '#ff5632');
+      }
+    } else {
+      for (let i = 0; i < 3; i++) {
+        c.rotate(Math.PI / 3);
+        c.lineWidth = 1.8;
+        oval(0, 0, 1.56 * r, 0.55 * r, i ? '#ffeeb7' : '#6dcaff', true);
+        const a = t * 3 + i * 2;
+        starGem(1.56 * r * Math.cos(a), 0.55 * r * Math.sin(a), r * 0.136, col);
+      }
+    }
+    c.restore();
+    c.globalCompositeOperation = 'source-over';
+    tile('celestial', id + 8, 0, r * 0.8, r * 1.6);
+    c.restore();
+  }
   function solsticeCast(spell, t) {
     const id = spell.hero - 40,
       r = unit * (1.59 + 0.42 * Math.sin(t * 3));
@@ -2538,7 +2810,8 @@ const Paint = (() => {
     const sx = screenX(cast.x, 0.83),
       sy = screenY(0.83);
     c.globalAlpha = Math.min(1, (1.06 - t) * 3);
-    if (cast.hero >= 40) solsticeCast(cast, t);
+    if (cast.hero >= 44) celestialCast(cast, t);
+    else if (cast.hero >= 40) solsticeCast(cast, t);
     else if (cast.hero >= 36) astralCast(cast, t);
     else if (cast.hero >= 32) groveCast(cast, t);
     else if (cast.hero >= 28) moonCast(cast, t);
@@ -2850,7 +3123,8 @@ const Paint = (() => {
     background(b);
     if (b.iceTime > 0) frostTrail(b);
     if (b.eddy > 0 || b.reflection > 0 || b.thunder > 0) currents(b);
-    if (b.hero >= 40) solsticeField(b);
+    if (b.hero >= 44) celestialField(b);
+    else if (b.hero >= 40) solsticeField(b);
     for (const a of b.threats) threat(a, b);
     aftermath(dt);
     const still = reduced.matches;
@@ -2888,9 +3162,13 @@ const Paint = (() => {
       );
     }
     // Keep the boss in front of the spell lane and converging projectiles.
+    // Keep the labels of an active choice readable throughout the cast.
+    const castBehindGate = b.gate && cast && cast.hero >= 44 && !b.boss;
+    if (castBehindGate) magic(dt);
     if (b.gate) gate(b.gate, b);
     if (b.hp <= 0) fallTime = Math.min(1, fallTime + dt / 0.6);
     if (b.dawnTime > 0 || b.canDawn()) dawnLane(b);
+    if (b.echoLife > 0 || b.echoFlash > 0) echoLane(b);
     if (b.lotus > 0 || b.pack > 0 || b.feathers > 0 || b.copies) moonField(b);
     if (b.wallTime > 0) wallWave(b);
     if (b.surf > 0 || b.plates || b.marked || b.grove > 0) groveField(b);
@@ -2908,7 +3186,7 @@ const Paint = (() => {
       c.scale(0.7, 0.7);
       magic(dt);
       c.restore();
-    } else magic(dt);
+    } else if (!castBehindGate) magic(dt);
     c.globalCompositeOperation = 'lighter';
     if (chainFrame.size) chainFrame.clear();
     let live = 0,

@@ -3,10 +3,11 @@
 // the HTTP event loop, and never wait for it inside a SQLite transaction.
 const { Worker, isMainThread, parentPort } = require('node:worker_threads');
 if (!isMainThread) {
-  const Replay = require('../src/replay');
-  parentPort.on('message', ({ run, state, checkpoint, rights }) => {
+  const verify = require('../src/replay').verifier();
+  parentPort.on('message', (input) => {
+    const { state, checkpoint } = input;
     try {
-      const battle = Replay.restore(run, state, undefined, rights);
+      const battle = verify(input);
       if (checkpoint) parentPort.postMessage(battle.status === 'battle' ? {} : null);
       else {
         const result = battle.finish(state);
@@ -26,7 +27,8 @@ function simulations() {
   let closed = false;
   function dispatch() {
     while (!closed && waiting.length) {
-      let worker = Array.from(workers).find((w) => !w.job);
+      const idle = Array.from(workers).filter((w) => !w.job);
+      let worker = idle.find((w) => w.lastPlayer === waiting[0].input.player) || idle[0];
       if (!worker) {
         if (workers.size >= max) return;
         worker = new Worker(__filename);
@@ -44,6 +46,7 @@ function simulations() {
         });
       }
       worker.job = waiting.shift();
+      worker.lastPlayer = worker.job.input.player;
       worker.postMessage(worker.job.input);
     }
   }
