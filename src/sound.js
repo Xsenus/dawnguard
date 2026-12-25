@@ -31,6 +31,10 @@ const Sound = (() => {
     wing: [7.942, 0.38],
     prism: [10.054, 0.76],
     katana: [12.565, 0.57],
+    ivy: [8.488, 0.42],
+    folio: [15.997, 0.72],
+    ember: [11.123, 0.85],
+    luna: [9.948, 0.68],
     fan: [18.25, 0.78],
     trident: [9.96, 0.97],
     glaive: [12.59, 0.66],
@@ -93,6 +97,10 @@ const Sound = (() => {
     'eagle',
     'prism',
     'quake',
+    'pick',
+    'forge',
+    'roar',
+    'wolf',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -270,6 +278,10 @@ const Sound = (() => {
         wing: 1.28,
         prism: 1.46,
         katana: 1.23,
+        ivy: 1.36,
+        folio: 1.27,
+        ember: 0.66,
+        luna: 0.73,
         fan: 1.41,
         trident: 0.64,
         glaive: 1.43,
@@ -344,6 +356,10 @@ const Sound = (() => {
     wing: 0.18,
     prism: 0.13,
     katana: 0.12,
+    ivy: 0.17,
+    folio: 0.13,
+    ember: 0.15,
+    luna: 0.14,
     fan: 0.13,
     trident: 0.17,
     glaive: 0.15,
@@ -378,6 +394,25 @@ const Sound = (() => {
     const x = b.x;
     const variance = () => 0.95 + Math.random() * 0.1;
     switch (k) {
+      case 'dawnReady':
+        play('equip', 0.22, x, 0.9, 'ready', 1.25);
+        break;
+      case 'dawn':
+        play('arrows', 0.42, x, 0.4, 'dawn', 1.25);
+        play('sun', 0.25, x, 0.4, 'ray', 0.75);
+        break;
+      case 'copy':
+        play('folio', 0.32, x, 0.6, 'copy', 0.83);
+        break;
+      case 'hunt':
+        play('luna', 0.2, x, 0.6, 'hunt', 1.32);
+        break;
+      case 'bloom':
+        play('pick', 0.13, x, 0.95, 'bloom', 1.52);
+        break;
+      case 'rebirth':
+        play('eagle', 0.45, x, 0.95, 'firebird', 0.84);
+        break;
       case 'signal':
         play('tick', 0.17, v, 1, 'signal', 0.75);
         break;

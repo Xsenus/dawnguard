@@ -1,6 +1,6 @@
 {
   "name": "dawnguard",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "private": true,
   "scripts": {
     "start": "node server.js",
@@ -13,11 +13,12 @@
     "package": "npm run build && python3 scripts/package.py",
     "test:replays": "node tests/replays.cjs",
     "test:routes": "node tests/routes.cjs",
+    "test:moon": "node tests/moon-route.cjs",
     "test:arsenal": "node tests/arsenal.cjs",
     "revoke": "node scripts/revoke.js",
     "demo": "node scripts/demo.js",
     "bench": "node tests/render.cjs && node tests/simulation.cjs",
-    "test:checkout": "node tests/checkout.cjs && node tests/checkout.cjs --bundle && node tests/checkout.cjs --journey"
+    "test:checkout": "node tests/checkout.cjs && node tests/checkout.cjs --bundle && node tests/checkout.cjs --journey && node tests/checkout.cjs --banners"
   },
   "engines": {
     "node": ">=24"

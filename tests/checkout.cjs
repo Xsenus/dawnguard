@@ -53,6 +53,7 @@ async function test() {
     await page.waitForSelector('#profile[data-state=online]');
     await page.click('[data-act=shop]');
     if (!process.argv.includes('--bundle') && !process.argv.includes('--journey')) {
+      assert.match(await page.textContent('.ad-control'), /0 \/ 3/);
       const silence = page.waitForResponse((r) => r.url().endsWith('/api/ad/quiet'));
       await page.click('[data-act=quietToday]');
       assert.equal((await silence).status(), 200);
@@ -61,9 +62,11 @@ async function test() {
     }
     const bundle = process.argv.includes('--bundle');
     const travel = process.argv.includes('--journey');
-    const sku = travel ? 'journey' : bundle ? 'guild' : 'map';
-    const price = travel ? 239 : bundle ? 219 : 199;
-    if (travel) await page.click('.journey [data-act=order]');
+    const flags = process.argv.includes('--banners');
+    const sku = flags ? 'banners' : travel ? 'journey' : bundle ? 'guild' : 'map';
+    const price = flags ? 79 : travel ? 239 : bundle ? 219 : 199;
+    if (flags) await page.click('.flag-offer [data-act=order]');
+    else if (travel) await page.click('.journey [data-act=order]');
     else if (bundle) await page.click('.guild [data-act=order]');
     else await page.click('[data-act=order][data-id="1"]');
     await page.fill('#purchase input', 'qa@example.org');
@@ -87,7 +90,10 @@ async function test() {
     });
     assert.equal(await notification.text(), 'OK' + InvId);
     // Wait for automatic delivery while the user stays in the shop.
-    if (bundle) {
+    if (flags) {
+      await page.waitForSelector('.flag-offer [data-act=banners].primary');
+      assert.equal(await page.locator('.flag-offer [data-act=order]').count(), 0);
+    } else if (bundle) {
       await page.waitForSelector('.offers [data-act=heroes].primary');
       assert.equal(await page.locator('.guild').count(), 0);
       assert.equal(await page.locator('.offer [data-act=weapons]').count(), 1);

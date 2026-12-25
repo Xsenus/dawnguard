@@ -24,36 +24,40 @@ const Paint = (() => {
   }
   let generation = 0;
   const heroSheet = (id) =>
-    id >= 24
-      ? 'storm'
-      : id >= 20
-        ? 'zenith'
-        : id >= 16
-          ? 'eclipse'
-          : id >= 12
-            ? 'ascendants'
-            : id >= 8
-              ? 'sentinels'
-              : id >= 4
-                ? 'mythic'
-                : 'guard';
+    id >= 28
+      ? 'verdant'
+      : id >= 24
+        ? 'storm'
+        : id >= 20
+          ? 'zenith'
+          : id >= 16
+            ? 'eclipse'
+            : id >= 12
+              ? 'ascendants'
+              : id >= 8
+                ? 'sentinels'
+                : id >= 4
+                  ? 'mythic'
+                  : 'guard';
   const heroCell = (id) => (id >= 8 ? 4 + (id % 4) : id >= 4 ? id - 4 : id + 12);
   const weaponSheet = (id) =>
-    id >= 32
-      ? 'storm'
-      : id >= 28
-        ? 'zenith'
-        : id >= 24
-          ? 'eclipse'
-          : id >= 20
-            ? 'ascendants'
-            : id >= 16
-              ? 'sentinels'
-              : id >= 12
-                ? 'mythic'
-                : 'relics';
+    id >= 36
+      ? 'verdant'
+      : id >= 32
+        ? 'storm'
+        : id >= 28
+          ? 'zenith'
+          : id >= 24
+            ? 'eclipse'
+            : id >= 20
+              ? 'ascendants'
+              : id >= 16
+                ? 'sentinels'
+                : id >= 12
+                  ? 'mythic'
+                  : 'relics';
   // Match the exact loan, hero and gate rolls for this battle, including older checkpoints.
-  function sheets(level, save = {}, version = 6, practice = false) {
+  function sheets(level, save = {}, version = 7, practice = false) {
     const l = World.stage(level);
     const weapon = level > save.next ? World.expedition(level, version).weapon : save.weapon;
     const requested = new Set([
@@ -69,7 +73,7 @@ const Paint = (() => {
       }
     return requested;
   }
-  async function prepare(level, save = {}, version = 6, practice = false) {
+  async function prepare(level, save = {}, version = 7, practice = false) {
     const request = ++generation;
     const requested = sheets(level, save, version, practice);
     await Promise.all([...requested].map(load));
@@ -87,6 +91,7 @@ const Paint = (() => {
     lights = new Map(),
     // Stable bins preserve draw order without per-frame comparison sorting.
     layers = Array.from({ length: 96 }, () => []),
+    layerSize = new Uint16Array(96),
     sparks = [],
     shadow = document.createElement('canvas'),
     maxCorpses = 20;
@@ -257,6 +262,10 @@ const Paint = (() => {
             '#fff195',
             '#d7a2ff',
             '#98cfff',
+            '#aeffc8',
+            '#fff3ae',
+            '#ff9e59',
+            '#adfaff',
           ][l.chapter - 10]
         : l.chapter === 4
           ? '#e1faff'
@@ -264,7 +273,7 @@ const Paint = (() => {
             ? '#aeff82'
             : '#ffd788';
     if (reduced.matches) return;
-    const falling = [1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33].includes(l.chapter);
+    const falling = [1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33, 34, 35, 37].includes(l.chapter);
     // Stagger the twinkle of four groups. One fill per group instead of per spark.
     for (let phase = 0; phase < 4; phase++) {
       c.globalAlpha = 0.35 + 0.26 * Math.sin((phase * Math.PI) / 2 + b.time * 2);
@@ -273,7 +282,14 @@ const Paint = (() => {
         const [x, y, r] = motes[i];
         const cx = x * W + 14 * Math.sin(b.time * 0.81 + r * 3);
         const cy = H * ((y + b.time * 0.034 * r) % 1) * (falling ? 1 : -1) + (falling ? 0 : H);
-        if (l.chapter === 33) c.rect(cx, cy, 1, r * 6);
+        if (l.chapter === 34 || l.chapter === 35) {
+          const dx = Math.cos(i + b.time) * r * 1.9;
+          c.moveTo(cx + dx, cy);
+          c.lineTo(cx, cy + r * 2);
+          c.lineTo(cx - dx, cy);
+          c.lineTo(cx, cy - r * 2);
+          c.closePath();
+        } else if (l.chapter === 33) c.rect(cx, cy, 1, r * 6);
         else if (l.chapter === 30) {
           c.moveTo(cx + r * 2, cy);
           c.arc(cx, cy, r * 2, 0, Math.PI * 2);
@@ -297,6 +313,7 @@ const Paint = (() => {
     eclipse: 96,
     zenith: 112,
     storm: 128,
+    verdant: 144,
   };
   // Most soldiers occupy a small number of physical pixels. Cache one
   // antialiased raster per size band and draw it at native scale on the hot path.
@@ -350,7 +367,8 @@ const Paint = (() => {
     }
     const tx = Math.round(x * ratio - px / 2),
       ty = Math.round(y * ratio - px);
-    c.drawImage(stamp, tx / ratio, ty / ratio, px / ratio, stamp.height / ratio);
+    if (ratio === 1) c.drawImage(stamp, tx, ty);
+    else c.drawImage(stamp, tx / ratio, ty / ratio, px / ratio, stamp.height / ratio);
   }
   function tile(sheet, idx, x, y, s) {
     const i = images[sheet],
@@ -358,15 +376,17 @@ const Paint = (() => {
       cell = i.width / n;
     let h = cell,
       sy = Math.floor(idx / n) * cell;
-    if (sheet === 'eclipse' || sheet === 'zenith' || sheet === 'storm') {
+    if (sheet === 'eclipse' || sheet === 'zenith' || sheet === 'storm' || sheet === 'verdant') {
       const row = Math.floor(idx / 4);
       // The four painted rows have slightly different heights.
       const bounds =
-        sheet === 'storm'
-          ? [0, 0.241, 0.498, 0.734, 1]
-          : sheet === 'zenith'
-            ? [0, 0.24, 0.497, 0.725, 1]
-            : [0, 0.236, 0.502, 0.732, 1];
+        sheet === 'verdant'
+          ? [0, 0.244, 0.5, 0.75, 1]
+          : sheet === 'storm'
+            ? [0, 0.241, 0.498, 0.734, 1]
+            : sheet === 'zenith'
+              ? [0, 0.24, 0.497, 0.725, 1]
+              : [0, 0.236, 0.502, 0.732, 1];
       sy = bounds[row] * i.height;
       h = (bounds[row + 1] - bounds[row]) * i.height;
     }
@@ -436,11 +456,13 @@ const Paint = (() => {
       ctx.fillRect(0, 0, 64, 64);
       lights.set(col, sprite);
     }
-    c.save();
+    const alpha = c.globalAlpha,
+      operation = c.globalCompositeOperation;
     c.globalAlpha = amt;
-    c.globalCompositeOperation = 'lighter';
+    if (operation !== 'lighter') c.globalCompositeOperation = 'lighter';
     c.drawImage(sprite, x - r, y - r, 2 * r, 2 * r);
-    c.restore();
+    if (operation !== 'lighter') c.globalCompositeOperation = operation;
+    c.globalAlpha = alpha;
   }
   function words(s, x, y, size, color = '#ffeed1', max = 900) {
     c.font = '600 ' + size + 'px Golos, sans-serif';
@@ -545,8 +567,7 @@ const Paint = (() => {
         const f = (j * 0.147 + b.time * 0.89) % 1;
         const px = side * (w * 0.5 - 3 - Math.sin(j * 19 + b.time) * 4),
           py = -h * f * 0.9;
-        trails.moveTo(px + 1, py);
-        trails.ellipse(px, py, 1, 1.8, 0, 0, Math.PI * 2);
+        trails.rect(px - 1, py - 1.6, 2, 3.2);
       }
     g.options.forEach((o, i) => {
       const x = W / 2 + (i === 0 ? -1 : 1) * r * 0.49;
@@ -602,6 +623,7 @@ const Paint = (() => {
   }
   function bossSheet(l) {
     if (l.tier !== 3 || l.chapter === 9) return 'horde';
+    if (l.chapter >= 34) return 'verdant';
     if (l.chapter >= 30) return 'storm';
     if (l.chapter >= 26) return 'zenith';
     return l.chapter >= 22
@@ -654,6 +676,10 @@ const Paint = (() => {
               '#ffd285',
               '#c967ff',
               '#ff421a',
+              '#83ff83',
+              '#ffbf3d',
+              '#ff4e12',
+              '#61c5ff',
             ][l.chapter - 14] || '#ff7300';
       light(x, y - s * 0.48, s * 0.78, aura, 0.52);
     }
@@ -693,6 +719,7 @@ const Paint = (() => {
       Math.max((cols * step) / 2 + 8, W / 2 - half(0.9) + cols * step * 0.45),
       Math.min(W - (cols * step) / 2 - 8, W / 2 + half(0.9) - cols * step * 0.45),
     );
+    if (b.banner) standard(b, x, sy, s);
     const ink = World.heroes[b.hero][7];
     c.lineWidth = 2;
     oval(x, sy, s * 0.51, s * 0.15, ink, true);
@@ -869,6 +896,10 @@ const Paint = (() => {
     sabre: 23,
     anchor: 24,
     katana: 27,
+    ivy: 28,
+    folio: 29,
+    ember: 30,
+    luna: 31,
   };
   function shot(p, b) {
     const x = screenX(p.x, p.y),
@@ -884,6 +915,8 @@ const Paint = (() => {
       c.save();
       c.translate(x, y);
       const turn =
+        p.kind === 'ember' ||
+        p.kind === 'luna' ||
         p.kind === 'anchor' ||
         p.kind === 'briar' ||
         p.kind === 'reaper' ||
@@ -899,26 +932,30 @@ const Paint = (() => {
       c.rotate(turn);
       light(0, 0, size * 0.8, p.color, 0.62);
       tile(
-        special >= 24
-          ? 'storm'
-          : special >= 20
-            ? 'zenith'
-            : special >= 16
-              ? 'eclipse'
-              : special >= 12
-                ? 'ascendants'
-                : special >= 8
-                  ? 'sentinels'
-                  : 'mythic',
-        special >= 24
-          ? special - 16
-          : special >= 20
-            ? special - 12
-            : special >= 16
-              ? special - 8
-              : special >= 12
-                ? special - 4
-                : special,
+        special >= 28
+          ? 'verdant'
+          : special >= 24
+            ? 'storm'
+            : special >= 20
+              ? 'zenith'
+              : special >= 16
+                ? 'eclipse'
+                : special >= 12
+                  ? 'ascendants'
+                  : special >= 8
+                    ? 'sentinels'
+                    : 'mythic',
+        special >= 28
+          ? special - 20
+          : special >= 24
+            ? special - 16
+            : special >= 20
+              ? special - 12
+              : special >= 16
+                ? special - 8
+                : special >= 12
+                  ? special - 4
+                  : special,
         0,
         size * 0.46,
         size * 0.92,
@@ -1051,6 +1088,14 @@ const Paint = (() => {
       ring(b.x, 0.82, '#ffc752', 2.45);
       burst(b.x, 0.79, '#fff088', 18);
     }
+    if (event === 'dawn') {
+      for (let j = 0; j < 7; j++) burst(b.x, 0.78 - j * 0.1, '#ffec88', 7);
+    }
+    if (event === 'copy' || event === 'bloom' || event === 'rebirth') {
+      const tone = event === 'bloom' ? '#6affe1' : event === 'copy' ? '#ffe898' : '#ff6231';
+      ring(b.x, 0.79, tone, event === 'rebirth' ? 4 : 1.3);
+      burst(b.x, 0.77, tone, event === 'rebirth' ? 54 : 12);
+    }
     if (event === 'beacon') {
       burst(b.x, 0.79, '#55ffe3', 28);
       ring(b.x, 0.81, '#ffffb0', 2.4);
@@ -1128,6 +1173,8 @@ const Paint = (() => {
           'sabre',
           'anchor',
           'prism',
+          'luna',
+          'ember',
         ].includes(p.kind)
       )
         ring(u.x, u.y, p.color, 0.74);
@@ -1625,6 +1672,216 @@ const Paint = (() => {
     }
     c.restore();
   }
+  // The reticle and the hit test share the same world coordinates. The beam stays
+  // on the firing line while the player moves to dodge the next attack.
+  function dawnLane(b) {
+    const firing = b.dawnTime > 0,
+      x = firing ? b.dawnX : b.x,
+      r = b.dawnWidth;
+    c.save();
+    const t = reduced.matches ? 0 : b.time;
+    const a = firing ? Math.min(1, b.dawnTime * 2.7) : 0.25 + 0.06 * Math.sin(t * 5);
+    c.globalAlpha = a;
+    if (firing) {
+      c.globalCompositeOperation = 'lighter';
+      c.beginPath();
+      for (const [dx, y] of [
+        [-r, 0.81],
+        [-r, 0.08],
+        [r, 0.08],
+        [r, 0.81],
+      ])
+        c.lineTo(screenX(x + dx, y), screenY(y));
+      c.closePath();
+      c.fillStyle = '#ffae2952';
+      c.fill();
+      for (let j = -4; j <= 4; j++) {
+        const px = x + (r * j) / 4,
+          dy = reduced.matches ? 0 : Math.min(0.62, (0.75 - b.dawnTime) * 3);
+        line(
+          screenX(px, 0.81),
+          screenY(0.81),
+          screenX(px, 0.72 - dy),
+          screenY(0.72 - dy),
+          j % 2 ? '#fff5b4' : '#ffb122',
+          j === 0 ? 5 : 1.75,
+        );
+        light(screenX(px, 0.72 - dy), screenY(0.72 - dy), unit * 0.56, '#ffb322', a * 0.8);
+      }
+    } else c.setLineDash([6, 9]);
+    for (const sign of [-1, 1]) {
+      const px = x + r * sign;
+      line(screenX(px, 0.8), screenY(0.8), screenX(px, 0.15), screenY(0.15), '#ffe592', firing ? 2.4 : 1.6);
+    }
+    c.restore();
+  }
+  function standard(b, x, y, s) {
+    const tones = [null, ['#046956', '#7dffae'], ['#ac2619', '#ff9d42'], ['#2649ab', '#9ceaff']][b.banner];
+    const t = reduced.matches ? 0 : b.time;
+    c.save();
+    c.translate(x + (b.x > 0.4 ? -1 : 1) * s * 0.78, y + s * 0.06);
+    c.scale(s / 68, s / 68);
+    line(0, 4, 0, -94, '#25160e', 4);
+    line(0, 4, 0, -94, '#fadb8d', 1.8);
+    const sway = Math.sin(t * 4) * 3 - lean * 6;
+    c.beginPath();
+    c.moveTo(-16, -85);
+    c.lineTo(16, -85);
+    c.quadraticCurveTo(16 + sway, -61, 16 + sway, -42);
+    c.lineTo(sway, -51);
+    c.lineTo(-16 + sway, -42);
+    c.quadraticCurveTo(-16 + sway, -61, -16, -85);
+    c.closePath();
+    c.fillStyle = tones[0];
+    c.fill();
+    c.strokeStyle = '#ffdc87';
+    c.lineWidth = 1.6;
+    c.stroke();
+    line(-20, -85, 20, -85, '#ffe9a8', 3);
+    c.fillStyle = '#fff4c4';
+    c.font = 'bold 22px serif';
+    c.textAlign = 'center';
+    c.fillText(['', '✥', '✦', '☾'][b.banner], sway * 0.56, -59);
+    light(0, -91, 10, tones[1]);
+    c.restore();
+    // Discrete motes avoid drawing a path through gates when the squad changes sides.
+    for (let i = 0; i < (economy ? 4 : 10); i++) {
+      const p = (t * 1.35 + i * 0.1) % 1;
+      light(x + s * (Math.sin(i * 9) * 0.58 - lean * p * 1.8), y + s * (0.5 + p), s * 0.13, tones[1], 1 - p);
+    }
+  }
+  function petalWheel(x, y, r, t) {
+    c.save();
+    c.translate(x, y);
+    c.scale(1, 0.54);
+    c.rotate(t);
+    const grad = c.createLinearGradient(0, 0, r, 0);
+    grad.addColorStop(0, '#fffdae');
+    grad.addColorStop(0.38, '#ff80d7');
+    grad.addColorStop(1, '#ff3faa24');
+    for (let j = 0; j < 12; j++) {
+      c.rotate(Math.PI / 6);
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.quadraticCurveTo(r * 0.5, -r * 0.23, r, 0);
+      c.quadraticCurveTo(r * 0.48, r * 0.23, 0, 0);
+      c.fillStyle = grad;
+      c.fill();
+      c.strokeStyle = '#fff8c797';
+      c.lineWidth = 1.3;
+      c.stroke();
+    }
+    c.restore();
+  }
+  function moonField(b) {
+    const x = screenX(b.x, 0.81),
+      y = screenY(0.81),
+      s = unit,
+      t = reduced.matches ? 0 : b.time;
+    c.save();
+    if (b.lotus > 0) {
+      const px = screenX(b.flowerX, 0.81),
+        r = 0.33 * half(0.81),
+        active = Math.abs(b.x - b.flowerX) <= 0.33;
+      c.lineWidth = active ? 2.5 : 1.4;
+      oval(px, y, r, s * 0.55, active ? '#73ffb3' : '#dce991', true);
+      light(px, y, r * 0.76, '#25ff9c', active ? 0.56 : 0.19);
+      petalWheel(px, y, s * 0.79, t * 0.51);
+    }
+    if (b.copies) {
+      for (let i = 0; i < b.copies; i++)
+        tile(
+          'verdant',
+          9,
+          x + (i ? 1 : -1) * s * 0.73,
+          y - s * (0.92 + 0.08 * Math.sin(t * 3 + i)),
+          s * 0.56,
+        );
+    }
+    if (b.feathers > 0) {
+      c.globalCompositeOperation = 'lighter';
+      for (const sign of [-1, 1])
+        for (let i = 0; i < 6; i++) {
+          const dy = Math.sin(t * 6) * 0.15;
+          const px = x + sign * s * (1.22 - i * 0.1),
+            py = y - s * (1.3 + dy - 0.19 * i);
+          c.beginPath();
+          c.moveTo(x, y - s * 0.32);
+          c.quadraticCurveTo(px, y - s * 0.5, px, py);
+          c.quadraticCurveTo(px - sign * s * 0.38, py + s * 0.42, x, y - s * 0.32);
+          c.fillStyle = i % 2 ? '#ff8b267a' : '#ff2812c9';
+          c.fill();
+          c.strokeStyle = '#ffcc58';
+          c.lineWidth = 1.2;
+          c.stroke();
+        }
+    }
+    if (b.pack > 0) {
+      for (const sign of [-1, 1]) {
+        const lane = b.x + sign * 0.36,
+          px = screenX(lane, 0.77);
+        const py = screenY(0.75) - s * 0.11 * Math.abs(Math.sin(t * 9));
+        c.globalAlpha = 0.78;
+        light(px, py - s * 0.32, s * 0.76, '#3b8aff');
+        tile('verdant', 15, px, py, s * 0.86);
+        const reach = reduced.matches ? 0.52 : 0.78 - b.nextPulse * 0.68;
+        c.globalAlpha = 0.5 * b.nextPulse;
+        for (let i = -1; i <= 1; i++)
+          line(px + i * 6, py - s * 0.64, screenX(lane, reach) + i * 4, screenY(reach), '#b2f6ff', 2.2);
+      }
+    }
+    c.restore();
+  }
+  function moonCast(spell, t) {
+    const x = screenX(spell.x, 0.47),
+      y = screenY(0.47),
+      r = unit * (1.12 + Math.sin(t * 3) * 0.65),
+      h = spell.hero;
+    c.save();
+    if (h === 28) {
+      petalWheel(x, y, r, t * 1.24);
+      petalWheel(x, y, r * 0.62, -t * 1.24);
+      light(x, y, r * 0.69, '#81ff91', 0.8);
+    } else if (h === 29) {
+      c.translate(x, y);
+      c.rotate(t * 0.88);
+      c.lineWidth = 2;
+      for (const k of [0.94, 1.08]) oval(0, 0, r * k, r * k, '#ffd77b', true);
+      for (let i = 0; i < 12; i++) {
+        c.rotate(Math.PI / 6);
+        line(0, -r * 0.87, 0, -r * 1.16, '#ffeaa1', 2.5);
+        if (i % 2 === 0) line(0, -r * 0.86, r * 0.745, r * 0.43, '#ffb74a', 1.7);
+      }
+      c.rotate(-t * 0.88);
+      c.globalCompositeOperation = 'source-over';
+      tile('verdant', 9, 0, r * 0.58, r * 1.18);
+    } else if (h === 30) {
+      c.translate(x, y + r * (0.61 - t));
+      c.globalCompositeOperation = 'source-over';
+      tile('verdant', 14, 0, r * 0.85, r * 1.9);
+      c.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 15; i++) {
+        const a = i * 2.4 + t * 2.1,
+          d = r * (0.84 + t * 0.52);
+        light(Math.cos(a) * d, Math.sin(a) * d, r * 0.35, '#ff8919', 0.91);
+      }
+    } else {
+      c.lineWidth = r * 0.16;
+      c.strokeStyle = '#7edfff';
+      c.beginPath();
+      c.arc(x, y, r, -1, 3.8);
+      c.stroke();
+      c.globalCompositeOperation = 'source-over';
+      tile('verdant', 15, x, y + r * 0.73, r * 1.5);
+      for (const s of [-1, 1])
+        for (let j = 0; j < 3; j++) {
+          const px = x + r * s * (0.9 + j * 0.17);
+          line(px, y - r * 0.56, px - 0.34 * r * s, y + r * 0.62, '#cbfaff', 3.3);
+        }
+    }
+    c.restore();
+  }
+
   function magic(dt) {
     if (!cast) return;
     const t = (cast.age += dt);
@@ -1638,7 +1895,8 @@ const Paint = (() => {
     const sx = screenX(cast.x, 0.83),
       sy = screenY(0.83);
     c.globalAlpha = Math.min(1, (1.06 - t) * 3);
-    if (cast.hero >= 24) drawStormSpell(cast, t);
+    if (cast.hero >= 28) moonCast(cast, t);
+    else if (cast.hero >= 24) drawStormSpell(cast, t);
     else if (cast.hero >= 20) {
       drawZenithSpell(cast, sx, sy, t);
     } else if (cast.hero >= 16) {
@@ -1948,11 +2206,20 @@ const Paint = (() => {
     if (b.eddy > 0 || b.reflection > 0 || b.thunder > 0) currents(b);
     for (const a of b.threats) threat(a, b);
     aftermath(dt);
-    for (const u of b.units) layers[Math.min(95, Math.max(0, (u.y * 112) | 0))].push(u);
-    for (const row of layers) {
-      if (!row.length) continue;
-      for (const u of row) enemy(u, b);
-      row.length = 0;
+    for (let i = 0; i < b.units.length; i++) {
+      const u = b.units[i],
+        slot = Math.min(95, Math.max(0, (u.y * 112) | 0));
+      layers[slot][layerSize[slot]++] = u;
+    }
+    for (let i = 0; i < 96; i++) {
+      const n = layerSize[i];
+      if (!n) continue;
+      const row = layers[i];
+      for (let j = 0; j < n; j++) {
+        enemy(row[j], b);
+        row[j] = null;
+      }
+      layerSize[i] = 0;
     }
     for (const p of b.shots) shot(p, b);
     for (const o of b.drops) {
@@ -1973,6 +2240,8 @@ const Paint = (() => {
     }
     if (b.gate) gate(b.gate, b);
     if (b.hp <= 0) fallTime = Math.min(1, fallTime + dt / 0.6);
+    if (b.dawnTime > 0 || b.canDawn()) dawnLane(b);
+    if (b.lotus > 0 || b.pack > 0 || b.feathers > 0 || b.copies) moonField(b);
     if (b.wallTime > 0) wallWave(b);
     friends(b);
     if (b.beacon) signal(b);
@@ -2047,6 +2316,7 @@ const Paint = (() => {
   }
   function clear() {
     particles.length = corpses.length = 0;
+    layerSize.fill(0);
     for (const row of layers) row.length = 0;
     cast = null;
     lean = 0;

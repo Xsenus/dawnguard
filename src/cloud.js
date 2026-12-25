@@ -181,7 +181,10 @@ const Cloud = (() => {
       if (keep) {
         // A stale autosave must never replace a different in-flight run.
         queue = queue.filter((o) => o.type !== 'checkpoint' && o.type !== 'discard');
-        if (p.checkpoint && queue.some((o) => o.type !== 'settings' && o.run?.id !== p.checkpoint.id)) {
+        if (
+          p.checkpoint &&
+          queue.some((o) => o.type !== 'settings' && o.type !== 'banner' && o.run?.id !== p.checkpoint.id)
+        ) {
           queue = original;
           throw Error('Сначала завершите начатый бой на другом устройстве.');
         }

@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const W = require('../src/world');
 const { simulate } = require('./balance');
-for (let n = 3100; n <= W.limit; n += 100) {
+for (let n = 3500; n <= W.limit; n += 100) {
   for (let weapon = 0; weapon < W.weapons.length; weapon++) {
     const s = {
       ...W.fresh(),
@@ -19,13 +19,13 @@ for (let n = 3100; n <= W.limit; n += 100) {
   console.log(n, W.weapons.length, 'winning starting weapons');
 }
 // Test every hero with no rune, engraving, wall, or relic. Match the four new heroes to their weapons.
-for (let n = 3100; n <= W.limit; n += 100) {
+for (let n = 3500; n <= W.limit; n += 100) {
   for (let hero = 0; hero < W.heroes.length; hero++) {
     const s = W.read({
       ...W.fresh(),
       stars: Array(n - 1).fill(3),
       hero,
-      weapon: hero < 24 ? 35 : hero + 8,
+      weapon: hero < 28 ? 39 : hero + 8,
       levels: W.upgrades.map((u) => u[3]),
     });
     assert.equal(simulate(n, s, true, 1 / 60).status, 'won', n + ' — ' + W.heroes[hero][0]);

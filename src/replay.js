@@ -13,16 +13,17 @@ const Replay = (({ Battle, World }) => {
     ];
   }
   function create(n, s, id) {
-    return { v: 6, n, id, setup: setup(s), steps: 0, moves: [] };
+    return { v: 7, n, id, setup: setup(s), steps: 0, moves: [] };
   }
-  function step(b, run, cast, wall = false) {
-    const actions = (cast ? 1 : 0) | (wall && b.canWall() ? 2 : 0);
+  function step(b, run, cast, wall = false, dawn = false) {
+    const actions = (cast ? 1 : 0) | (wall && b.canWall() ? 2 : 0) | (dawn && b.canDawn() ? 4 : 0);
     const target = Math.round(b.target * 1000000);
     const prev = run.moves.at(-1);
     if (actions || target !== (prev?.[1] ?? 0)) run.moves.push([run.steps, target, actions]);
     b.move(target / 1000000);
     if (actions & 2) b.raiseWall();
     if (cast) b.skillCast();
+    if (actions & 4) b.dawnShot();
     b.tick(1 / 60);
     run.steps++;
   }
@@ -32,7 +33,9 @@ const Replay = (({ Battle, World }) => {
     };
     if (
       !r ||
-      ![1, 2, 3, 4, 5, 6].includes(r.v) ||
+      ![1, 2, 3, 4, 5, 6, 7].includes(r.v) ||
+      (r.v < 7 &&
+        (r.n > 3400 || save.hero >= 28 || save.weapon >= 36 || save.engraving > 10 || save.relic >= 34)) ||
       (r.v < 6 &&
         (r.n > 3000 || save.hero >= 24 || save.weapon >= 32 || save.engraving > 8 || save.relic >= 30)) ||
       (r.v < 5 &&
@@ -70,12 +73,13 @@ const Replay = (({ Battle, World }) => {
           Math.abs(m[1]) > 860000 ||
           !Number.isInteger(m[2]) ||
           m[2] < 0 ||
-          m[2] > (r.v < 5 ? 1 : 3)
+          m[2] > (r.v < 5 ? 1 : r.v < 7 ? 3 : 7)
         )
           bad();
         b.move(m[1] / 1000000);
         if (m[2] & 2 && !b.raiseWall()) bad();
         if (m[2] & 1) b.skillCast();
+        if (m[2] & 4 && !b.dawnShot()) bad();
         at++;
       }
       b.tick(1 / 60);

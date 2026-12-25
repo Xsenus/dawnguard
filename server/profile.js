@@ -221,6 +221,10 @@ function openProfiles(file, options = {}) {
       } else if (kind === 'rankedKit') {
         Object.assign(s, World.rankedKit(s));
         checkpoint = null;
+      } else if (kind === 'banner') {
+        // Cosmetic only. The saved inputs and the competitive loadout stay valid.
+        if (!Number.isInteger(op.value)) fail(400, 'command');
+        s.banner = op.value;
       } else if (kind === 'equip') {
         if (
           !['hero', 'weapon', 'relic', 'rune', 'engraving'].includes(op.slot) ||

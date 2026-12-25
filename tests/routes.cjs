@@ -27,8 +27,8 @@ const equipped = {
   ...W.fresh(),
   weapon: W.weapons.length - 1,
   rune: W.runes.length - 1,
-  engraving: 10,
-  hero: 27,
+  engraving: 12,
+  hero: 31,
 };
 const { spend } = require('./balance');
 for (let n = 1; n <= W.limit; n++) {
@@ -38,4 +38,4 @@ for (let n = 1; n <= W.limit; n++) {
   assert.equal(b.finish(equipped).first, true);
 }
 assert.equal(equipped.stars.length, W.limit);
-console.log('Full Arsenal route cleared with Kenro, Katana, Discharge and Monsoon from level 1.');
+console.log('Full Arsenal route cleared with Runar, Moon Axe, Discharge and Chime from level 1.');

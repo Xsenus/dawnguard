@@ -162,6 +162,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       history,
       ad: canShow(id) ? ad : null,
       products: catalog(id),
+      adStats: id && ad ? pacing(id) || { wins: 0, last: 0, shown: 0 } : null,
       quietUntil: (id && ad && query('SELECT until_ms FROM ad_quiet WHERE player=?').get(id)?.until_ms) || 0,
     };
   }
@@ -239,6 +240,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       checkpoint = JSON.parse(player.checkpoint);
     let cancel = false;
     if (status === 'revoked') {
+      if (order.sku === 'banners' && !World.access(state, rights(order.player), 'banners')) state.banner = 0;
       if (['arms', 'heroes', 'guild'].includes(order.sku)) {
         const sanitized = World.portable(state, rights(order.player));
         cancel = ['hero', 'weapon', 'rune', 'engraving'].some((k) => sanitized[k] !== state[k]);
