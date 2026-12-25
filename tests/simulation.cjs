@@ -1,42 +1,54 @@
 'use strict';
-// Run the same 60 Hz battles on the old and current engines. Version 8 keeps the original rules.
+// Each engine runs alone in a new V8 process. A shared call site with two different
+// constructors can bias the timings, even for identical copies of the same source.
 const { execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict');
-const W = require('../src/world');
-// Compile both engines in the same context. Alternate the order to reduce warm-up bias.
-function compile(code) {
+const tag = 'v1.11.0';
+if (process.argv[2] === '--sample') {
+  const W = require('../src/world');
+  const source =
+    process.argv[3] === 'old'
+      ? execFileSync('git', ['show', tag + ':src/battle.js'], { encoding: 'utf8' })
+      : require('node:fs').readFileSync(require.resolve('../src/battle.js'), 'utf8');
   const loaded = { exports: {} };
-  require('node:vm').compileFunction(code, ['module', 'require'])(loaded, () => W);
-  return loaded.exports;
-}
-const old = execFileSync('git', ['show', 'v1.10.0:src/battle.js'], { encoding: 'utf8' });
-const current = require('node:fs').readFileSync(require.resolve('../src/battle.js'), 'utf8');
-const engines = [compile(old), compile(current)],
-  samples = [[], []];
-const save = { ...W.fresh(), next: 2600, weapon: 23, hero: 15, levels: [80, 30, 25, 45, 10] };
-function simulate(Engine) {
-  let record = [];
-  for (const n of [1500, 1600, 1721, 1800, 1900, 2012, 2400, 2600]) {
-    const b = new Engine(n, save, undefined, 8);
-    while (b.status === 'battle' && b.time < 160) {
-      if (b.skill === 0) b.skillCast();
-      b.move(Math.sin(b.time * 0.77) * 0.67);
-      b.tick(1 / 60);
+  require('node:vm').compileFunction(source, ['module', 'require'])(loaded, () => W);
+  const Engine = loaded.exports;
+  const save = { ...W.fresh(), next: 2600, weapon: 23, hero: 15, levels: [80, 30, 25, 45, 10] };
+  function simulate(Engine) {
+    let record = [];
+    for (const n of [1500, 1600, 1721, 1800, 1900, 2012, 2400, 2600]) {
+      const b = new Engine(n, save, undefined, 9);
+      while (b.status === 'battle' && b.time < 160) {
+        if (b.skill === 0) b.skillCast();
+        b.move(Math.sin(b.time * 0.77) * 0.67);
+        b.tick(1 / 60);
+      }
+      record.push([n, b.status, b.time, b.kills, b.escapes, b.hp, b.volley, b.streak, b.followers]);
     }
-    record.push([n, b.status, b.time, b.kills, b.escapes, b.hp, b.volley, b.streak, b.followers]);
+    return record;
   }
-  return record;
+  const expected = simulate(Engine);
+  const times = [];
+  for (let i = 0; i < 6; i++) {
+    const t = performance.now();
+    const result = simulate(Engine);
+    if (i > 0) times.push(performance.now() - t);
+    assert.deepEqual(result, expected);
+  }
+  console.log(JSON.stringify({ expected, times }));
+} else {
+  const samples = { old: [], current: [] };
+  let reference;
+  for (const name of ['old', 'current', 'current', 'old']) {
+    const { expected, times } = JSON.parse(execFileSync(process.execPath, [__filename, '--sample', name]));
+    reference ??= expected;
+    assert.deepEqual(expected, reference);
+    samples[name].push(...times);
+  }
+  function median(arr) {
+    arr.sort((a, b) => a - b);
+    return (arr[4] + arr[5]) * 0.5;
+  }
+  console.log('Equal results for', reference.length, 'battles');
+  console.log('Median simulation ms,', tag, 'and current', median(samples.old), median(samples.current));
 }
-const expected = simulate(engines[0]);
-assert.deepEqual(simulate(engines[1]), expected);
-for (const i of [0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1]) {
-  const t = performance.now();
-  const record = simulate(engines[i]);
-  samples[i].push(performance.now() - t);
-  assert.deepEqual(record, expected);
-}
-console.log('Equal results for', expected.length, 'battles');
-console.log(
-  'Median simulation ms, v1.10.0 vs current',
-  samples.map((a) => a.sort((x, y) => x - y)[3]),
-);

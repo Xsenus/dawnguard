@@ -85,17 +85,22 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   // Count only verified campaign wins, in the same transaction as the reward.
   function victory(id, state) {
     if (!ad || World.access(state, rights(id), 'ads')) return;
+    if ((query('SELECT until_ms FROM ad_quiet WHERE player=?').get(id)?.until_ms || 0) > Date.now()) return;
     query('INSERT INTO ad_pacing VALUES(?,1,0) ON CONFLICT(player) DO UPDATE SET wins=min(wins+1,?)').run(
       id,
       World.adPolicy.wins,
     );
   }
   function quiet(id) {
-    const until = (Math.floor(Date.now() / 86400000) + 1) * 86400000;
-    query(
-      'INSERT INTO ad_quiet VALUES(?,?) ON CONFLICT(player) DO UPDATE SET until_ms=excluded.until_ms',
-    ).run(id, until);
-    return until;
+    return atomic(() => {
+      const until = (Math.floor(Date.now() / 86400000) + 1) * 86400000;
+      query(
+        'INSERT INTO ad_quiet VALUES(?,?) ON CONFLICT(player) DO UPDATE SET until_ms=excluded.until_ms',
+      ).run(id, until);
+      // A player who has opted out starts a fresh four-win interval tomorrow.
+      query('UPDATE ad_pacing SET wins=0 WHERE player=?').run(id);
+      return until;
+    });
   }
   const pacing = (id) =>
     query(
@@ -124,7 +129,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       return ad;
     });
   }
-  // Complete a pair at its bundle price. Only an actual, settled payment contributes.
+  // Only a settled payment grants the second-item discount. Campaign discounts are separate.
   // Never count a free milestone, another account, or an earlier refunded order.
   function catalog(id, state) {
     if (!id) return World.products;
@@ -134,6 +139,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     // The authenticated save determines the discount, even for first-time buyers.
     const progress = state || JSON.parse(query('SELECT state FROM players WHERE id=?').get(id).state);
     const offer = World.heartOffer(progress);
+    const travel = World.travelOffer(progress);
     return World.products.map((item) => {
       const sku = item[0];
       const existing = orders.find((o) => o.sku === sku);
@@ -149,8 +155,31 @@ function setup(db, atomic, fail, { env = {}, origin }) {
           { earned: offer.earned, remaining: offer.remaining, discount: item[3] - offer.price },
         ];
       }
+      if (sku === 'map' || sku === 'ads' || sku === 'journey') {
+        const earned = travel[sku];
+        if (!earned) return item;
+        const other = sku === 'map' ? 'ads' : 'map';
+        const paidPartner =
+          sku !== 'journey' && ad && orders.some((o) => o.sku === other && o.status === 'paid');
+        const discount = paidPartner ? Math.min(59, earned - 10) : 0;
+        const price = earned - discount;
+        if (price === item[3]) return item;
+        return [
+          sku,
+          item[1],
+          item[2],
+          price,
+          item[4],
+          {
+            milestone: travel.milestone,
+            starsDiscount: item[3] - earned,
+            bundle: paidPartner ? World.products.find((p) => p[0] === 'journey')[1] : null,
+            discount,
+          },
+        ];
+      }
       const bundle = World.products.find((p) => World.bundles[p[0]]?.includes(sku));
-      if (!bundle || (bundle[0] === 'journey' && !ad)) return item;
+      if (!bundle) return item;
       const credit = orders.find((o) => o.status === 'paid' && World.bundles[bundle[0]].includes(o.sku));
       if (!credit) return item;
       const price = Math.max(1, bundle[3] - credit.price);

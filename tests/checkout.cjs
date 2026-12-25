@@ -45,7 +45,10 @@ async function test() {
       });
     });
     const hearts = process.argv.includes('--hearts');
-    const guest = hearts ? { ...require('../src/world').fresh(), stars: Array(24).fill(1) } : undefined;
+    const progress = process.argv.includes('--progress'),
+      journey = process.argv.includes('--journey');
+    const stars = hearts ? 24 : journey ? 50 : progress ? 75 : 0;
+    const guest = stars ? { ...require('../src/world').fresh(), stars: Array(stars).fill(1) } : undefined;
     const result = await page.request.post(root + '/api/register', {
       headers: { 'X-Dawn': '1' },
       data: { name: 'Касса', password: randomUUID(), guest },
@@ -66,7 +69,7 @@ async function test() {
     const travel = process.argv.includes('--journey');
     const flags = process.argv.includes('--banners');
     const sku = hearts ? 'hearts' : flags ? 'banners' : travel ? 'journey' : bundle ? 'guild' : 'map';
-    const price = hearts ? 45 : flags ? 79 : travel ? 239 : bundle ? 219 : 199;
+    const price = hearts ? 45 : flags ? 79 : travel ? 139 : bundle ? 219 : progress ? 79 : 199;
     if (hearts) {
       assert.match(await page.textContent('.heart-offer .discount'), /44 ₽/);
       if (process.env.SCREENSHOTS) await page.setViewportSize({ width: 375, height: 812 });
@@ -78,6 +81,16 @@ async function test() {
     else if (travel) await page.click('.journey [data-act=order]');
     else if (bundle) await page.click('.guild [data-act=order]');
     else await page.click('[data-act=order][data-id="1"]');
+    if (progress || travel) {
+      assert.match(await page.textContent('.discount'), new RegExp('К оплате ' + price + ' ₽'));
+      if (process.env.SCREENSHOTS) {
+        await page.setViewportSize({ width: 375, height: 812 });
+        await page.screenshot({
+          path: process.env.SCREENSHOTS + (travel ? '/travel-discount.jpg' : '/map-discount.jpg'),
+          quality: 90,
+        });
+      }
+    }
     await page.fill('#purchase input', 'qa@example.org');
     await page.click('#purchase button');
     await page.getByText('Return', { exact: true }).click();
@@ -118,13 +131,13 @@ async function test() {
     assert.deepEqual(await rights(), [sku]);
     if (sku === 'map') {
       await page.click('[data-act=order][data-id="0"]');
-      assert.match(await page.textContent('.discount'), /40 ₽/);
+      assert.match(await page.textContent('.discount'), progress ? /К оплате 10 ₽/ : /40 ₽/);
       await page.fill('#purchase input', 'qa@example.org');
       await page.click('#purchase button');
       await page.getByText('Return', { exact: true }).click();
       await page.waitForSelector('.offers');
-      assert.equal(fields.OutSum, '40.00');
-      assert.equal(JSON.parse(decodeURIComponent(fields.Receipt)).items[0].sum, 40);
+      assert.equal(fields.OutSum, progress ? '10.00' : '40.00');
+      assert.equal(JSON.parse(decodeURIComponent(fields.Receipt)).items[0].sum, progress ? 10 : 40);
       assert.deepEqual(await rights(), ['map']);
       const { OutSum, InvId, Shp_order } = fields;
       const SignatureValue = createHash('sha256')

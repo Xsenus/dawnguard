@@ -3016,6 +3016,28 @@ body.low #modal {
     bottom: 30%;
   }
 }
+.sprite.solstice,
+.face.solstice {
+  background-image: url('assets/solstice.webp');
+  background-size: 400% 427%;
+}
+.sprite.solstice {
+  background-position: var(--px) 62.55%;
+}
+.face.solstice {
+  border: 0;
+  box-shadow: none;
+  border-radius: 50%;
+}
+#wall.parry[data-cells='3'] {
+  background: radial-gradient(circle, #fff6c1 10%, #ffb73a 53%, #844712 78%);
+  box-shadow: inset 0 0 0 3px #fff3ae, 0 0 17px #ffc949;
+  color: #341705;
+}
+#wall.parry svg {
+  color: #512606;
+  filter: none;
+}
 .sprite.astral,
 .face.astral {
   background-image: url('assets/astral.webp');

@@ -193,6 +193,8 @@ test('free ad pause persists until UTC midnight on a second device and across SQ
   assert.equal(second.profile(id).adDue, false);
   assert.equal(second.shop.claim(id), null);
   time += 60000;
+  assert.equal(second.shop.claim(id), null);
+  for (let i = 0; i < 4; i++) second.shop.victory(id, W.fresh());
   assert.ok(second.shop.claim(id));
   assert.equal(first.shop.claim(id), null);
 });

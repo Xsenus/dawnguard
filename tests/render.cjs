@@ -1,7 +1,7 @@
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-const previous = execFileSync('git', ['show', 'v1.10.0:src/paint.js']);
+const previous = execFileSync('git', ['show', 'v1.11.0:src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -11,11 +11,7 @@ const server = createServer({ file: ':memory:', origin: '' });
       (require('node:fs').existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
     headless: true,
   });
-  const output = [
-    [[], []],
-    [[], []],
-    [[], []],
-  ];
+  const output = Array.from({ length: 4 }, () => [[], []]);
   for (const i of [0, 1, 1, 0, 0, 1]) {
     const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     if (!i)
@@ -32,10 +28,10 @@ const server = createServer({ file: ':memory:', origin: '' });
       let seed = 4421;
       Math.random = () => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
       await Paint.ready;
-      await Paint.prepare(900);
+      await Paint.prepare(900, { next: 900, hero: 0, weapon: 14 });
       Paint.quality('high');
       const s = { ...World.fresh(), next: 900, levels: [80, 30, 25, 45, 10], weapon: 9 };
-      const b = new Battle(900, s, undefined, 8);
+      const b = new Battle(900, s, undefined, 9);
       for (let n = 0; n < 300; n++) b.tick(1 / 60);
       if (!b.gate) throw Error('Missing gate');
       if (!b.units.length) throw Error('Missing enemies');
@@ -47,9 +43,22 @@ const server = createServer({ file: ':memory:', origin: '' });
         x: ((n * 47) % 263) / 141 - 0.93,
       }));
       b.shots.length = 0;
-      const samples = [[], [], []];
-      for (const sparks of [0, 1, 2]) {
+      const samples = [[], [], [], []];
+      for (const sparks of [0, 1, 2, 3]) {
         Paint.clear();
+        // Seven tightly spaced ranks of twelve shots each, flying towards the central ogre.
+        if (sparks === 3) {
+          b.shots = Array.from({ length: 84 }, (_, j) => ({
+            kind: 'halo',
+            origin: 'hero',
+            color: '#ffe195',
+            u: b.units[22],
+            startY: 0.788,
+            startX: ((j % 12) - 5.5) * 0.043,
+            max: 1,
+            life: (1 + Math.floor(j / 12)) * 0.074,
+          }));
+        }
         for (let j = 0; j < 7; j++) {
           const t = performance.now();
           for (let n = 0; n < 24; n++) {
@@ -78,13 +87,13 @@ const server = createServer({ file: ':memory:', origin: '' });
       }
       return samples;
     });
-    for (const mode of [0, 1, 2]) output[mode][i].push(...result[mode]);
+    for (const mode of [0, 1, 2, 3]) output[mode][i].push(...result[mode]);
     await p.close();
   }
   for (const [mode, samples] of output.entries())
     console.log(
-      ['Basic scene', 'Heavy particles', 'Chain volley'][mode],
-      'median paint time in ms, v1.10.0 and current build',
+      ['Basic scene', 'Heavy particles', 'Chain volley', 'Converging volley'][mode],
+      'median paint time in ms, v1.11.0 and current build',
       samples.map((arr) => {
         arr.sort((a, b) => a - b);
         return (arr[8] + arr[9]) / 2;

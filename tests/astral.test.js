@@ -34,7 +34,7 @@ test('legacy saves and loans retain the old final weapon in v8 replays', () => {
   assert.equal(legacy.next, 4201);
   const s = W.fresh(),
     run = Replay.create(4200, s, randomUUID());
-  assert.equal(run.v, 9);
+  assert.equal(run.v, 10);
   const restore = (r) => Replay.restore(r, s, undefined, ['map']);
   assert.equal(restore({ ...run, v: 8 }).startWeapon, 43);
   assert.equal(restore(run).startWeapon, 47);
@@ -170,7 +170,7 @@ test('the new weapons and four collectible relics work without purchases', () =>
   d.skillCast();
   assert.equal(d.light, 25);
 });
-test('heart price tracks each star milestone and never changes other catalog items', (t) => {
+test('heart price tracks each star milestone independently of cosmetic and guild prices', (t) => {
   const db = openProfiles(':memory:', { env: { DAWN_PAY_MODE: 'demo' } });
   t.after(() => db.close());
   for (const [stars, price] of [
@@ -188,7 +188,7 @@ test('heart price tracks each star milestone and never changes other catalog ite
     const id = db.register(name, name, 'x', 'y', { ...W.fresh(), stars: Array(stars).fill(1) });
     const p = db.profile(id),
       products = db.shop.options(id).products;
-    assert.deepEqual(products.slice(0, 7), W.products.slice(0, 7));
+    for (const i of [2, 3, 4, 6]) assert.deepEqual(products[i], W.products[i]);
     assert.equal(W.heartOffer(p.state).price, price);
     if (!price) {
       assert.throws(() => db.shop.checkout(p, 'hearts'), { code: 'owned' });

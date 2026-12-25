@@ -196,5 +196,5 @@ test('both purchase orders reach the same bundle total, with isolated accounts a
     ...W.fresh(),
     stars: Array(100).fill(1),
   });
-  assert.equal(shop.options(guest).products[0][3], 99);
+  assert.equal(shop.options(guest).products[0][3], 49);
 });

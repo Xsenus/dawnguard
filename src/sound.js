@@ -43,6 +43,10 @@ const Sound = (() => {
     jade: [8.57, 0.5],
     magma: [11.215, 0.88],
     comet: [17.454, 0.58],
+    bell: [16.056, 0.84],
+    kitsune: [11.189, 0.67],
+    iceaxe: [13.914, 0.72],
+    daystar: [15.377, 0.53],
     fan: [18.25, 0.78],
     trident: [9.96, 0.97],
     glaive: [12.59, 0.66],
@@ -117,6 +121,10 @@ const Sound = (() => {
     'jade',
     'quake',
     'comet',
+    'bell',
+    'kitsune',
+    'iceaxe',
+    'daystar',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -306,6 +314,10 @@ const Sound = (() => {
         jade: 1.59,
         magma: 0.61,
         comet: 1.34,
+        bell: 1.75,
+        kitsune: 1.55,
+        iceaxe: 0.73,
+        daystar: 1.27,
         fan: 1.41,
         trident: 0.64,
         glaive: 1.43,
@@ -392,6 +404,10 @@ const Sound = (() => {
     jade: 0.11,
     magma: 0.15,
     comet: 0.12,
+    bell: 0.16,
+    kitsune: 0.12,
+    iceaxe: 0.14,
+    daystar: 0.115,
     fan: 0.13,
     trident: 0.17,
     glaive: 0.15,
@@ -450,6 +466,16 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'parry':
+        play('forge', 0.46, x, 0.5, 'parry', 1.45);
+        play('halo', 0.31, x, 0.5, 'clang', 1.69);
+        break;
+      case 'toll':
+        play('bell', 0.43, x, 0.52, 'toll', 1 + v * 0.19);
+        break;
+      case 'sunbeam':
+        play('daystar', 0.22, v, 0.68, 'dawnlight', 1.54);
         break;
       case 'interrupt':
         play('break', 0.46, x, 0.42, 'interrupt', 0.79);
