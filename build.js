@@ -1,23 +1,45 @@
 'use strict';
-// Build a portable edition that works from a file URL, with no network or third party dependencies.
-const fs=require('node:fs');
-const path=require('node:path');
-const read=f=>fs.readFileSync(path.join(__dirname,f),'utf8');
-const memo={};
-function embed(f){
-  const key=f.replace(/^assets\//,'');
-  if(memo[key])return memo[key];
-  const mime={'.webp':'image/webp','.mp3':'audio/mpeg','.svg':'image/svg+xml','.ttf':'font/ttf'}[path.extname(f)];
-  const url='data:'+mime+';base64,'+fs.readFileSync(path.join(__dirname,'assets',key)).toString('base64');
-  return memo[key]=url;
+// Package the browser game with its images, audio and fonts in a single document.
+const fs = require('node:fs');
+const path = require('node:path');
+const read = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
+const memo = {};
+function embed(f) {
+  const key = f.replace(/^assets\//, '');
+  if (memo[key]) return memo[key];
+  const mime = { '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.svg': 'image/svg+xml', '.ttf': 'font/ttf' }[
+    path.extname(f)
+  ];
+  if (!mime) throw new Error('Unsupported asset: ' + f);
+  const url =
+    'data:' + mime + ';base64,' + fs.readFileSync(path.join(__dirname, 'assets', key)).toString('base64');
+  return (memo[key] = url);
 }
-const css=read('style.css').replace(/url\('([^']+)'\)/g,(_,src)=>'url('+embed(src)+')');
-let html=read('index.html').replace(/<link rel="preload".+>/,'').replace(/<link rel="stylesheet".+>/,()=>'<style>'+css+'</style>')
-.replace('assets/star.svg',()=>embed('star.svg')).replace(/<script src="([^"]+)"><\/script>/g,(_,src)=>'<script>\n'+read(src)+'\n</script>');
-const files={};
-for(const name of ['bridge','ice','fire','regions','regions2','horde','guard','relics','lords'])files[name+'.webp']=embed(name+'.webp');
-for(const name of fs.readdirSync('assets/audio'))files['audio/'+name]=embed('audio/'+name);
-html=html.replace('</head>',()=>'<script>window.embedded='+JSON.stringify(files)+'</script></head>');
-fs.mkdirSync('dist',{recursive:true});
-fs.writeFileSync('dist/Dawn.html',html);
+const css = read('style.css').replace(
+  /url\(\s*['"]?(assets\/[^'")\s]+)['"]?\s*\)/g,
+  (_, src) => 'url(' + embed(src) + ')',
+);
+let html = read('index.html')
+  .replace(/<link rel="preload"[^>]*>/g, '')
+  .replace(/<link rel="stylesheet"[^>]*>/, () => '<style>' + css + '</style>')
+  .replace('assets/star.svg', () => embed('star.svg'))
+  .replace(/<script src="([^"]+)"><\/script>/g, (_, src) => '<script>\n' + read(src) + '\n</script>');
+const files = {};
+for (const name of ['bridge', 'ice', 'fire', 'regions', 'regions2', 'horde', 'guard', 'relics', 'lords'])
+  files[name + '.webp'] = embed(name + '.webp');
+for (const name of fs.readdirSync(path.join(__dirname, 'assets/audio')))
+  files['audio/' + name] = embed('audio/' + name);
+html = html.replace('</head>', () => '<script>window.embedded=' + JSON.stringify(files) + '</script></head>');
+const fontLicenses = ['cormorantgaramond', 'golostext']
+  .map((name) => read('assets/fonts/' + name + '-LICENSE.txt'))
+  .join('\n');
+html = html.replace(
+  '</body>',
+  () => '<script type="text/plain" id="font-licenses">\n' + fontLicenses + '\n</script>\n</body>',
+);
+if (/<script src=|<link rel="stylesheet"|url\(['"]?assets\//.test(html))
+  throw new Error('Unresolved resource in portable build');
+const out = path.join(__dirname, 'dist');
+fs.mkdirSync(out, { recursive: true });
+fs.writeFileSync(path.join(out, 'Dawn.html'), html);
 console.log('Portable game saved to dist/Dawn.html');
