@@ -1,0 +1,147 @@
+'use strict';
+const { randomBytes, timingSafeEqual, scrypt, createHash } = require('node:crypto');
+const { promisify } = require('node:util');
+const { fail } = require('./profile');
+const derive = promisify(scrypt);
+const digest = (value) => createHash('sha256').update(value).digest('hex');
+const secret = () => randomBytes(32).toString('base64url');
+function playerName(value) {
+  if (typeof value !== 'string') fail(400, 'name');
+  const s = value.normalize('NFKC').trim();
+  if (!/^[a-zа-яё0-9][a-zа-яё0-9_-]{2,19}$/iu.test(s)) fail(400, 'name');
+  return s;
+}
+async function hashPassword(value, salt = randomBytes(16).toString('hex')) {
+  if (typeof value !== 'string' || value.trim().length < 10 || value.length > 128) fail(400, 'password');
+  const bytes = await derive(value, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 });
+  return salt + '.' + bytes.toString('hex');
+}
+async function body(req) {
+  if (req.headers['content-type']?.split(';')[0] !== 'application/json' || req.headers['x-dawn'] !== '1')
+    fail(415, 'json');
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > 360000) fail(413, 'size');
+    chunks.push(chunk);
+  }
+  let value;
+  try {
+    value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    fail(400, 'json');
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) fail(400, 'json');
+  return value;
+}
+function api(store, origin) {
+  const attempts = new Map();
+  let pending = 0;
+  function limit(key, max) {
+    const now = Date.now();
+    if (attempts.size >= 5000) for (const [k, v] of attempts) if (v.until <= now) attempts.delete(k);
+    let v = attempts.get(key);
+    if (!v || v.until <= now) {
+      if (attempts.size >= 5000) fail(429, 'limit');
+      v = { until: now + 60000, count: 0 };
+      attempts.set(key, v);
+    }
+    if (++v.count > max) fail(429, 'limit');
+  }
+  return async function handle(req, res, url) {
+    const send = (status, out) => {
+      res.writeHead(status, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        Vary: 'Cookie',
+      });
+      res.end(JSON.stringify(out));
+    };
+    try {
+      if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site']))
+        fail(403, 'origin');
+      if (origin && req.headers.origin && req.headers.origin !== origin) fail(403, 'origin');
+      const secure =
+        !!req.socket.encrypted ||
+        !!origin?.startsWith('https://') ||
+        req.headers.origin?.startsWith('https://');
+      function cookie(value) {
+        res.setHeader(
+          'Set-Cookie',
+          'dawn_session=' +
+            value +
+            '; Path=/api; HttpOnly; SameSite=Lax; Max-Age=' +
+            (value ? 2592000 : 0) +
+            (secure ? '; Secure' : ''),
+        );
+      }
+      const token = req.headers.cookie?.match(/(?:^|;\s*)dawn_session=([\w-]{43})(?:;|$)/)?.[1];
+      const hash = token && digest(token),
+        id = hash && store.resolve(hash);
+      if (req.method === 'GET') {
+        if (url === '/api/me') return send(200, { profile: id ? store.profile(id) : null });
+        if (url === '/api/leaderboard') return send(200, store.leaderboard(id));
+        return send(404, { error: 'route' });
+      }
+      if (req.method !== 'POST') fail(405, 'method');
+      const data = await body(req);
+      if (url === '/api/logout') {
+        if (hash) store.logout(hash);
+        cookie('');
+        return send(200, { ok: true });
+      }
+      if (url === '/api/sync') {
+        if (!id) fail(401, 'login');
+        limit('user:' + id, 150);
+        return send(200, { profile: store.apply(id, data) });
+      }
+      if (!['/api/register', '/api/login', '/api/recover'].includes(url)) fail(404, 'route');
+      const name = playerName(data.name),
+        key = name.toLowerCase();
+      limit('client:' + req.socket.remoteAddress, 36);
+      limit('name:' + key, 10);
+      if (pending >= 4) fail(429, 'limit');
+      pending++;
+      try {
+        let user, code;
+        const row = store.find(key);
+        if (url === '/api/register') {
+          const password = await hashPassword(data.password);
+          code = secret();
+          user = store.register(name, key, password, digest(code), data.guest);
+        } else if (url === '/api/login') {
+          const password = await hashPassword(data.password, row?.password.split('.')[0]);
+          if (
+            !row ||
+            !timingSafeEqual(Buffer.from(row.password), Buffer.from(password)) ||
+            store.find(key)?.password !== row.password
+          )
+            fail(401, 'credentials');
+          user = row.id;
+        } else {
+          if (
+            typeof data.code !== 'string' ||
+            !row ||
+            !timingSafeEqual(Buffer.from(digest(data.code.trim())), Buffer.from(row.recovery))
+          )
+            fail(401, 'credentials');
+          code = secret();
+          user = row.id;
+          store.recover(user, row.recovery, await hashPassword(data.password), digest(code));
+        }
+        if (hash) store.logout(hash);
+        const value = secret();
+        store.session(user, digest(value));
+        cookie(value);
+        send(200, { profile: store.profile(user), code });
+      } finally {
+        pending--;
+      }
+    } catch (e) {
+      if (!e.status) console.error('API operation failed', e.name);
+      send(e.status || 500, { error: e.status ? e.code : 'server' });
+    }
+  };
+}
+module.exports = api;

@@ -1,0 +1,72 @@
+'use strict';
+// The same 60 Hz simulation is used on both devices and on the server.
+// A checkpoint contains controls, never a serialised graph of enemies or projectiles.
+const Replay = (({ Battle, World }) => {
+  const limit = 10800;
+  function setup(s) {
+    return [s.hero, s.weapon, s.relic, ...s.levels];
+  }
+  function create(n, s, id) {
+    return { v: 1, n, id, setup: setup(s), steps: 0, moves: [] };
+  }
+  function step(b, run, cast) {
+    const target = Math.round(b.target * 1000000);
+    const prev = run.moves.at(-1);
+    if (cast || target !== (prev?.[1] ?? 0)) run.moves.push([run.steps, target, cast ? 1 : 0]);
+    b.move(target / 1000000);
+    if (cast) b.skillCast();
+    b.tick(1 / 60);
+    run.steps++;
+  }
+  function restore(r, save, emit = () => {}) {
+    const bad = () => {
+      throw Error('Invalid run');
+    };
+    if (
+      !r ||
+      r.v !== 1 ||
+      !Number.isInteger(r.n) ||
+      r.n < 1 ||
+      r.n > save.next ||
+      typeof r.id !== 'string' ||
+      !/^[a-z0-9-]{16,64}$/.test(r.id) ||
+      !Number.isInteger(r.steps) ||
+      r.steps < 0 ||
+      r.steps > limit ||
+      !Array.isArray(r.moves) ||
+      r.moves.length > r.steps ||
+      !Array.isArray(r.setup) ||
+      JSON.stringify(r.setup) !== JSON.stringify(setup(save))
+    )
+      bad();
+    const b = new Battle(r.n, save);
+    let at = 0;
+    for (let i = 0; i < r.steps; i++) {
+      if (b.status !== 'battle') bad();
+      const m = r.moves[at];
+      if (m?.[0] === i) {
+        if (
+          !Array.isArray(m) ||
+          m.length !== 3 ||
+          !Number.isInteger(m[1]) ||
+          Math.abs(m[1]) > 860000 ||
+          ![0, 1].includes(m[2])
+        )
+          bad();
+        b.move(m[1] / 1000000);
+        if (m[2]) b.skillCast();
+        at++;
+      }
+      b.tick(1 / 60);
+    }
+    if (at !== r.moves.length) bad();
+    b.emit = emit;
+    return b;
+  }
+  return { create, step, restore, setup };
+})(
+  typeof module !== 'undefined'
+    ? { Battle: require('./battle.js'), World: require('./world.js') }
+    : { Battle, World },
+);
+if (typeof module !== 'undefined') module.exports = Replay;

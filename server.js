@@ -10,8 +10,21 @@ const types = {
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
 };
-http
-  .createServer((req, res) => {
+const { openProfiles } = require('./server/profile');
+const api = require('./server/api');
+const dbPath = process.env.DAWN_DB || path.join(__dirname, 'data', 'players.sqlite');
+function createServer({ file = dbPath, origin = process.env.PUBLIC_ORIGIN } = {}) {
+  const store = openProfiles(file);
+  const handle = api(store, origin);
+  const server = http.createServer((req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+    );
+    if (req.url.startsWith('/api/')) return handle(req, res, req.url.split('?')[0]);
+    if (!['GET', 'HEAD'].includes(req.method)) return res.writeHead(405).end();
     const raw = req.url.split('?')[0];
     const file = raw === '/' ? '/index.html' : raw;
     const type = types[path.extname(file)];
@@ -28,11 +41,27 @@ http
       const start = range ? +range[1] : 0,
         end = Math.min(range?.[2] ? +range[2] : stat.size - 1, stat.size - 1);
       if (start > end) return res.writeHead(416).end();
+      const tag = '"' + stat.size + '-' + Math.trunc(stat.mtimeMs) + '"';
+      res.setHeader('Cache-Control', file === '/index.html' ? 'no-store' : 'no-cache');
+      res.setHeader('ETag', tag);
+      if (!range && req.headers['if-none-match'] === tag) return res.writeHead(304).end();
       const headers = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1 };
       if (range) headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + stat.size;
       res.writeHead(range ? 206 : 200, headers);
       if (req.method === 'HEAD') return res.end();
-      fs.createReadStream(src, { start, end }).pipe(res);
+      fs.createReadStream(src, { start, end })
+        .on('error', () => res.destroy())
+        .pipe(res);
     });
-  })
-  .listen(3000, '0.0.0.0', () => console.log('Dawn — http://localhost:3000'));
+  });
+  server.on('close', () => store.close());
+  return server;
+}
+module.exports = { createServer };
+if (require.main === module) {
+  process.umask(0o077);
+  const port = Number(process.env.PORT || 3000);
+  const server = createServer();
+  server.listen(port, process.env.HOST || '0.0.0.0', () => console.log('Dawn — port ' + port));
+  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.close());
+}

@@ -5,3 +5,10 @@ dist/
 *.dat
 *.wav
 .env*
+data/
+backups/
+*.sqlite*
+*.db
+*.db-*
+*.pem
+data-test-*/
