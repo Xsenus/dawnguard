@@ -71,6 +71,10 @@ const Sound = (() => {
     icefall: [9.948, 0.64],
     cinder: [15.377, 0.59],
     orrery: [16.11, 0.67],
+    wingbow: [12.59, 0.48],
+    cog: [9.948, 0.64],
+    lotus: [15.377, 0.59],
+    dreamblade: [16.11, 0.67],
     cutlass: [12.59, 0.48],
     brass: [9.948, 0.64],
     madrepore: [15.377, 0.59],
@@ -181,6 +185,10 @@ const Sound = (() => {
     'brass',
     'madrepore',
     'moonwake',
+    'wingbow',
+    'cog',
+    'lotus',
+    'dreamblade',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -399,6 +407,10 @@ const Sound = (() => {
         cinder: 1.13,
         orrery: 1.52,
         cutlass: 0.83,
+        wingbow: 1.55,
+        cog: 0.72,
+        lotus: 1.15,
+        dreamblade: 1.32,
         brass: 1.04,
         madrepore: 1.42,
         moonwake: 0.94,
@@ -517,6 +529,10 @@ const Sound = (() => {
     cinder: 0.14,
     orrery: 0.15,
     cutlass: 0.13,
+    wingbow: 0.14,
+    cog: 0.18,
+    lotus: 0.16,
+    dreamblade: 0.18,
     brass: 0.19,
     madrepore: 0.14,
     moonwake: 0.14,
@@ -578,6 +594,16 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'thread':
+        play('pick', 0.3, x, 0.25, 'thread', 1.18);
+        break;
+      case 'loop':
+        play('lotus', 0.53, x, 0.12, 'return', 1.16);
+        play('halo', 0.4, x, 0.1, 'threadEnd', 1.38);
+        break;
+      case 'unwind':
+        play('cog', 0.48, x, 0.12, 'reverse', 0.61);
         break;
       case 'tideReady':
         play('pick', 0.3, x, 0.25, 'tideReady', 0.76);

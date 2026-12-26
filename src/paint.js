@@ -43,12 +43,13 @@ const Paint = (() => {
     'jade',
     'meridian',
     'tides',
+    'dream',
   ];
   const heroSheet = (id) => editions[id >> 2];
   const heroCell = (id) => (id >= 8 ? 4 + (id % 4) : id >= 4 ? id - 4 : id + 12);
   const weaponSheet = (id) => (id >= 12 ? editions[(id - 8) >> 2] : 'relics');
   // Match the exact loan, hero and gate rolls for this battle, including older checkpoints.
-  function sheets(level, save = {}, version = 17, practice = false) {
+  function sheets(level, save = {}, version = 18, practice = false) {
     const l = World.stage(level);
     const weapon = level > save.next ? World.expedition(level, version).weapon : save.weapon;
     const requested = new Set([
@@ -64,7 +65,7 @@ const Paint = (() => {
       }
     return requested;
   }
-  async function prepare(level, save = {}, version = 17, practice = false) {
+  async function prepare(level, save = {}, version = 18, practice = false) {
     const request = ++generation;
     const requested = sheets(level, save, version, practice);
     await Promise.all([...requested].map(load));
@@ -262,6 +263,10 @@ const Paint = (() => {
             '#ffbe65',
             '#ff94e9',
             '#b6edff',
+            '#baff70',
+            '#ffba4b',
+            '#ff96f5',
+            '#69deff',
           ][ch - 10]
         : ch === 4
           ? '#e1faff'
@@ -269,12 +274,14 @@ const Paint = (() => {
             ? '#aeff82'
             : '#ffd788';
 
-    const starlight = [45, 46, 48, 49, 53, 58, 60, 61, 62, 65, 67, 68, 73, 77].includes(ch);
+    const starlight = [45, 46, 48, 49, 53, 58, 60, 61, 62, 65, 67, 68, 73, 77, 80, 81].includes(ch);
     const falling = [
       1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33, 34, 35, 37, 40, 41, 43, 45, 47, 48, 51, 52, 54, 56,
-      58, 59, 64, 65, 66, 69, 70, 71, 75,
+      58, 59, 64, 65, 66, 69, 70, 71, 75, 78, 79,
     ].includes(ch);
     const diamond =
+      ch === 79 ||
+      ch === 80 ||
       ch === 70 ||
       ch === 72 ||
       ch === 66 ||
@@ -414,6 +421,7 @@ const Paint = (() => {
     jade: 272,
     meridian: 288,
     tides: 304,
+    dream: 320,
   };
   // Most soldiers occupy a small number of physical pixels. Cache one
   // antialiased raster per size band and draw it at native scale on the hot path.
@@ -818,6 +826,7 @@ const Paint = (() => {
       }
       c.restore();
     });
+    if (g.thread) threadSeal(W / 2, y - h * 0.72, Math.min(h * 0.35, unit * 0.38), '#ffb0fa');
     if (g.tidal) {
       c.save();
       const rr = Math.min(h * 0.33, unit * 0.38);
@@ -880,6 +889,7 @@ const Paint = (() => {
   }
   function bossSheet(l) {
     if (l.tier !== 3 || l.chapter === 9) return 'horde';
+    if (l.chapter >= 78) return 'dream';
     if (l.chapter >= 74) return 'tides';
     if (l.chapter >= 70) return 'meridian';
     if (l.chapter >= 66) return 'jade';
@@ -991,6 +1001,10 @@ const Paint = (() => {
               '#ffb42c',
               '#ff308d',
               '#399fff',
+              '#ccff5e',
+              '#ff922b',
+              '#ff58ff',
+              '#6bd9ff',
             ][l.chapter - 14] || '#ff7300';
       light(x, y - s * 0.48, s * 0.78, aura, 0.52);
     }
@@ -1336,6 +1350,10 @@ const Paint = (() => {
     brass: 69,
     madrepore: 70,
     moonwake: 71,
+    wingbow: 72,
+    cog: 73,
+    lotus: 74,
+    dreamblade: 75,
   };
   // Hide duplicate icons only when a volley converges. Keep individual trails on
   // approach. A fixed grid bounds the cost of the closest volleys on narrow screens.
@@ -2866,6 +2884,261 @@ const Paint = (() => {
     for (const sign of [-1, 1]) branch(0, -4, sign * 1.21, 10, 3.2, 2, index + 4 + sign);
     return (reefs[index] = sprite);
   }
+  // Haloes are separate from the markers so colours stay legible on bright paving.
+  function threadSeal(x, y, r, ink) {
+    c.save();
+    c.translate(x, y);
+    light(0, 0, r * 2.2, ink, 0.5);
+    oval(0, 0, r, r, '#300e46');
+    c.lineWidth = 1.6;
+    oval(0, 0, r, r, ink, true);
+    c.scale(r / 20, r / 20);
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.bezierCurveTo(-21, -25, -21, 25, 0, 0);
+    c.bezierCurveTo(21, -25, 21, 25, 0, 0);
+    c.strokeStyle = '#ffedb4';
+    c.lineWidth = 3.6;
+    c.stroke();
+    c.restore();
+  }
+  function dreamThread(b) {
+    const t = b.thread,
+      x = screenX(t ? t.x : b.loopX, 0.81),
+      y = H * 0.81,
+      r = unit;
+    c.save();
+    if (!t) {
+      const f = b.loopFlash / 0.65;
+      c.globalAlpha = f;
+      light(x, y, r * 1.3, '#83fff2', 0.6 * f);
+      c.lineWidth = 2 + f * 2;
+      oval(x, y, r * (2 - f), r * (0.78 - 0.38 * f), '#aafff4', true);
+      c.restore();
+      return;
+    }
+    const ink = t.stretched ? '#58ffe1' : '#ffa6ff';
+    const dx = screenX(b.x, 0.81);
+    const top = y - 0.98 * r;
+    const goal = t.stretched ? x : screenX(t.x + (t.x > 0 ? -1 : 1) * b.threadReach, 0.81);
+    const offset = Math.min(0.11 * H, r * 0.78);
+    const p = reduced.matches ? 0.5 : (b.time * 1.6) % 1;
+    c.lineCap = 'round';
+    c.lineWidth = 2.2;
+    oval(x, y, half(0.81) * 0.16, r * 0.25, ink + '65');
+    oval(x, y, half(0.81) * 0.16, r * 0.25, ink, true);
+    line(x, y, x, top, ink, 2);
+    c.beginPath();
+    c.moveTo(x, top);
+    c.quadraticCurveTo((dx + x) / 2, top + offset, dx, top);
+    c.strokeStyle = '#49085d';
+    c.lineWidth = 5;
+    c.stroke();
+    c.strokeStyle = ink;
+    c.lineWidth = 2.5;
+    c.stroke();
+    const dir = goal > dx ? 1 : -1;
+    c.setLineDash([6, 7]);
+    line(dx, top, goal, top, '#fff2be', 2);
+    c.setLineDash([]);
+    if (!t.stretched) {
+      light(goal, top, r * 0.42, ink, 0.61);
+      for (const q of [-1, 1]) line(goal - dir * r * 0.16, top + q * r * 0.14, goal, top, '#fff8cb', 3);
+      if (Math.abs(t.x) + b.threadReach <= 0.86)
+        starGem(
+          screenX(2 * t.x - (t.x > 0 ? t.x - b.threadReach : t.x + b.threadReach), 0.81),
+          top,
+          r * 0.095,
+          ink,
+        );
+    }
+    starGem(dx + (goal - dx) * p, top, 0.09 * r, ink);
+    threadSeal(x, top, r * 0.29, ink);
+    c.beginPath();
+    c.arc(x, top, 0.36 * r, -Math.PI / 2, Math.PI * t.life - Math.PI / 2);
+    c.lineWidth = 3.4;
+    c.strokeStyle = '#ffed93';
+    c.stroke();
+    c.restore();
+  }
+  let butterflyWing;
+  function butterfly(x, y, s, t) {
+    butterflyWing ??= new Path2D('M0 0C-3 -8 16 -18 21 -20C22 -4 18 -1 11 1C19 4 14 16 6 14Q0 10 0 0Z');
+    c.save();
+    c.translate(x, y);
+    c.rotate(Math.sin(t * 0.35) * 0.45);
+    c.scale(s / 22, s / 22);
+    for (const dir of [-1, 1]) {
+      c.save();
+      c.scale(dir * (0.59 + 0.38 * Math.cos(t)), 1);
+      c.fillStyle = '#153721';
+      c.fill(butterflyWing);
+      c.lineWidth = 1.8;
+      c.strokeStyle = '#ffef95';
+      c.stroke(butterflyWing);
+      c.scale(0.83, 0.83);
+      c.fillStyle = '#b8fa36';
+      c.fill(butterflyWing);
+      line(1, 0, 19, -18, '#437726', 1.8);
+      line(2, 0, 9, 10, '#437726', 1.6);
+      oval(14, -7, 3, 2.4, '#1a6046');
+      c.restore();
+    }
+    line(0, -6, 0, 8, '#ffecbd', 2.4);
+    c.restore();
+  }
+  let petalPath;
+  const petalData = 'M0 0Q-25 -16 0 -49Q25 -16 0 0Z';
+  function dreamField(b) {
+    if (b.spellLife <= 0) return;
+    const t = reduced.matches ? 0 : b.time;
+    const ink = World.heroes[b.hero][7],
+      r = unit,
+      pulse = Math.min(1, b.spellFlash / 0.28);
+    const y = H * 0.8,
+      x = screenX(b.sigilX, 0.8);
+    c.save();
+    c.globalAlpha = Math.min(1, b.spellLife * 4);
+    if (b.hero === 72) {
+      const py = H * 0.44;
+      const goal = screenX(b.sigilX, 0.44);
+      const q = screenX(b.sigilX > 0 ? 0.2 : -0.2, 0.81),
+        edge = screenX(b.sigilX > 0 ? 0.97 : -0.97, 0.81);
+      oval((q + edge) / 2, y, Math.abs(q - edge) * 0.5, r * 0.2, '#b4ff6655');
+      oval((q + edge) / 2, y, Math.abs(q - edge) * 0.5, r * 0.2, '#f1ff9d', true);
+      light(goal, py, r * 1.26, ink, 0.31 + pulse * 0.5);
+      for (let j = 0; j < (economy ? 4 : 9); j++) {
+        const a = t * 3 + j * 2.4;
+        const u = (j + 0.75) / 9;
+        butterfly(
+          goal + Math.cos(a) * u * r * 1.65,
+          py + Math.sin(a) * u * r * 0.87,
+          r * (0.17 + 0.12 * u),
+          t * 13 + j,
+        );
+      }
+      butterfly(goal, py, r * (0.61 + 0.23 * pulse), t * 10);
+      c.beginPath();
+      c.arc(goal, py, r * 0.87, -Math.PI / 2, 2 * Math.PI * b.spellTick - Math.PI / 2);
+      c.strokeStyle = '#edff88';
+      c.lineWidth = 3;
+      c.stroke();
+    } else if (b.hero === 73) {
+      const cx = W * 0.5,
+        cy = H * 0.47;
+      const size = Math.min(W * 0.25, r * 1.53);
+      if (!economy && !b.spellHits) {
+        let n = 0;
+        for (const [u, pos] of b.memories) {
+          if (u.hp <= 0) continue;
+          if (++n > 16) break;
+          const sx = screenX(pos[0], pos[1]),
+            sy = screenY(pos[1]);
+          line(screenX(u.x, u.y), screenY(u.y), sx, sy, '#ffd26777', 1.7);
+          oval(sx, sy, r * 0.06, r * 0.06, '#ffe79d');
+        }
+      }
+      c.translate(cx, cy);
+      c.scale(size / 100, size / 100);
+      light(0, 0, 146, ink, 0.25 + 0.56 * pulse);
+      oval(0, 0, 100, 100, '#4e210b7a');
+      c.lineWidth = 3;
+      for (const rr of [100, 94, 77, 32, 28]) oval(0, 0, rr, rr, '#ffdc84', true);
+      c.save();
+      c.rotate(-t * 0.4);
+      for (let i = 0; i < 60; i++) {
+        c.rotate(Math.PI / 30);
+        line(0, -93, 0, i % 5 ? -87 : -78, i % 5 ? '#ffecab' : '#fffbd9', i % 5 ? 1.6 : 5);
+      }
+      c.restore();
+      for (const q of [-1, 1]) {
+        c.save();
+        c.translate(q * 46, 0);
+        c.rotate(q * t);
+        c.lineWidth = 3;
+        oval(0, 0, 19, 19, '#ffcf6f', true);
+        for (let i = 0; i < 10; i++) {
+          c.rotate(Math.PI / 5);
+          line(0, 14, 0, 24, '#ffbb57', 5);
+        }
+        c.restore();
+      }
+      const a = b.spellHits ? 0 : Math.PI * b.spellTick;
+      line(0, 0, Math.sin(a) * 74, -Math.cos(a) * 74, '#fff3b7', 5);
+      line(0, 0, Math.sin(a * 0.5 - 1) * 50, -Math.cos(a * 0.5 - 1) * 50, '#ffb334', 7);
+      starGem(0, 0, 15, '#ffda78');
+    } else if (b.hero === 74) {
+      const inside = Math.abs(b.x - b.sigilX) <= 0.27;
+      petalPath ??= new Path2D(petalData);
+      const hue = inside ? '#63ffde' : '#f392ff';
+      const w = half(0.8) * 0.27;
+      c.lineWidth = 2.2;
+      oval(x, y, w, r * 0.3, hue + '4a');
+      oval(x, y, w, r * 0.3, hue, true);
+      const py = H * 0.43;
+      const px = screenX(b.sigilX, 0.43);
+      for (const q of [-1, 1]) line(px, py, x + q * w, y, hue + '94', 1.6);
+      c.translate(px, py);
+      const s = (r * (1.56 + pulse * 0.7)) / 50;
+      light(0, 0, r * 1.98, hue, 0.48);
+      c.scale(s, s * 0.72);
+      c.rotate(t * 0.42);
+      for (let i = 0; i < 16; i++) {
+        c.rotate(Math.PI / 4);
+        if (i === 8) {
+          c.rotate(Math.PI / 8);
+          c.scale(0.66, 0.66);
+        }
+        c.fillStyle = i < 8 ? '#912cf8bc' : '#f475ffce';
+        c.fill(petalPath);
+        c.strokeStyle = i < 8 ? '#ffbfff' : '#fff6b8';
+        c.lineWidth = 1.2;
+        c.stroke(petalPath);
+        line(0, 0, 0, -38, '#ffcbfca6', 1);
+      }
+      starGem(0, 0, 18, hue);
+    } else {
+      const k = half(0.81),
+        sx = W / 2;
+      for (const q of [-1, 1]) {
+        const lane = b.x * q,
+          px = screenX(lane, 0.81),
+          tx = screenX(lane, 0.18);
+        c.beginPath();
+        c.moveTo(px - 0.24 * k, y);
+        c.lineTo(tx - 0.24 * half(0.18), H * 0.18);
+        c.lineTo(tx + 0.24 * half(0.18), H * 0.18);
+        c.lineTo(px + 0.24 * k, y);
+        c.closePath();
+        c.fillStyle = q === 1 ? '#33e7ff34' : '#9272ff3f';
+        c.fill();
+        c.strokeStyle = q === 1 ? '#66fff0' : '#b0a7ff';
+        c.lineWidth = 1.5;
+        c.stroke();
+        line(px, y, tx, H * 0.18, '#e1fcff', 1 + 3 * pulse);
+        for (let j = 0; j < 5; j++) {
+          const a = 0.8 - ((t * 1.1 + j / 5) % 1) * 0.62;
+          starGem(screenX(lane, a), H * a, r * 0.077, ink);
+        }
+      }
+      c.translate(sx, H * 0.36);
+      light(0, 0, r * 1.38, ink, 0.6);
+      c.scale(r / 38, r / 38);
+      c.beginPath();
+      c.moveTo(-44, 0);
+      c.quadraticCurveTo(0, -33, 44, 0);
+      c.quadraticCurveTo(0, 33, -44, 0);
+      c.fillStyle = '#092455';
+      c.fill();
+      c.strokeStyle = '#ffe3a1';
+      c.lineWidth = 2;
+      c.stroke();
+      oval(0, 0, 14, 14, '#5de3ff');
+      oval(b.x * 7, 0, 4, 12, '#102752');
+      starGem(b.x * 7 - 4, -6, 4, '#fff6ce');
+    }
+    c.restore();
+  }
   function seaField(b) {
     if (b.spellLife <= 0) return;
     const ink = World.heroes[b.hero][7],
@@ -4354,7 +4627,7 @@ const Paint = (() => {
         starGem(radius, 0, radius * 0.076, ink);
       }
       c.rotate(-t * 1.8);
-      tile(cast.hero >= 68 ? 'tides' : 'meridian', 8 + (cast.hero % 4), 0, radius * 0.72, radius * 1.44);
+      tile(heroSheet(cast.hero), 8 + (cast.hero % 4), 0, radius * 0.72, radius * 1.44);
     } else if (cast.hero >= 60) jadeCast(cast, t);
     else if (cast.hero >= 56) tempestCast(cast, t);
     else if (cast.hero >= 52) auroraCast(cast, t);
@@ -4672,7 +4945,8 @@ const Paint = (() => {
     background(b);
     if (b.iceTime > 0) frostTrail(b);
     if (b.eddy > 0 || b.reflection > 0 || b.thunder > 0) currents(b);
-    if (b.hero >= 68) seaField(b);
+    if (b.hero >= 72) dreamField(b);
+    else if (b.hero >= 68) seaField(b);
     else if (b.hero >= 64) meridianField(b);
     else if (b.hero >= 60) jadeField(b);
     else if (b.hero >= 56) tempestField(b);
@@ -4733,6 +5007,7 @@ const Paint = (() => {
     if (b.boss?.hp > 0) enemy(b.boss, b, still);
     if (b.boss?.hp > 0 && (b.shatter > 0 || (b.canDawn() && b.interruptWindow()))) bossTarget(b);
     friends(b);
+    if (b.thread || b.loopFlash > 0) dreamThread(b);
     if (b.beacon) signal(b);
     if (b.crystal) heartDrop(b);
     if (b.lantern || b.lanternFlash > 0) lanterns(b);

@@ -27,9 +27,9 @@ const equipped = {
   ...W.fresh(),
   weapon: W.weapons.length - 1,
   rune: W.runes.length - 1,
-  engraving: 32,
+  engraving: 34,
   heart: 4,
-  hero: 71,
+  hero: 75,
 };
 const { spend } = require('./balance');
 for (let n = 1; n <= W.limit; n++) {
@@ -39,4 +39,6 @@ for (let n = 1; n <= W.limit; n++) {
   assert.equal(b.finish(equipped).first, true);
 }
 assert.equal(equipped.stars.length, W.limit);
-console.log('Full Arsenal route cleared with Nereon, Moonwake, Discharge, Lunar Tide and Life from level 1.');
+console.log(
+  'Full Arsenal route cleared with Taren, Dreamblade, Discharge, Dreamcatcher and Life from level 1.',
+);

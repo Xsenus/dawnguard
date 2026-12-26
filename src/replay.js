@@ -14,7 +14,7 @@ const Replay = (({ Battle, World }) => {
     ];
   }
   function create(n, s, id) {
-    return { v: 17, n, id, setup: setup(s), steps: 0, moves: [] };
+    return { v: 18, n, id, setup: setup(s), steps: 0, moves: [] };
   }
   function step(b, run, cast, wall = false, dawn = false, tide = false) {
     const actions =
@@ -39,7 +39,9 @@ const Replay = (({ Battle, World }) => {
     };
     if (
       !r ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].includes(r.v) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].includes(r.v) ||
+      (r.v < 18 &&
+        (r.n > 7800 || save.hero >= 72 || save.weapon >= 80 || save.engraving > 32 || save.relic >= 78)) ||
       (r.v < 17 &&
         (r.n > 7400 || save.hero >= 68 || save.weapon >= 76 || save.engraving > 30 || save.relic >= 74)) ||
       (r.v < 16 &&

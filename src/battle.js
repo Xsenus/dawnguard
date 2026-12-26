@@ -42,7 +42,7 @@ const Battle = (({
     drain: 'Потери',
     rain: 'Стрелы',
   };
-  function gates(l, version = 17) {
+  function gates(l, version = 18) {
     // At 60 Hz one gate is visible at a time. Never start the next gate in the past.
     // Older input logs retain the original absolute timings and choice sequence.
     const interval = version >= 13 ? Math.max(2.15, 4.35 - l.n * 0.00058) : 4.35 - l.n * 0.00058;
@@ -141,7 +141,7 @@ const Battle = (({
     }
   }
   class Combat {
-    constructor(n, save, emit = silent, version = 17) {
+    constructor(n, save, emit = silent, version = 18) {
       const l = (this.level = stage(n));
       this.away = n > save.next;
       this.version = version;
@@ -229,33 +229,35 @@ const Battle = (({
           this.range,
           0.8 -
             l.speed *
-              (n > 7400
-                ? 2.8
-                : n > 7000
-                  ? 2.72
-                  : n > 6600
-                    ? 2.65
-                    : n > 6200
-                      ? 2.6
-                      : n > 5800
-                        ? 2.54
-                        : n > 5400
-                          ? 2.48
-                          : n > 5000
-                            ? 2.36
-                            : n > 4600
-                              ? 2.23
-                              : n > 4200
-                                ? 2.08
-                                : save.weapon < 16
-                                  ? 2.12
-                                  : n > 3800
-                                    ? 1.94
-                                    : n > 3400
-                                      ? 1.77
-                                      : n > 3000
-                                        ? 1.57
-                                        : 1.41),
+              (n > 7800
+                ? 2.86
+                : n > 7400
+                  ? 2.8
+                  : n > 7000
+                    ? 2.72
+                    : n > 6600
+                      ? 2.65
+                      : n > 6200
+                        ? 2.6
+                        : n > 5800
+                          ? 2.54
+                          : n > 5400
+                            ? 2.48
+                            : n > 5000
+                              ? 2.36
+                              : n > 4600
+                                ? 2.23
+                                : n > 4200
+                                  ? 2.08
+                                  : save.weapon < 16
+                                    ? 2.12
+                                    : n > 3800
+                                      ? 1.94
+                                      : n > 3400
+                                        ? 1.77
+                                        : n > 3000
+                                          ? 1.57
+                                          : 1.41),
         );
       this.x = this.target = 0;
       this.units = [];
@@ -309,6 +311,14 @@ const Battle = (({
       if (version >= 17 && n >= 9)
         for (let i = 0; i < this.choices.length; i += 5)
           if (!this.choices[i].paired) this.choices[i].tidal = true;
+      // A thread records the spot of the crossing. It never replaces a gate reward.
+      this.thread = null;
+      this.threads = this.loops = this.loopFlash = this.loopX = 0;
+      this.threadReach = this.engraving === 33 ? 0.56 : 0.84;
+      this.memories = save.hero === 73 ? new Map() : null;
+      if (version >= 18 && n >= 11)
+        for (let i = 3; i < this.choices.length; i += 5)
+          if (!this.choices[i].paired) this.choices[i].thread = true;
       this.echoEnabled = version >= 11 && n >= 30;
       this.echoLife = this.echoX = this.echoFlash = this.echoBeam = this.twins = this.orbitBoost = 0;
       this.reefTime =
@@ -347,6 +357,10 @@ const Battle = (({
       this.status = 'battle';
       this.boss = null;
       switch (this.relic) {
+        case 78:
+          this.eagle += 6;
+          this.mage += 3;
+          break;
         case 74:
           this.plates = 2;
           break;
@@ -631,6 +645,10 @@ const Battle = (({
       if (!this.canDawn()) return false;
       this.light = 0;
       this.dawns++;
+      if (this.relic === 81) {
+        this.mage += 4;
+        this.rainCount += 32;
+      }
       if (this.relic === 77) {
         this.chargeWall(3);
         this.rainCount += 24;
@@ -827,6 +845,9 @@ const Battle = (({
           this.lastGate = i;
         }
         if (this.heart && this.gateIndex % 2 === 1) this.dropCrystal(i);
+        if (gate.thread && !this.boss) {
+          this.thread = { x: this.x, life: 2, stretched: false };
+        }
         if (gate.tidal && !this.boss) {
           this.tideLife = 2;
           this.emit('tideReady');
@@ -895,7 +916,7 @@ const Battle = (({
           1.6, 1.7, 1.45, 1.5, 1.6, 1.25, 1.35, 1.45, 1.45, 1.5, 1.38, 1.56, 1.45, 1.55, 1.37, 1.45, 1.52,
           1.4, 1.39, 1.46, 1.55, 1.42, 1.42, 1.48, 1.38, 1.46, 1.39, 1.49, 1.36, 1.43, 1.35, 1.52, 1.45, 1.38,
           1.42, 1.46, 1.55, 1.38, 1.44, 1.4, 1.36, 1.46, 1.35, 1.41, 1.46, 1.44, 1.42, 1.47, 1.41, 1.49, 1.51,
-          1.39, 1.47, 1.49,
+          1.39, 1.47, 1.49, 1.35, 1.55, 1.41, 1.42,
         ][h];
       if (this.engraving === 4) this.resonance = Math.max(5, this.resonance);
       if (this.relic === 36) this.hp = Math.min(this.maxHP, this.hp + this.maxHP * 0.12);
@@ -924,7 +945,21 @@ const Battle = (({
         this.mage += 2;
         this.hp = Math.min(this.maxHP, this.hp + 0.1 * this.maxHP);
       }
-      if (h >= 68) {
+      if (this.relic === 80) {
+        this.shield += 4;
+        this.hp = Math.min(this.maxHP, this.hp + 0.15 * this.maxHP);
+      }
+      if (h >= 72) {
+        this.sigilX = this.x;
+        this.sigilBonus = this.spellHits = this.spellFlash = 0;
+        this.spellLife = [6.25, 2.4, 6.35, 6.35][h - 72];
+        this.spellTick = [1, 2, 2, 0.3][h - 72];
+        if (h === 72) this.sigilX = this.x > 0 ? -0.5 : 0.5;
+        if (h === 73) {
+          this.memories.clear();
+          for (const u of this.units) if (u.hp > 0 && !u.boss) this.memories.set(u, [u.x, u.y]);
+        }
+      } else if (h >= 68) {
         this.sigilX = this.x;
         this.sigilBonus = this.spellHits = this.spellFlash = 0;
         this.spellLife = [7.2, 6, 6.7, 7.3][h - 68];
@@ -1441,6 +1476,34 @@ const Battle = (({
             mark(this.x * 0.56, 0.36, 1.6, 50);
             mark(-this.x * 0.56, 0.44, 2.4, 50);
             break;
+          case 78:
+            for (const [i, x] of [-0.27, 0, 0.27, 0].entries())
+              for (const q of [-1, 1]) mark(x + q * 0.6, 0.455, 0.78 * i, 76);
+            mark(0, 0.68, 3.15, 76);
+            break;
+          case 79:
+            for (let i = 0; i < 3; i++) mark(this.x, 0.4 + i * 0.06, i * 1.6, 77);
+            mark(-0.48, 0.57, 0.8, 77);
+            mark(0.48, 0.57, 2.4, 77);
+            break;
+          case 80:
+            for (const q of [-1, 1]) {
+              mark(q * 0.66, 0.46, 0, 78);
+              mark(q * 0.56, 0.36, 1.64, 78);
+              mark(q * 0.47, 0.35, 3.26, 78);
+            }
+            mark(0, 0.54, 0.82, 78);
+            mark(0, 0.62, 2.46, 78);
+            break;
+          case 81:
+            mark(-0.19, 0.67, 0, 79);
+            for (const q of [-1, 1]) {
+              mark(q * 0.55, 0.42, 0.8, 79);
+              mark(q * 0.59, 0.42, 2.4, 79);
+            }
+            mark(0.19, 0.67, 1.6, 79);
+            mark(this.x, 0.52, 3.2, 79);
+            break;
           case 74:
             for (const q of [-1, 1]) {
               mark(q * 0.66, 0.5, 0, 72);
@@ -1749,6 +1812,8 @@ const Battle = (({
       if (t === 3 && u.phase % 3 === 1) {
         const adds = 4 + l.chapter;
         for (let i = 0; i < adds; i++) {
+          // Spread a late rush across three ranks so a single frame cannot deliver every breach.
+          const rank = l.n > 7800 ? i % 3 : 0;
           let type = 1 + (l.chapter % 8),
             hp = l.hp * 2;
           this.units.push(
@@ -1756,9 +1821,9 @@ const Battle = (({
               2000 + u.phase * 100 + i,
               type,
               ((i + 0.5) / adds) * 1.7 - 0.85,
-              0.13,
+              0.13 - rank * 0.05,
               hp,
-              l.speed * 1.2,
+              l.speed * (1.2 - rank * 0.12),
               2,
             ),
           );
@@ -1867,7 +1932,7 @@ const Battle = (({
       shot.flood = kind === 'brine' && this.volley % 3 === 0;
       shot.honey =
         (kind === 'amber' && this.volley % 4 === 0) || (kind === 'chrono' && this.volley % 3 === 0);
-      shot.bind = kind === 'ivy' && this.volley % 3 === 0;
+      shot.bind = (kind === 'ivy' && this.volley % 3 === 0) || (kind === 'cog' && this.volley % 4 === 0);
       shot.scorch = (kind === 'ember' || kind === 'magma' || kind === 'cinder') && this.volley % 3 === 0;
       shot.lunar = kind === 'luna' && this.volley % 4 === 0;
       shot.arc = kind === 'katana' && this.volley % 4 === 0;
@@ -1904,6 +1969,14 @@ const Battle = (({
           const u = this.choose(side * 0.71);
           if (u) this.fire(u, strength * 0.58, k, w[5], 'sky', side * 0.88 - this.x);
         }
+      const swarm = k === 'wingbow' && proc % 3 === 0;
+      const lotus = k === 'lotus' && proc % 3 === 0;
+      const bloom = lotus && this.hp === this.maxHP;
+      const dreamblade = k === 'dreamblade' && proc % 5 === 0;
+      if (swarm) this.eagle += 2;
+      if (lotus && !bloom) this.hp = Math.min(this.maxHP, this.hp + 0.05 * this.maxHP);
+      if (k === 'cog' && proc % 4 === 0) this.skill = Math.max(0, this.skill - 1.5);
+      if (dreamblade) this.addLight(15);
       const slash = k === 'cutlass' && proc % 2 === 0 && this.moving > 0;
       const chime = k === 'brass' && proc % 4 === 0;
       const fullChime = chime && this.cells === 3;
@@ -1999,6 +2072,7 @@ const Battle = (({
         ((k === 'corona' || k === 'sabre') && proc % 5 === 0 ? 2 : 1) *
         (this.sunGate > 0 && abs(this.x - this.sunX) <= 0.34 ? 1.5 : 1) *
         ((k === 'anvil' && proc % 4 === 0) || (k === 'dragonfire' && proc % 5 === 0) ? 3 : 1) *
+        (swarm ? 2 : bloom || dreamblade ? 3 : 1) *
         (slash || moonwake ? 2 : fullChime ? 3 : 1) *
         (fullOrbit ? 3 : 1) *
         (k === 'icefall' && this.shield > 0 ? 2 : 1) *
@@ -2178,6 +2252,7 @@ const Battle = (({
       if (k === 'ice') u.frost = 2;
       if (k === 'stun' && !u.boss) u.freeze = 0.75;
       const chain =
+        k === 'dreamblade' ||
         k === 'moonwake' ||
         k === 'orrery' ||
         k === 'wyrm' ||
@@ -2199,151 +2274,164 @@ const Battle = (({
         k === 'bounce' ||
         k === 'moon';
       let left =
-        k === 'moonwake'
-          ? 22
-          : k === 'cutlass' || k === 'brass' || k === 'madrepore'
-            ? 21
-            : k === 'orrery'
-              ? 21
-              : k === 'icefall' || k === 'falcon' || k === 'cinder'
-                ? 20
-                : k === 'wyrm'
-                  ? 20
-                  : k === 'crane' || k === 'ankh' || k === 'moth'
-                    ? 19
-                    : k === 'fulgur'
-                      ? 19
-                      : k === 'surftip' || k === 'sprig' || k === 'kiln'
-                        ? 18
-                        : k === 'asp'
-                          ? 18
-                          : k === 'hoarfrost' || k === 'sundial' || k === 'umbra'
-                            ? 17
-                            : k === 'squall'
-                              ? 17
-                              : k === 'wisteria' || k === 'anvil' || k === 'dragonfire'
-                                ? 16
-                                : k === 'orbit'
-                                  ? 16
-                                  : k === 'chakram'
-                                    ? 15
-                                    : k === 'reef' || k === 'shamshir'
-                                      ? 14
-                                      : k === 'daystar'
-                                        ? 14
-                                        : k === 'bell' || k === 'iceaxe' || k === 'kitsune'
-                                          ? 13
-                                          : k === 'comet'
-                                            ? 13
-                                            : k === 'raven' || p.flood || p.honey
-                                              ? 12
-                                              : k === 'folio'
-                                                ? 10
-                                                : p.lunar || p.scorch
+        k === 'dreamblade'
+          ? 23
+          : k === 'lotus' || k === 'cog' || k === 'wingbow'
+            ? 22
+            : k === 'moonwake'
+              ? 22
+              : k === 'cutlass' || k === 'brass' || k === 'madrepore'
+                ? 21
+                : k === 'orrery'
+                  ? 21
+                  : k === 'icefall' || k === 'falcon' || k === 'cinder'
+                    ? 20
+                    : k === 'wyrm'
+                      ? 20
+                      : k === 'crane' || k === 'ankh' || k === 'moth'
+                        ? 19
+                        : k === 'fulgur'
+                          ? 19
+                          : k === 'surftip' || k === 'sprig' || k === 'kiln'
+                            ? 18
+                            : k === 'asp'
+                              ? 18
+                              : k === 'hoarfrost' || k === 'sundial' || k === 'umbra'
+                                ? 17
+                                : k === 'squall'
+                                  ? 17
+                                  : k === 'wisteria' || k === 'anvil' || k === 'dragonfire'
+                                    ? 16
+                                    : k === 'orbit'
+                                      ? 16
+                                      : k === 'chakram'
+                                        ? 15
+                                        : k === 'reef' || k === 'shamshir'
+                                          ? 14
+                                          : k === 'daystar'
+                                            ? 14
+                                            : k === 'bell' || k === 'iceaxe' || k === 'kitsune'
+                                              ? 13
+                                              : k === 'comet'
+                                                ? 13
+                                                : k === 'raven' || p.flood || p.honey
                                                   ? 12
-                                                  : p.arc
-                                                    ? 12
-                                                    : p.shrapnel
-                                                      ? 14
-                                                      : k === 'briar'
-                                                        ? 9
-                                                        : k === 'sabre'
-                                                          ? 11
-                                                          : k === 'tempest'
-                                                            ? 8
-                                                            : k === 'cleaver'
+                                                  : k === 'folio'
+                                                    ? 10
+                                                    : p.lunar || p.scorch
+                                                      ? 12
+                                                      : p.arc
+                                                        ? 12
+                                                        : p.shrapnel
+                                                          ? 14
+                                                          : k === 'briar'
+                                                            ? 9
+                                                            : k === 'sabre'
                                                               ? 11
-                                                              : k === 'corona'
-                                                                ? 10
-                                                                : k === 'mortar'
-                                                                  ? 12
-                                                                  : k === 'halo'
-                                                                    ? 5
-                                                                    : k === 'chain'
-                                                                      ? this.level.n > 3800
-                                                                        ? 8
-                                                                        : 4
-                                                                      : k === 'pierce'
-                                                                        ? 6
-                                                                        : chain
-                                                                          ? this.level.n > 1400
-                                                                            ? 5
-                                                                            : 2
-                                                                          : 8;
+                                                              : k === 'tempest'
+                                                                ? 8
+                                                                : k === 'cleaver'
+                                                                  ? 11
+                                                                  : k === 'corona'
+                                                                    ? 10
+                                                                    : k === 'mortar'
+                                                                      ? 12
+                                                                      : k === 'halo'
+                                                                        ? 5
+                                                                        : k === 'chain'
+                                                                          ? this.level.n > 3800
+                                                                            ? 8
+                                                                            : 4
+                                                                          : k === 'pierce'
+                                                                            ? 6
+                                                                            : chain
+                                                                              ? this.level.n > 1400
+                                                                                ? 5
+                                                                                : 2
+                                                                              : 8;
       // Tight formations in the final four realms grant the original weapons a wider burst.
       const support =
-        this.level.n > 7400
-          ? this.weapon < 76
-          : this.level.n > 7000
-            ? this.weapon < 72
-            : this.level.n > 6600
-              ? this.weapon < 68
-              : this.level.n > 6200
-                ? this.weapon < 64
-                : this.level.n > 5800
-                  ? this.weapon < 60
-                  : this.level.n > 5400
-                    ? this.weapon < 56
-                    : this.level.n > 5000
-                      ? this.weapon < 48
-                      : this.level.n > 4200 && this.weapon < 16;
+        this.level.n > 7800
+          ? this.weapon < 80
+          : this.level.n > 7400
+            ? this.weapon < 76
+            : this.level.n > 7000
+              ? this.weapon < 72
+              : this.level.n > 6600
+                ? this.weapon < 68
+                : this.level.n > 6200
+                  ? this.weapon < 64
+                  : this.level.n > 5800
+                    ? this.weapon < 60
+                    : this.level.n > 5400
+                      ? this.weapon < 56
+                      : this.level.n > 5000
+                        ? this.weapon < 48
+                        : this.level.n > 4200 && this.weapon < 16;
       if (support)
         left = Math.max(
-          this.level.n > 7400
-            ? 20
-            : this.level.n > 7000
-              ? 19
-              : this.level.n > 6600
-                ? 18
-                : this.level.n > 6200
-                  ? 17
-                  : this.level.n > 5800
-                    ? 16
-                    : this.level.n > 5400
-                      ? 15
-                      : this.level.n > 5000
-                        ? 14
-                        : 12,
+          this.level.n > 7800
+            ? 21
+            : this.level.n > 7400
+              ? 20
+              : this.level.n > 7000
+                ? 19
+                : this.level.n > 6600
+                  ? 18
+                  : this.level.n > 6200
+                    ? 17
+                    : this.level.n > 5800
+                      ? 16
+                      : this.level.n > 5400
+                        ? 15
+                        : this.level.n > 5000
+                          ? 14
+                          : 12,
           left,
         );
       const radius2 =
-        (this.level.n > 7400
-          ? 0.85
-          : this.level.n > 7000 || k === 'moonwake' || k === 'cutlass' || k === 'brass' || k === 'madrepore'
-            ? 0.82
-            : this.level.n > 6600 || k === 'orrery' || k === 'icefall' || k === 'falcon' || k === 'cinder'
-              ? 0.79
-              : this.level.n > 6200 || k === 'wyrm' || k === 'ankh' || k === 'crane' || k === 'moth'
-                ? 0.76
-                : this.level.n > 5800 || k === 'surftip' || k === 'sprig' || k === 'kiln' || k === 'fulgur'
-                  ? 0.73
-                  : this.level.n > 5400 ||
-                      k === 'asp' ||
-                      k === 'umbra' ||
-                      k === 'sundial' ||
-                      k === 'hoarfrost'
-                    ? 0.7
-                    : k === 'wisteria' || k === 'anvil' || k === 'dragonfire'
-                      ? 0.66
-                      : k === 'reef' || k === 'shamshir'
-                        ? 0.64
-                        : k === 'iceaxe' || k === 'kitsune'
-                          ? 0.62
-                          : support
-                            ? 0.69
-                            : chain
-                              ? 0.65
-                              : p.shrapnel
-                                ? 0.61
-                                : k === 'mortar'
-                                  ? 0.54
-                                  : k === 'rift'
-                                    ? 0.55
-                                    : 0.39) ** 2;
+        (this.level.n > 7800
+          ? 0.88
+          : this.level.n > 7400 || k === 'dreamblade' || k === 'wingbow' || k === 'lotus' || k === 'cog'
+            ? 0.85
+            : this.level.n > 7000 || k === 'moonwake' || k === 'cutlass' || k === 'brass' || k === 'madrepore'
+              ? 0.82
+              : this.level.n > 6600 || k === 'orrery' || k === 'icefall' || k === 'falcon' || k === 'cinder'
+                ? 0.79
+                : this.level.n > 6200 || k === 'wyrm' || k === 'ankh' || k === 'crane' || k === 'moth'
+                  ? 0.76
+                  : this.level.n > 5800 || k === 'surftip' || k === 'sprig' || k === 'kiln' || k === 'fulgur'
+                    ? 0.73
+                    : this.level.n > 5400 ||
+                        k === 'asp' ||
+                        k === 'umbra' ||
+                        k === 'sundial' ||
+                        k === 'hoarfrost'
+                      ? 0.7
+                      : k === 'wisteria' || k === 'anvil' || k === 'dragonfire'
+                        ? 0.66
+                        : k === 'reef' || k === 'shamshir'
+                          ? 0.64
+                          : k === 'iceaxe' || k === 'kitsune'
+                            ? 0.62
+                            : support
+                              ? 0.69
+                              : chain
+                                ? 0.65
+                                : p.shrapnel
+                                  ? 0.61
+                                  : k === 'mortar'
+                                    ? 0.54
+                                    : k === 'rift'
+                                      ? 0.55
+                                      : 0.39) ** 2;
       let from = u;
       const group = this.units;
       // These weapons have no secondary status effects or per-target damage modifiers.
       const plain =
+        k === 'dreamblade' ||
+        k === 'wingbow' ||
+        k === 'lotus' ||
         k === 'moonwake' ||
         k === 'cutlass' ||
         k === 'brass' ||
@@ -2393,6 +2481,7 @@ const Battle = (({
           if (!v.boss) v.freeze = Math.max(v.freeze, 0.6);
         }
         if (p.hook && !v.boss) v.y = Math.max(0.02, v.y - 0.07);
+        if (k === 'cog' && p.bind && !v.boss) v.freeze = Math.max(v.freeze, 1);
         if (p.shrapnel && !v.boss) v.freeze = 0.55;
         if (k === 'glacier') v.frost = 1.6;
         if (k === 'briar') {
@@ -2536,6 +2625,82 @@ const Battle = (({
     }
     // A missed star costs nothing. Time outside the moving ring drains progress.
     // The pair is an optional shortcut across the bridge, offset from the moving star.
+    followThread(dt) {
+      const t = this.thread;
+      if (this.boss || t.life <= 0) {
+        this.thread = null;
+        return;
+      }
+      const gap = abs(this.x - t.x);
+      if (!t.stretched && gap + 1e-8 >= this.threadReach) {
+        t.stretched = true;
+        this.threads++;
+        this.rainCount += 12;
+        this.emit('thread');
+      } else if (t.stretched && gap <= 0.16) {
+        this.thread = null;
+        this.loops++;
+        this.loopFlash = 0.65;
+        this.loopX = t.x;
+        this.shield += 2;
+        this.addLight(20);
+        if (this.engraving === 34) {
+          this.chargeWall(2);
+          this.hp = Math.min(this.maxHP, this.hp + 0.12 * this.maxHP);
+        }
+        if (this.relic === 79) this.skill = Math.max(0, this.skill - 3);
+        this.emit('loop');
+        return;
+      }
+      t.life -= dt;
+      if (t.life <= 1e-8) this.thread = null;
+    }
+    dreamSkills(dt) {
+      this.spellFlash = Math.max(0, this.spellFlash - dt);
+      if (this.spellLife <= 0) return;
+      this.spellLife = Math.max(0, this.spellLife - dt);
+      if ((this.spellTick -= dt) > 1e-8) return;
+      const h = this.hero;
+      const power = this.power();
+      this.spellTick += h === 72 ? 1 : h === 75 ? 0.3 : 2;
+      this.spellHits++;
+      this.spellFlash = 0.28;
+      if (h === 72) {
+        const caught = this.x * this.sigilX >= 0.1;
+        if (caught) this.sigilBonus++;
+        this.sigilX = -this.sigilX;
+        for (const u of this.units) if (u.hp > 0) this.damage(u, power * (caught ? 1.95 : 0.65), 'skill');
+      } else if (h === 73) {
+        for (const u of this.units)
+          if (u.hp > 0) {
+            const pos = this.memories.get(u);
+            let distance = 0;
+            if (pos) {
+              distance = Math.max(0, u.y - pos[1]);
+              u.x = pos[0];
+              u.y = Math.min(u.y, pos[1]);
+              this.sigilBonus++;
+            }
+            this.damage(u, power * (3 + distance * 9), 'skill');
+          }
+        this.memories.clear();
+        this.emit('unwind');
+      } else if (h === 74) {
+        const inside = abs(this.x - this.sigilX) <= 0.27;
+        if (inside) {
+          this.sigilBonus++;
+          this.hp = Math.min(this.maxHP, this.hp + 0.08 * this.maxHP);
+        }
+        for (const u of this.units) if (u.hp > 0) this.damage(u, power * (inside ? 1.55 : 3.1), 'skill');
+      } else {
+        for (const u of this.units)
+          if (u.hp > 0) {
+            const hits = Number(abs(this.x - u.x) <= 0.24) + Number(abs(this.x + u.x) <= 0.24);
+            if (hits === 2) this.sigilBonus++;
+            if (hits) this.damage(u, power * (hits === 2 ? 1.56 : 0.52), 'skill');
+          }
+      }
+    }
     canTide() {
       return this.tideLife > 0 && this.status === 'battle' && !this.boss;
     }
@@ -3482,6 +3647,24 @@ const Battle = (({
           this.warn(this.x, 0.51, 2.12, 66, null);
           for (const q of [-1, 1]) this.warn(q * 0.64, 0.44, 3.04, 66, null);
         }
+        if (type === 78)
+          for (const [i, x] of [-0.3, 0, 0.3].entries())
+            for (const q of [-1, 1]) this.warn(x * side + q * 0.58, 0.43, 1.3 + i * 0.82, 75, null);
+        if (type === 79) {
+          this.warn(this.x, 0.46, 1.32, 76, null);
+          this.warn(-side * 0.48, 0.6, 2.16, 76, null);
+          this.warn(this.x, 0.54, 3, 76, null);
+        }
+        if (type === 80) {
+          this.warn(0, 0.62, 1.32, 77, null);
+          for (const q of [-1, 1]) this.warn(q * 0.55, 0.43, 2.16, 77, null);
+          this.warn(0, 0.64, 3, 77, null);
+        }
+        if (type === 81) {
+          this.warn(side * 0.19, 0.68, 1.3, 78, null);
+          for (const q of [-1, 1]) this.warn(q * 0.56, 0.42, 2.14, 78, null);
+          this.warn(-side * 0.19, 0.68, 2.98, 78, null);
+        }
         if (type === 74) {
           for (const q of [-1, 1]) this.warn(q * 0.58, 0.43, 1.32, 71, null);
           this.warn(0, 0.63, 2.16, 71, null);
@@ -3631,7 +3814,10 @@ const Battle = (({
       if (this.perch) this.holdPerch(dt);
       if (this.tideFlash > 0) this.tideFlash = Math.max(0, this.tideFlash - dt);
       if (this.tideLife > 0) this.tideLife = this.boss || this.tideLife <= dt + 1e-8 ? 0 : this.tideLife - dt;
-      if (this.hero >= 68) this.seaSkills(dt);
+      if (this.loopFlash > 0) this.loopFlash = Math.max(0, this.loopFlash - dt);
+      if (this.thread) this.followThread(dt);
+      if (this.hero >= 72) this.dreamSkills(dt);
+      else if (this.hero >= 68) this.seaSkills(dt);
       else if (this.hero >= 64) this.meridianSkills(dt);
       else if (this.hero >= 60) this.jadeSkills(dt);
       else if (this.hero >= 56) this.citadelSkills(dt);
