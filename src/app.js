@@ -2523,6 +2523,8 @@
   }
   function event(k, v) {
     Paint.fx(k, v, match, save.shake);
+    // Bolt segments have no separate HUD or audio event. The volley owns its sound.
+    if (k === 'chain') return;
     Sound.battle(k, v, match);
     if (k === 'gem')
       showLoot(

@@ -105,6 +105,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     rolling INTEGER CHECK(rolling BETWEEN 0 AND 9999),
     monthly INTEGER NOT NULL CHECK(monthly IN(0,1))
   ) STRICT;
+  CREATE INDEX IF NOT EXISTS orders_by_recency ON orders(player,mode,(status='pending') DESC,invoice DESC);
   CREATE INDEX IF NOT EXISTS orders_by_status ON orders(player,mode,status,invoice);
   PRAGMA user_version=9;
   COMMIT;`);
@@ -139,8 +140,10 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     ).get(id);
   const quietUntil = (id) => query('SELECT until_ms FROM ad_quiet WHERE player=?').get(id)?.until_ms || 0;
   function limits(id, orders = activeOrders(id)) {
-    const control = controls(id);
-    const prefs = query('SELECT budget,one_ad,revision FROM shop_settings WHERE player=?').get(id);
+    const prefs = query(`SELECT budget,one_ad,revision,per_order,weekly,rolling,monthly,until_ms
+      FROM shop_settings LEFT JOIN shop_controls USING(player)
+      LEFT JOIN shop_periods USING(player) LEFT JOIN checkout_locks USING(player)
+      WHERE player=?`).get(id);
     const totals = { spent: 0, reserved: 0 };
     // All open invoices reserve their face value until settlement. Paid
     // invoices age out exactly 30 days after confirmation, not creation.
@@ -161,11 +164,11 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       }
     }
     const budget = prefs?.budget ?? null,
-      rolling = control?.rolling ?? null;
-    const autoDays = control?.monthly ? 30 : control?.weekly ? 7 : 0;
+      rolling = prefs?.rolling ?? null;
+    const autoDays = prefs?.monthly ? 30 : prefs?.weekly ? 7 : 0;
     return {
       budget,
-      perOrder: control?.per_order ?? null,
+      perOrder: prefs?.per_order ?? null,
       weekly: autoDays === 7,
       autoDays,
       rolling,
@@ -173,7 +176,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       nextRelease,
       rollingAvailable: rolling === null ? null : Math.max(0, rolling - recent - totals.reserved),
       oneAd: !!prefs?.one_ad,
-      lockedUntil: lockUntil(id),
+      lockedUntil: prefs?.until_ms ?? 0,
       revision: prefs?.revision ?? 0,
       ...totals,
       available: budget === null ? null : Math.max(0, budget - totals.spent - totals.reserved),
@@ -285,9 +288,8 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     milestones.set(id, { revision: full.revision, progress });
     return progress;
   }
-  function due(id, state) {
+  function due(id, state, stat = id && ad && pacing(id)) {
     if (!ad || !id) return false;
-    const stat = pacing(id);
     return (
       !!stat &&
       stat.until_ms <= Date.now() &&
@@ -303,8 +305,9 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   function claim(id) {
     if (!ad) return null;
     return atomic(() => {
-      if (!canShow(id) || !due(id)) return null;
-      const stat = World.adShown(pacing(id), Date.now());
+      const previous = pacing(id);
+      if (!due(id, undefined, previous) || !canShow(id)) return null;
+      const stat = World.adShown(previous, Date.now());
       query('UPDATE ad_pacing SET wins=0,last=? WHERE player=?').run(stat.last, id);
       query(
         'INSERT INTO ad_daily(player,shown) VALUES(?,?) ON CONFLICT(player) DO UPDATE SET shown=excluded.shown',

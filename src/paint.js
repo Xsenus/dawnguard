@@ -1830,7 +1830,28 @@ const Paint = (() => {
   const impactTimes = new Float64Array(64 * 48),
     impactColors = new Array(64 * 48);
   let lastBoss, lastSpark;
+  // Chain volleys generate many repeated edges. Bypass unrelated event
+  // handlers, and let an existing edge refresh even at the particle limit.
+  function chainArc(v) {
+    // Refresh a visible bolt rather than overdrawing the same path each frame.
+    const current = activeArcs.get(v.from);
+    if (current && current.to === v.to && current.color === v.color) {
+      current.life = current.max;
+      return;
+    }
+    if (arcs >= (economy ? 14 : 48) || particles.length >= (economy ? 120 : 396)) return;
+    const arc = bolts.pop() || { zap: true, pooledArc: true, max: 0.19 };
+    arc.life = 0.19;
+    arc.from = v.from;
+    arc.to = v.to;
+    arc.color = v.color;
+    arc.seed = (v.from.id * 3 + v.to.id * 7) | 0;
+    activeArcs.set(arc.from, arc);
+    particles.push(arc);
+    arcs++;
+  }
   function fx(event, v, b, effects) {
+    if (event === 'chain') return chainArc(v);
     function ring(px, py, col, s = 1) {
       particles.push({ x: px, y: py, col, s, ring: true, life: 0.36, max: 0.36 });
     }
@@ -2046,24 +2067,6 @@ const Paint = (() => {
     if (event === 'gate' || event === 'coin') {
       burst(b.x, 0.77, '#7effda', 40);
       ring(b.x, 0.83, '#9bffd5', 2.2);
-    }
-    if (event === 'chain' && particles.length < (economy ? 120 : 396)) {
-      // Refresh a visible bolt rather than overdrawing the same path each frame.
-      const current = activeArcs.get(v.from);
-      if (current && current.to === v.to && current.color === v.color) {
-        current.life = current.max;
-        return;
-      }
-      if (arcs >= (economy ? 14 : 48)) return;
-      const arc = bolts.pop() || { zap: true, pooledArc: true, max: 0.19 };
-      arc.life = 0.19;
-      arc.from = v.from;
-      arc.to = v.to;
-      arc.color = v.color;
-      arc.seed = (v.from.id * 3 + v.to.id * 7) | 0;
-      activeArcs.set(arc.from, arc);
-      particles.push(arc);
-      arcs++;
     }
     if (event === 'reclaim') {
       ring(v, 0.82, '#ffec92', 1.72);
@@ -6286,6 +6289,11 @@ const Paint = (() => {
     const batchSparks = particles.length >= 80;
     let live = 0,
       lastInk = null;
+    if (arcs) c.lineJoin = 'round';
+    const boltSegments = reduced.matches ? 1 : economy ? 3 : 5;
+    let lastTarget = null,
+      lastX = 0,
+      lastY = 0;
     let strokeColor = null,
       strokeLife = 0;
     // Simultaneous lightning segments share a path and fade together.
@@ -6368,26 +6376,38 @@ const Paint = (() => {
         line(x, y - unit * 5 * k, x, y, '#fff7dd', 3 * k);
         light(x, y - unit * 0.19, unit * 0.97, p.col, k);
       } else if (p.zap) {
-        let x = screenX(p.from.x, p.from.y),
-          y = screenY(p.from.y) - unit * 0.33;
-        const endX = screenX(p.to.x, p.to.y),
-          endY = screenY(p.to.y) - unit * 0.33;
+        // A chain normally starts at the preceding edge's endpoint.
+        // Keep the pen there while the path and its opacity are unchanged.
+        const joined = strokeColor !== null && p.from === lastTarget;
+        const x = joined ? lastX : screenX(p.from.x, p.from.y);
+        const y = joined ? lastY : screenY(p.from.y) - unit * 0.33;
+        lastTarget = p.to;
+        lastX = screenX(p.to.x, p.to.y);
+        lastY = screenY(p.to.y) - unit * 0.33;
         if (strokeColor === null) {
           c.beginPath();
           strokeColor = p.color;
           strokeLife = k;
         }
-        c.moveTo(x, y);
-        const segments = reduced.matches ? 1 : economy ? 3 : 5;
-        const jitter = Math.min(8, (Math.abs(x - endX) + Math.abs(y - endY)) * 0.16);
-        // Keep the bolt coherent across frames. No random flashes when the wave is dense.
-        for (let i = segments; i > 0; i--) {
-          const nx = x + (endX - x) / i + (i === 1 ? 0 : ((p.seed + i) & 1 ? 1 : -1) * jitter * k);
-          const ny = y + (endY - y) / i;
-          c.lineTo(nx, ny);
-          x = nx;
-          y = ny;
+        if (!joined) c.moveTo(x, y);
+        const dx = lastX - x,
+          dy = lastY - y;
+        const span = Math.abs(dx) + Math.abs(dy);
+        // No visible bend on a short edge. Longer bolts keep the same
+        // direction as the targets move, without frame-by-frame randomness.
+        if (boltSegments > 1 && span * ratio > 7) {
+          const j = Math.min(8, span * 0.16) * k * (p.seed & 1 ? 1 : -1);
+          if (boltSegments === 3 || span * ratio < 40) {
+            c.lineTo(x + dx / 3 + j, y + dy / 3);
+            c.lineTo(x + (dx * 2) / 3 - j * 0.5, y + (dy * 2) / 3);
+          } else {
+            c.lineTo(x + dx * 0.2 + j, y + dy * 0.2);
+            c.lineTo(x + dx * 0.4 - j * 0.25, y + dy * 0.4);
+            c.lineTo(x + dx * 0.6 + j * 0.83, y + dy * 0.6);
+            c.lineTo(x + dx * 0.8 - j * 0.58, y + dy * 0.8);
+          }
         }
+        c.lineTo(lastX, lastY);
       } else if (p.ring) {
         c.lineWidth = 3 * k;
         oval(screenX(p.x, p.y), screenY(p.y), unit * p.s * (1 - k), unit * p.s * 0.52 * (1 - k), p.col, true);
