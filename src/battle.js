@@ -1741,16 +1741,16 @@ const Battle = (({
           case 112:
           case 113: {
             const path = [
-              [-0.54, 0, -0.54, 0.12, 0.58],
-              [null, 0, 0.55, 0, -0.58],
-              [0.62, 0.04, -0.58, 0.04, 0.62],
-              [0.35, -0.61, 0.62, -0.35, 0],
+              [-0.32, 0, -0.32, 0, 0.34],
+              [null, 0, 0.33, 0, -0.34],
+              [0.34, 0.04, -0.34, 0.04, 0.34],
+              [0.32, -0.34, 0.34, -0.32, 0],
             ][l.chapter - 110];
             for (const [i, x] of path.entries()) {
               if (x === null) mark(this.x, 0.54, 0, 109);
               else
                 for (const q of [-1, 1])
-                  mark(x + q * 0.6, 0.45 + 0.01 * (l.chapter - 110), i * 0.85, l.chapter - 2);
+                  mark(x + q * 0.52, 0.37 + 0.005 * (l.chapter - 110), i * 0.85, l.chapter - 2);
             }
             break;
           }
@@ -4886,17 +4886,17 @@ const Battle = (({
         }
         if (type >= 110 && type <= 113) {
           const path = [
-            [-0.56, 0, -0.56, 0.54],
-            [0, 0.58, 0, -0.58],
-            [0.58, 0, -0.58, 0.12],
-            [-0.35, 0.58, -0.58, 0],
+            [-0.32, 0, -0.32, 0.34],
+            [0, 0.34, 0, -0.34],
+            [0.34, 0, -0.34, 0],
+            [-0.32, 0.34, -0.34, 0],
           ][type - 110];
           for (let i = 0; i < 4; i++) {
             const t = 1.38 + i * 0.84;
             if (type === 111 && i === 0) this.warn(this.x, 0.56, t, 108, null);
             else
               for (const q of [-1, 1])
-                this.warn(side * path[i] + q * 0.6, 0.45 + 0.01 * (type - 110), t, type - 3, null);
+                this.warn(side * path[i] + q * 0.52, 0.37 + 0.005 * (type - 110), t, type - 3, null);
           }
         }
         if (type >= 106 && type <= 109) {

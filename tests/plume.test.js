@@ -31,6 +31,11 @@ test('plume boss telegraphs leave space and time to reach it before every impact
       last = 0;
     for (const time of [...new Set(hits.map((a) => a.life))].sort((a, b) => a - b)) {
       const active = hits.filter((a) => a.life === time);
+      if (active.length === 2) {
+        const [left, right] = active.slice().sort((a, b) => a.x - b.x);
+        const gap = right.x - right.radius - (left.x + left.radius);
+        assert.ok(gap >= 0.26, 'pinched corridor on ' + n);
+      }
       positions = lanes.filter(
         (x) =>
           active.every((a) => Math.abs(a.x - x) >= a.radius + 0.04) &&

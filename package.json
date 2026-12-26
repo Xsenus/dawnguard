@@ -15,6 +15,7 @@
     "package": "npm run build && python3 scripts/package.py",
     "test:replays": "node tests/replays.cjs",
     "test:routes": "node tests/routes.cjs",
+    "test:reaction": "node tests/reaction.cjs",
     "test:plume": "node tests/plume-route.cjs",
     "test:gale": "node tests/gale-route.cjs",
     "test:prism": "node tests/prism-route.cjs",
