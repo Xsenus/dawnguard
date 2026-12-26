@@ -34,6 +34,7 @@ async function logBytes(api) {
   const db = api.openProfiles(file);
   try {
     const player = db.register('Test', 'test', 'x', 'y', data);
+    // Sample before the first unopposed wave can defeat an idle squad.
     const run = Replay.create(9400, db.profile(player).state, randomUUID());
     run.v = 21;
     const observer = new (require('node:sqlite').DatabaseSync)(file);
@@ -46,11 +47,11 @@ async function logBytes(api) {
           type: 'checkpoint',
           ack: true,
           revision,
-          run: { ...run, steps: 120 + revision * 12 },
+          run: { ...run, steps: 60 + revision * 12 },
         });
         assert.equal(result.revision, revision + 1);
       }
-      assert.equal(db.profile(player).checkpoint.steps, 228);
+      assert.equal(db.profile(player).checkpoint.steps, 168);
       return fs.statSync(file + '-wal').size;
     } finally {
       observer.close();
@@ -66,6 +67,7 @@ async function batch(index) {
     const player = db.register('Test', 'test', 'x', 'y', data);
     const original = db.profile(player);
     let p = original;
+    // Sample before the first unopposed wave can defeat an idle squad.
     const run = Replay.create(9400, p.state, randomUUID());
     run.v = 21;
     for (let i = 0; i < 11; i++) {
@@ -75,7 +77,7 @@ async function batch(index) {
         player,
         revision: p.revision,
         id: randomUUID(),
-        run: { ...run, steps: 120 + i * 12 },
+        run: { ...run, steps: 60 + i * 12 },
       };
       const t = performance.now();
       p = await db.apply(player, op);

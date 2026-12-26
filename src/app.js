@@ -18,108 +18,20 @@
     '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
     icons[k] +
     '</svg>';
-  const position = (i, n) =>
-    'style="--px:' + ((i % n) * 100) / (n - 1) + '%;--py:' + (Math.floor(i / n) * 100) / (n - 1) + '%"';
+  const position = (i, cols, rows = cols) =>
+    'style="--px:' +
+    ((i % cols) * 100) / (cols - 1) +
+    '%;--py:' +
+    (Math.floor(i / cols) * 100) / (rows - 1) +
+    '%"';
   const sprite = (i, s = '') =>
-    i >= 100
-      ? sprite(i - 92, 'carillon')
-      : i >= 96
-        ? sprite(i - 88, 'chronos')
-        : i >= 92
-          ? sprite(i - 84, 'ember')
-          : i >= 88
-            ? sprite(i - 80, 'spire')
-            : i >= 84
-              ? sprite(i - 76, 'dream')
-              : i >= 80
-                ? sprite(i - 72, 'tides')
-                : i >= 76
-                  ? sprite(i - 68, 'meridian')
-                  : i >= 72
-                    ? sprite(i - 64, 'jade')
-                    : i >= 68
-                      ? sprite(i - 60, 'tempest')
-                      : i >= 64
-                        ? sprite(i - 56, 'aurora')
-                        : i >= 60
-                          ? sprite(i - 52, 'dragon')
-                          : i >= 56
-                            ? sprite(i - 48, 'celestial')
-                            : i >= 52
-                              ? sprite(i - 44, 'solstice')
-                              : i >= 48
-                                ? sprite(i - 40, 'astral')
-                                : i >= 44
-                                  ? sprite(i - 36, 'grove')
-                                  : i >= 40
-                                    ? sprite(i - 32, 'verdant')
-                                    : i >= 36
-                                      ? sprite(i - 28, 'storm')
-                                      : i >= 32
-                                        ? sprite(i - 24, 'zenith')
-                                        : i >= 28
-                                          ? sprite(i - 20, 'eclipse')
-                                          : i >= 24
-                                            ? sprite(i - 16, 'ascendants')
-                                            : i >= 20
-                                              ? sprite(i - 12, 'sentinels')
-                                              : i >= 16
-                                                ? sprite(i - 4, 'mythic')
-                                                : '<i aria-hidden="true" class="sprite ' +
-                                                  s +
-                                                  '" ' +
-                                                  position(i, s === 'nav' ? 2 : 4) +
-                                                  '></i>';
-  const face = (i) =>
-    '<span class="face' +
-    (i >= 88
-      ? ' carillon'
-      : i >= 84
-        ? ' chronos'
-        : i >= 80
-          ? ' ember'
-          : i >= 76
-            ? ' spire'
-            : i >= 72
-              ? ' dream'
-              : i >= 68
-                ? ' tides'
-                : i >= 64
-                  ? ' meridian'
-                  : i >= 60
-                    ? ' jade'
-                    : i >= 56
-                      ? ' tempest'
-                      : i >= 52
-                        ? ' aurora'
-                        : i >= 48
-                          ? ' dragon'
-                          : i >= 44
-                            ? ' celestial'
-                            : i >= 40
-                              ? ' solstice'
-                              : i >= 36
-                                ? ' astral'
-                                : i >= 32
-                                  ? ' grove'
-                                  : i >= 28
-                                    ? ' verdant'
-                                    : i >= 24
-                                      ? ' storm'
-                                      : i >= 20
-                                        ? ' zenith'
-                                        : i >= 16
-                                          ? ' eclipse'
-                                          : i >= 12
-                                            ? ' ascendant'
-                                            : i >= 8
-                                              ? ' sentinel'
-                                              : i >= 4
-                                                ? ' newhero'
-                                                : '') +
+    '<i aria-hidden="true" class="sprite ' +
+    (s || 'armory') +
     '" ' +
-    position(i % 4, i >= 8 ? 4 : 2) +
-    '></span>';
+    (s ? position(i, s === 'nav' ? 2 : 4) : position(i, 12, 9)) +
+    '></i>';
+  const face = (i) =>
+    '<span class="face roster' + (i >= 8 ? ' medal' : '') + '" ' + position(i, 4, 23) + '></span>';
   const btn = (act, txt, cls = 'action', extra = '') =>
     '<button class="' + cls + '" data-act="' + act + '" ' + extra + '>' + txt + '</button>';
   const numberFormat = new Intl.NumberFormat('ru-RU');
@@ -253,8 +165,8 @@
   const rights = () => cloud.player?.rights || [];
   const access = (sku) => World.access(save, rights(), sku);
   const available = (hero, req) => req <= save.next || access(hero ? 'heroes' : 'arms');
-  const weaponIcon = (i) => (i < 12 ? sprite(i) : i < 16 ? sprite(i - 8, 'mythic') : sprite(i + 4));
-  const jewel = (i) => (i > 3 ? sprite(i === 4 ? 13 : 5) : sprite(12 + i, 'mythic'));
+  const weaponIcon = (i) => (i < 12 ? sprite(i) : i < 16 ? sprite(104 + i - 12) : sprite(i + 4));
+  const jewel = (i) => (i > 3 ? sprite(i === 4 ? 13 : 5) : sprite(16 + i));
   const seal = (i) =>
     i > 40
       ? sprite(i + 59)

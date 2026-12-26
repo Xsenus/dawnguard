@@ -129,13 +129,11 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     query('SELECT until_ms FROM checkout_locks WHERE player=?').get(id)?.until_ms || 0;
   const controls = (id) => query('SELECT per_order,weekly FROM shop_controls WHERE player=?').get(id);
   const quietUntil = (id) => query('SELECT until_ms FROM ad_quiet WHERE player=?').get(id)?.until_ms || 0;
-  function limits(id) {
+  function limits(id, orders = activeOrders(id)) {
     const control = controls(id);
     const prefs = query('SELECT budget,one_ad,revision FROM shop_settings WHERE player=?').get(id);
-    const totals = query(`SELECT
-       COALESCE(SUM(CASE WHEN status='pending' THEN price ELSE 0 END),0) AS reserved,
-       COALESCE(SUM(CASE WHEN status='paid' THEN price ELSE 0 END),0) AS spent
-       FROM orders WHERE player=? AND mode=? AND status IN ('pending','paid')`).get(id, ledger);
+    const totals = { spent: 0, reserved: 0 };
+    for (const o of orders) totals[o.status === 'paid' ? 'spent' : 'reserved'] += o.price;
     const budget = prefs?.budget ?? null;
     return {
       budget,
@@ -250,10 +248,11 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       World.dueAd(stat, Date.now(), World.starsOf(state || savedState(id)))
     );
   }
-  function canShow(id, state) {
+  function canShow(id, state, orders) {
     if (!ad) return false;
     if (!id) return true;
-    return !World.access(state || savedState(id), rights(id), 'ads');
+    const paid = orders ? orders.filter((o) => o.status === 'paid').map((o) => o.sku) : rights(id);
+    return !World.access(state || savedState(id), paid, 'ads');
   }
   function claim(id) {
     if (!ad) return null;
@@ -377,6 +376,11 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       ];
     });
   }
+  const gearGoals = [
+    ...gearRates.map((r) => r[0]),
+    World.heroes.at(-1)[2] - 1,
+    World.weapons.at(-1)[1] - 1,
+  ].sort((a, b) => a - b);
   // Show the next strictly cheaper milestone, including partner credit. A pending
   // invoice is fixed. Never advertise that it can be repriced by playing another round.
   function upcoming(id, state, products, orders, limits) {
@@ -387,11 +391,6 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     const cap = Math.min(limits.available ?? Infinity, limits.perOrder ?? Infinity);
     const stars = World.starsOf(state),
       completed = state.completed;
-    const gear = [
-      ...gearRates.map((r) => r[0]),
-      World.heroes.at(-1)[2] - 1,
-      World.weapons.at(-1)[1] - 1,
-    ].sort((a, b) => a - b);
     const prices = new Map();
     for (const [i, [sku, , , current]] of products.entries()) {
       if (World.access(state, paid, sku) || orders.some((o) => o.sku === sku)) continue;
@@ -399,7 +398,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       if (parts.some((key) => World.access(state, paid, key))) continue;
       const byLevel = ['heroes', 'arms', 'guild'].includes(sku);
       const goals = byLevel
-        ? gear
+        ? gearGoals
         : sku === 'banners'
           ? World.bannerGoals
           : sku === 'hearts'
@@ -445,7 +444,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     const state = id ? savedState(id) : null,
       orders = id ? activeOrders(id) : [],
       products = catalog(id, state, orders),
-      prefs = id ? limits(id) : null;
+      prefs = id ? limits(id, orders) : null;
     return {
       mode,
       enabled,
@@ -455,7 +454,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       privacy,
       history,
       limits: prefs,
-      ad: canShow(id, state) ? ad : null,
+      ad: canShow(id, state, orders) ? ad : null,
       products,
       upcoming: upcoming(id, state, products, orders, prefs),
       adStats: id && ad ? pacing(id) || { wins: 0, last: 0, shown: 0 } : null,

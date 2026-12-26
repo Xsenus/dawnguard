@@ -1,0 +1,67 @@
+'use strict';
+// Measure the cold menu, including both collections, without loading a battle.
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { createServer } = require('../server');
+const W = require('../src/world');
+async function main() {
+  const server = createServer({ file: ':memory:', origin: '', env: {} });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  let browser;
+  try {
+    browser = await chromium.launch({
+      executablePath:
+        process.env.CHROMIUM || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
+    });
+    const p = await browser.newPage();
+    p.setDefaultTimeout(6000);
+    const errors = [];
+    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('response', (r) => {
+      if (!r.ok()) errors.push(r.url());
+    });
+    const click = (act) =>
+      p
+        .locator('[data-act="' + act + '"]:visible')
+        .first()
+        .click();
+    await p.goto('http://127.0.0.1:' + server.address().port, { waitUntil: 'networkidle' });
+    for (const [menu, selector, count] of [
+      ['heroes', '.face', W.heroes.length],
+      ['weapons', '.sprite', W.weapons.length],
+    ]) {
+      await click(menu);
+      await p.waitForLoadState('networkidle');
+      const cells = await p
+        .locator('.' + menu + ' button ' + selector)
+        .evaluateAll((nodes) => nodes.map((n) => getComputedStyle(n).backgroundPosition));
+      console.log(menu, cells.length, new Set(cells).size);
+      assert.equal(new Set(cells).size, count);
+      await click('close');
+    }
+    const files = await p.evaluate(() =>
+      Array.from(
+        new Set(
+          performance
+            .getEntriesByType('resource')
+            .map((e) => new URL(e.name).pathname.slice(1))
+            .filter((s) => s.endsWith('.webp')),
+        ),
+      ).sort(),
+    );
+    const bytes = files.reduce((sum, key) => sum + fs.statSync(key).size, 0);
+    console.log('Cold menu WebP:', files.length, bytes, files.join(' '));
+    assert.deepEqual(errors, []);
+    for (const key of ['assets/roster.webp', 'assets/armory.webp']) assert.ok(files.includes(key));
+    for (const key of ['bridge', 'horde', 'relics']) assert.ok(!files.includes('assets/' + key + '.webp'));
+    assert.ok(bytes < 3 * 1024 * 1024, 'Menu downloaded full-size battle sheets');
+  } finally {
+    await browser?.close();
+    server.close();
+  }
+}
+main().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

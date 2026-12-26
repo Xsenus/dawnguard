@@ -12,7 +12,7 @@ version = json.loads((root / 'package.json').read_text())['version']
 public = [
     'index.html', 'style.css', 'assets/star.svg',
     *('src/' + s + '.js' for s in 'app battle cloud paint replay sound world'.split()),
-    *('assets/' + s + '.webp' for s in 'bridge cover faces fire guard horde ice lords nav regions regions2 regions3 regions4 regions5 regions6 regions7 regions8 regions9 regions10 regions11 regions12 regions13 regions14 regions15 regions16 regions17 regions18 regions19 regions20 regions21 regions22 regions23 regions24 carillon chronos ember spire dream tides meridian jade tempest aurora dragon celestial solstice astral grove verdant storm zenith eclipse ascendants sentinels relics mythic portraits'.split()),
+    *('assets/' + s + '.webp' for s in 'armory roster bridge cover faces fire guard horde ice lords nav regions regions2 regions3 regions4 regions5 regions6 regions7 regions8 regions9 regions10 regions11 regions12 regions13 regions14 regions15 regions16 regions17 regions18 regions19 regions20 regions21 regions22 regions23 regions24 carillon chronos ember spire dream tides meridian jade tempest aurora dragon celestial solstice astral grove verdant storm zenith eclipse ascendants sentinels relics mythic portraits'.split()),
     *('assets/audio/' + s + '.mp3' for s in 'dawn realm siege'.split()),
     *('assets/fonts/' + s + ext for s in ['cormorantgaramond','golostext'] for ext in ['.ttf','-LICENSE.txt']),
 ]
@@ -68,7 +68,7 @@ server.listen(0,'127.0.0.1',async()=>{
       return {data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}
     }
     assert.equal((await api('shop')).data.enabled,false);
-    for (const asset of ['regions3','regions4','regions5','regions6','regions7','regions8','regions9','regions10','regions11','regions12','regions13','regions14','regions15','regions16','regions17','regions18','regions19','regions20','regions21','regions22','regions23','regions24','carillon','chronos','ember','spire','dream','tides','meridian','jade','tempest','aurora','dragon','celestial','solstice','astral','grove','verdant','storm','zenith','eclipse','ascendants','sentinels','mythic','portraits'])assert.equal((await fetch(root+'/assets/'+asset+'.webp')).status,200);
+    for (const asset of ['armory','roster','regions3','regions4','regions5','regions6','regions7','regions8','regions9','regions10','regions11','regions12','regions13','regions14','regions15','regions16','regions17','regions18','regions19','regions20','regions21','regions22','regions23','regions24','carillon','chronos','ember','spire','dream','tides','meridian','jade','tempest','aurora','dragon','celestial','solstice','astral','grove','verdant','storm','zenith','eclipse','ascendants','sentinels','mythic','portraits'])assert.equal((await fetch(root+'/assets/'+asset+'.webp')).status,200);
     const creds={name:'QA_Test',password:crypto.randomUUID()};
     const {data:{profile:p},cookie}=await api('register',creds);
     const Replay=require('./src/replay'),Battle=require('./src/battle');

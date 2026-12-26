@@ -132,8 +132,8 @@ header,
 .face {
   display: block;
   position: relative;
-  background-image: url('assets/faces.webp');
-  background-size: 200% 200%;
+  background-image: url('assets/roster.webp');
+  background-size: 400% 2300%;
   background-position: var(--px) var(--py);
   width: clamp(52px, 5vw, 78px);
   aspect-ratio: 1;
@@ -221,11 +221,12 @@ h3,
   flex: none;
   width: 32px;
   aspect-ratio: 1;
-  background: url('assets/relics.webp') var(--px) var(--py) / 400% 400% no-repeat;
+  background: url('assets/armory.webp') var(--px) var(--py) / 1200% 900% no-repeat;
   vertical-align: middle;
   filter: drop-shadow(0 2px 3px #0008);
 }
 .sprite.guard {
+  background-size: 400% 400%;
   background-image: url('assets/guard.webp');
 }
 .sprite.nav {
@@ -1939,12 +1940,6 @@ body.low #modal {
     display: none;
   }
 }
-.face.newhero {
-  background-image: url('assets/portraits.webp');
-}
-.sprite.mythic {
-  background-image: url('assets/mythic.webp');
-}
 #links button {
   min-width: min(14vw, 225px);
 }
@@ -2179,18 +2174,6 @@ body.low #modal {
   font-size: clamp(12px, 3vw, 19px);
 }
 
-.face.sentinel,
-.sprite.sentinels {
-  background-image: url('assets/sentinels.webp');
-  background-size: 400% 400%;
-}
-.face.sentinel {
-  border: none;
-  box-shadow: none;
-}
-#paper .heroes .face.sentinel {
-  border-radius: 50%;
-}
 .trainingSummary {
   display: flex;
   align-items: center;
@@ -2267,18 +2250,6 @@ body.low #modal {
 }
 
 /* The Sun Court */
-.sprite.ascendants,
-.face.ascendant {
-  background-image: url('assets/ascendants.webp');
-  background-size: 400% 400%;
-}
-.face.ascendant {
-  border: none;
-  box-shadow: none;
-}
-#paper .heroes .face.ascendant {
-  border-radius: 50%;
-}
 #paper:has(.offers) {
   width: min(980px, 100%);
   padding-inline: clamp(13px, 3vw, 34px);
@@ -2411,19 +2382,6 @@ body.low #modal {
   }
 }
 /* Eclipse campaign */
-.sprite.eclipse,
-.face.eclipse {
-  background-image: url('assets/eclipse.webp');
-  background-size: 400% 400%;
-}
-.face.eclipse {
-  border: 0;
-  box-shadow: none;
-  background-size: 400% 422%;
-}
-#paper .heroes .face.eclipse {
-  border-radius: 50%;
-}
 .bundle {
   grid-column: 1/-1;
   border: 1px solid #c79759;
@@ -2537,23 +2495,6 @@ body.low #modal {
   }
 }
 /* Zenith portraits, equipment and active defence. */
-.sprite.zenith,
-.face.zenith {
-  background-image: url('assets/zenith.webp');
-  background-size: 400% 400%;
-}
-.face.zenith {
-  border: 0;
-  box-shadow: none;
-  background-size: 400% 416%;
-}
-#paper .heroes .face.zenith {
-  border-radius: 50%;
-}
-.sprite.zenith {
-  background-size: 400% 432%;
-  background-position: var(--px) 65%;
-}
 .compare {
   color: #b4ccc9;
   font-size: 13px;
@@ -2676,22 +2617,6 @@ body.low #modal {
     flex-wrap: wrap;
   }
 }
-.sprite.storm,
-.face.storm {
-  background-image: url('assets/storm.webp');
-  background-size: 400% 417%;
-}
-.face.storm {
-  border: 0;
-  box-shadow: none;
-}
-#paper .heroes .face.storm {
-  border-radius: 50%;
-}
-.sprite.storm {
-  background-size: 400% 427%;
-  background-position: var(--px) 65%;
-}
 #paper .discount {
   color: #ffdc91;
   font-weight: 600;
@@ -2794,19 +2719,6 @@ body.low #modal {
   #paper .weapons small {
     font-size: 10px;
   }
-}
-.sprite.verdant,
-.face.verdant {
-  background-image: url('assets/verdant.webp');
-  background-size: 400% 413%;
-}
-.face.verdant {
-  border: 0;
-  box-shadow: none;
-  border-radius: 50%;
-}
-.sprite.verdant {
-  background-position: var(--px) 66.3%;
 }
 #dawn {
   position: absolute;
@@ -3016,30 +2928,10 @@ body.low #modal {
     bottom: 30%;
   }
 }
-.sprite.celestial,
-.face.celestial {
-  background-image: url('assets/celestial.webp');
-  background-size: 400% 413%;
-}
-.sprite.celestial { background-position: var(--px) 65.2%; }
-.face.celestial { border:0;box-shadow:none;border-radius:50% }
 #dawn.twin:not(.interrupt) {
   background: radial-gradient(circle, #1784b7, #142044);
   box-shadow: inset 0 0 0 3px #8dfdff, 0 0 17px #42efff;
   color: #e9ffff;
-}
-.sprite.solstice,
-.face.solstice {
-  background-image: url('assets/solstice.webp');
-  background-size: 400% 427%;
-}
-.sprite.solstice {
-  background-position: var(--px) 62.55%;
-}
-.face.solstice {
-  border: 0;
-  box-shadow: none;
-  border-radius: 50%;
 }
 #wall.parry[data-cells='3'] {
   background: radial-gradient(circle, #fff6c1 10%, #ffb73a 53%, #844712 78%);
@@ -3050,26 +2942,10 @@ body.low #modal {
   color: #512606;
   filter: none;
 }
-.sprite.astral,
-.face.astral {
-  background-image: url('assets/astral.webp');
-  background-size: 400% 400%;
-}
-.face.astral {border:0;box-shadow:none;border-radius:50%}
 #dawn.interrupt {
   background: radial-gradient(circle at center, #066651, #072c35);
   box-shadow: inset 0 0 0 2px #adfff1, 0 0 16px #2affcfbb;
   color: #cdfff6;
-}
-.sprite.grove,
-.face.grove {
-  background-image: url('assets/grove.webp');
-  background-size: 400% 400%;
-}
-.face.grove {
-  border: 0;
-  box-shadow: none;
-  border-radius: 50%;
 }
 .heart-icon {
   display: inline-flex;
@@ -3175,20 +3051,6 @@ body.low #modal {
     width: 23px;
   }
 }
-.sprite.dragon,
-.face.dragon {
-  background-image: url('assets/dragon.webp');
-  background-size: 400% 406%;
-}
-.sprite.dragon { background-position: var(--px) 66.2%; }
-.face.dragon { border:0;box-shadow:none;border-radius:50%;background-size:400% 421% }
-.sprite.aurora,
-.face.aurora {
-  background-image: url('assets/aurora.webp');
-  background-size: 400% 406%;
-}
-.sprite.aurora { background-position: var(--px) 66.7%; }
-.face.aurora { border:0;box-shadow:none;border-radius:50%;background-size:400% 411% }
 #paper .next-price {
   margin: 10px auto;
   padding: 9px 14px;
@@ -3208,61 +3070,6 @@ body.low #modal {
 }
 @media (max-height: 490px) {
   #arena.gate-message:not(.duel) #loot { top: 54%; }
-}
-.sprite.carillon, .face.carillon {
-  background-image: url('assets/carillon.webp');
-  background-size: 400% 400%;
-}
-.face.carillon { border:0;box-shadow:none;border-radius:50%; }
-.sprite.chronos, .face.chronos {
-  background-image: url('assets/chronos.webp');
-  background-size: 400% 400%;
-}
-.face.chronos { border:0;box-shadow:none;border-radius:50%; }
-.sprite.ember, .face.ember {
-  background-image: url('assets/ember.webp');
-  background-size: 400% 400%;
-}
-.face.ember { border:0;box-shadow:none;border-radius:50%; }
-.sprite.spire, .face.spire {
-  background-image: url('assets/spire.webp');
-  background-size: 400% 400%;
-}
-.face.spire { border:0;box-shadow:none;border-radius:50%; }
-.sprite.dream, .face.dream {
-  background-image: url('assets/dream.webp');
-  background-size: 400% 400%;
-}
-.face.dream { border:0;box-shadow:none;border-radius:50%; }
-.sprite.tides, .face.tides {
-  background-image: url('assets/tides.webp');
-  background-size: 400% 400%;
-}
-.face.tides { border:0;box-shadow:none;border-radius:50%; }
-.sprite.meridian, .face.meridian {
-  background-image: url('assets/meridian.webp');
-  background-size: 400% 400%;
-}
-.face.meridian { border:0;box-shadow:none;border-radius:50%; }
-.sprite.jade,
-.face.jade {
-  background-image: url('assets/jade.webp');
-  background-size: 400% 400%;
-}
-.face.jade {
-  border:0;
-  box-shadow:none;
-  border-radius:50%;
-}
-.sprite.tempest,
-.face.tempest {
-  background-image: url('assets/tempest.webp');
-  background-size: 400% 400%;
-}
-.face.tempest {
-  border: 0;
-  box-shadow: none;
-  border-radius: 50%;
 }
 .ad-control small { display:block; margin-top:7px; color:#f5dc9a; }
 .ad-control button { margin:4px; }
@@ -3374,4 +3181,10 @@ body.low #modal {
   padding:12px;
   border:1px solid #bc9a5680;
   border-radius:8px;
+}
+#paper .heroes .face.medal,
+.face.medal {
+  border: 0;
+  box-shadow: none;
+  border-radius: 50%;
 }

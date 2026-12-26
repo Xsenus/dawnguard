@@ -84,8 +84,6 @@ const Paint = (() => {
         if (first !== undefined) for (let j = 0; j < 16; j++) tiles.delete(first + j);
       }
   }
-  const ready = Promise.all([...names, 'bridge'].map(load));
-  ready.catch(() => {});
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const tiles = new Map(),
     lights = new Map(),
@@ -6196,5 +6194,13 @@ const Paint = (() => {
     fireTime = -10;
     shakes = flash = 0;
   }
-  return { ready, prepare, quality, idle, paint, fx, clear, media, aim: (x) => (x - W / 2) / half(0.823) };
+  // Legacy consumers may request the default field. The menu only draws dust,
+  // and a real battle loads its own terrain through prepare().
+  return {
+    get ready() {
+      return Promise.all([...names, 'bridge'].map(load));
+    },
+    prepare, quality, idle, paint, fx, clear, media,
+    aim: (x) => (x - W / 2) / half(0.823),
+  };
 })();
