@@ -58,6 +58,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     sku TEXT NOT NULL, price INTEGER NOT NULL, mode TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','paid','revoked')),
     created INTEGER NOT NULL, updated INTEGER NOT NULL
   ) STRICT;
+  CREATE INDEX IF NOT EXISTS orders_by_player ON orders(player,mode,invoice);
   CREATE UNIQUE INDEX IF NOT EXISTS active_order ON orders(player,sku,mode) WHERE status IN ('pending','paid');
   CREATE TABLE IF NOT EXISTS ad_pacing(
     player TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
@@ -143,21 +144,21 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       World.adWins(World.starsOf(state)),
     );
   }
+  // The caller holds the transaction. An invoice must never shorten an existing opt-out.
+  function extendQuiet(id, until) {
+    const row = query(
+      'INSERT INTO ad_quiet(player,until_ms) VALUES(?,?) ON CONFLICT(player) DO UPDATE SET until_ms=max(until_ms,excluded.until_ms) RETURNING until_ms',
+    ).get(id, until);
+    query('UPDATE ad_pacing SET wins=0 WHERE player=?').run(id);
+    return row.until_ms;
+  }
   function quiet(id, hours = 0) {
     return atomic(() => {
       const now = Date.now();
-      if (hours !== 0 && hours !== 24 && hours !== 168) fail(400, 'command');
+      if (hours !== 0 && hours !== 24 && hours !== 168 && hours !== 720) fail(400, 'command');
       if (hours === 168 && World.starsOf(savedState(id)) < World.adWeekStars) fail(409, 'locked');
-      const until = Math.max(
-        query('SELECT until_ms FROM ad_quiet WHERE player=?').get(id)?.until_ms || 0,
-        hours ? now + hours * 3600000 : (World.adDay(now) + 1) * 86400000,
-      );
-      query(
-        'INSERT INTO ad_quiet VALUES(?,?) ON CONFLICT(player) DO UPDATE SET until_ms=excluded.until_ms',
-      ).run(id, until);
-      // A player who has opted out starts a fresh interval after the pause.
-      query('UPDATE ad_pacing SET wins=0 WHERE player=?').run(id);
-      return until;
+      if (hours === 720 && World.starsOf(savedState(id)) < World.adMonthStars) fail(409, 'locked');
+      return extendQuiet(id, hours ? now + hours * 3600000 : (World.adDay(now) + 1) * 86400000);
     });
   }
   const pacing = (id) =>
@@ -403,6 +404,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
         if (available !== null && item[3] > available) fail(409, 'budget');
       }
       const now = Date.now();
+      if (ad && !previous) extendQuiet(profile.id, now + 1800000);
       query(
         "INSERT OR IGNORE INTO orders(ref,player,sku,price,mode,status,created,updated) VALUES(?,?,?,?,?,'pending',?,?)",
       ).run(randomUUID(), profile.id, sku, item[3], ledger, now, now);
@@ -511,6 +513,27 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       transition(query('SELECT * FROM orders WHERE invoice=? AND mode=?').get(invoice, ledger), 'revoked'),
     );
   }
-  return { victory, due, quiet, claim, configure, options, rights, checkout, confirm, demoConfirm, revoke };
+  function orderHistory(id, before = null) {
+    if (before !== null && (!Number.isSafeInteger(before) || before < 1)) fail(400, 'command');
+    const rows = query(
+      'SELECT invoice,sku,price,status,created,updated FROM orders WHERE player=? AND mode=? AND invoice<? ORDER BY invoice DESC LIMIT 13',
+    ).all(id, ledger, before ?? Number.MAX_SAFE_INTEGER);
+    const orders = rows.slice(0, 12);
+    return { orders, next: rows.length > 12 ? orders.at(-1).invoice : null };
+  }
+  return {
+    orderHistory,
+    victory,
+    due,
+    quiet,
+    claim,
+    configure,
+    options,
+    rights,
+    checkout,
+    confirm,
+    demoConfirm,
+    revoke,
+  };
 }
 module.exports = setup;

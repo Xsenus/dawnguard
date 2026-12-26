@@ -109,7 +109,7 @@ async function main() {
     await a.wait('[data-act=returnKit]');
     assert.equal(await a.p.textContent('#modalTitle'), 'Тренировка завершена');
     await a.click('returnKit');
-    assert.match(await a.p.textContent('#paper .details'), /Посох орбит/);
+    assert.match(await a.p.textContent('#paper .details'), /Скипетр планет/);
     await a.click('close');
     assert.deepEqual(await guest(), baseline);
     console.log('Locked weapon trial left guest progress and checkpoint intact');
@@ -250,6 +250,28 @@ async function main() {
     await a.click('close');
     assert.deepEqual(await guest(), baseline);
     console.log('Both lantern flashes and guest isolation passed');
+    await a.click('weapons');
+    await a.click('seals');
+    await a.p.locator('[data-act=inspectSeal][data-id="29"]').click();
+    await a.click('train');
+    await a.wait('#arena:not([hidden])');
+    await a.tick(15);
+    await a.snap('falcon-gate');
+    await a.tick(19);
+    await a.snap('falcon');
+    assert.match(await a.p.textContent('#hint'), /Дозор/);
+    await a.p.keyboard.down('ArrowRight');
+    await a.tick(3);
+    await a.p.keyboard.up('ArrowRight');
+    await a.tick(6);
+    assert.match(await a.p.textContent('#loot'), /Дозор/);
+    await a.snap('soar');
+    await a.click('pause');
+    await a.click('returnKit');
+    await a.click('close');
+    assert.deepEqual(await guest(), baseline);
+    console.log('Falcon gate, hold and return passed');
+
     await a.auth('register');
     assert.equal((await a.p.textContent('#recoveryCode')).length, 43);
     await a.click('close');

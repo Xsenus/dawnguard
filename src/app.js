@@ -582,20 +582,6 @@
         );
       })
       .join('');
-    const orders = (commerce?.history || [])
-      .map(
-        (o) =>
-          '<p class="hint">№ ' +
-          o.invoice +
-          ' · ' +
-          escapeHtml(catalog.find((p) => p[0] === o.sku)?.[1]) +
-          ' · ' +
-          o.price +
-          ' ₽ · ' +
-          { pending: 'Ожидает оплаты', paid: 'Оплачен', revoked: 'Возврат' }[o.status] +
-          '</p>',
-      )
-      .join('');
     modal(
       'shop',
       'Лавка рассвета',
@@ -612,6 +598,11 @@
               : quietDeadline() < Date.now() + 86400000 * 6
                 ? btn('quietWeek', 'Без рекламы на 7 дней · бесплатно', 'action trial')
                 : '') +
+            (stars >= World.adMonthStars && quietDeadline() < Date.now() + 86400000 * 29
+              ? btn('quietMonth', 'Без рекламы на 30 дней · бесплатно', 'action trial')
+              : stars >= World.adWeekStars && stars < World.adMonthStars
+                ? '<small>До паузы на 30 дней · ещё ' + (World.adMonthStars - stars) + ' ★</small>'
+                : '') +
             '</div>'
           : '') +
         limitsButton() +
@@ -624,11 +615,62 @@
         (Cloud.enabled && cloud.player ? btn('restoreBuys', 'Проверить покупки', 'link') : '') +
         '</div>' +
         (commerce?.history?.some((o) => o.status === 'pending')
-          ? '<p class="notice" role="status">Ждём подтверждения кассы. Если платёж уже внесён, не оплачивайте его повторно.</p>'
+          ? '<p class="notice" role="status">Ожидает оплаты. Если деньги уже списаны, дождитесь подтверждения кассы. Не оплачивайте счёт повторно.</p>'
           : '') +
-        (orders ? '<details><summary>Заказы профиля</summary>' + orders + '</details>' : '') +
+        (commerce?.history?.length && cloud.player ? btn('orders', 'История покупок', 'action trial') : '') +
         seller(),
     );
+  }
+  function orderBook(before = null) {
+    const player = cloud.player?.id;
+    if (!player) return;
+    work(async () => {
+      const { orders, next } = await Cloud.request('shop/orders', { player, before });
+      if (cloud.player?.id !== player || !['shop', 'orders'].includes(screen)) return;
+      const date = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
+      const cards = orders
+        .map((o) => {
+          const title = World.products.find((p) => p[0] === o.sku)?.[1] || o.sku;
+          const status = { pending: 'Ожидает оплаты', paid: 'Оплачен', revoked: 'Возврат' }[o.status];
+          return (
+            '<article class="order-row"><strong>' +
+            escapeHtml(title) +
+            '</strong><b>' +
+            amount(o.price) +
+            ' ₽</b><span>Счёт № ' +
+            o.invoice +
+            ' · ' +
+            date.format(o.created) +
+            '</span><span class="order-' +
+            o.status +
+            '">' +
+            status +
+            (o.status === 'pending' ? '' : ' · ' + date.format(o.updated)) +
+            '</span></article>'
+          );
+        })
+        .join('');
+      modal(
+        'orders',
+        'История покупок',
+        (commerce.mode === 'demo'
+          ? '<p class="notice">Демонстрация без оплаты</p>'
+          : commerce.mode === 'test'
+            ? '<p class="notice">Тестовый режим Robokassa</p>'
+            : '') +
+          '<p class="hint">' +
+          escapeHtml(cloud.player.name) +
+          ' · время этого устройства</p>' +
+          (cards || '<p class="hint">Заказов пока нет</p>') +
+          '<div class="actions">' +
+          (before ? btn('orders', 'К последним', 'link') : '') +
+          (next ? btn('olderOrders', 'Более ранние', 'action trial', 'data-id="' + next + '"') : '') +
+          btn('restoreBuys', 'Проверить покупки и вернуться', 'action primary') +
+          '</div>' +
+          seller(),
+        true,
+      );
+    });
   }
   function seller() {
     if (!commerce?.operator) return '';
@@ -673,6 +715,7 @@
             await cloud.connect(profile);
             commerce = data;
             offers();
+            watchPayment(round + 1);
             toast('Оплата подтверждена. Покупка доступна на всех устройствах.');
             return;
           }
@@ -862,7 +905,9 @@
         seller() +
         (blocked
           ? ''
-          : '<form class="login-form" id="purchase" data-invoice="' +
+          : '<form class="login-form" id="purchase" data-player="' +
+            escapeHtml(cloud.player.id) +
+            '" data-invoice="' +
             (invoice?.invoice || '') +
             '" data-price="' +
             price +
@@ -872,6 +917,9 @@
             (demo
               ? ''
               : '<label>Почта для чека<input type="email" name="email" required maxlength="254" autocomplete="email"></label><p class="hint">Почту передадим Robokassa. Реквизиты карты вводятся на стороне платёжной системы.</p>') +
+            (invoice
+              ? '<label class="transfer"><input type="checkbox" name="unpaid" required>Я проверил статус. Списания по этому счёту не было.</label>'
+              : '') +
             '<div role="alert" id="authError" class="notice"></div><button class="action primary" type="submit">' +
             (demo
               ? 'Подтвердить без списания'
@@ -890,6 +938,8 @@
     work(async () => {
       await cloud.flush();
       if (cloud.issue) throw Error('Сначала завершите синхронизацию профиля.');
+      if (!cloud.player || String(cloud.player.id) !== form.dataset.player)
+        throw Error('Профиль сменился. Откройте лавку заново.');
       const player = cloud.player.id,
         sku = form.dataset.sku;
       const price = Number(form.dataset.price);
@@ -946,7 +996,7 @@
     modal(
       'perks',
       'Правила лавки',
-      '<div class="guidetext"><p><strong>Сердца стихий.</strong> За 9, 24, 45 и 75 звёзд открываются четыре сердца оружия. В тренировке можно проверить каждое из них. В общий зачёт идут победы с заработанными сердцами.</p><p><strong>Скидки за игру.</strong> За 100, 500, 1 000 и 1 500 пройденных уровней дешевеют герои и арсенал. Арсенал также дешевеет за 2 000, 3 500, 4 500 и 5 350 пройденных уровней, герои за 2 050. За каждые 25 звёзд до открытия награды снижается цена карты и отключения рекламы. Звёзды не расходуются. В комплекте дополнительная скидка до 59 ₽. Уже выставленные счета сохраняют прежнюю сумму.</p><p><strong>Тихий поход.</strong> Рекламу можно отключить за 150 звёзд. Если есть рекламодатель, карточка может появиться при переходе к следующему бою после четырёх побед и не чаще раза в три минуты. До 50 звёзд за сутки по UTC возможны три показа. С 50 звёзд нужно шесть побед и пять минут между показами, не более двух за день. Со 100 звёзд нужно восемь побед и восемь минут, не более одного показа за день. Со 150 звёзд реклама отключается навсегда. До и после каждого десятого уровня паузы нет. Для профиля это ограничение общее на всех устройствах. Карточку можно закрыть сразу. Бесплатная кнопка в лавке и на карточке отключает показы на 24 часа. С 25 звёзд в лавке доступна пауза на 7 дней. Звёзды остаются у вас. После паузы победы до следующей карточки нужно набрать заново.</p><p><strong>Дальний поход.</strong> Даёт все экспедиции и отключает рекламу навсегда. Комплект доступен при подключённой рекламе, пока обе награды закрыты и не ожидают оплаты.</p><p><strong>Знамёна рассвета.</strong> Лесной венец открывается за 20 звёзд, Сердце огня за 40, Лунный волк за 60. За каждый открытый стиль цена набора снижается. В лавке можно примерить каждое в тренировке. Выбор сохраняется в профиле и не меняет боевые характеристики.</p><p><strong>Вольный путь.</strong> За 100 звёзд можно сразу отправиться в любой регион. Значок ◆ показывает лучший результат экспедиции. Победы кампании отмечены звёздами.</p><p><strong>Арсенал.</strong> Оружие, гравировки и руны открываются раньше срока.</p><p><strong>Совет героев.</strong> Все герои доступны сразу.</p><p><strong>Союз стражей.</strong> Объединяет героев и арсенал. Доступен для покупки, пока оба набора не открыты полностью и по ним нет ожидающих оплаты заказов. Если вы уже купили одну часть комплекта, лавка учтёт оплату в цене второй. В общий зачёт идут победы с героем и снаряжением, уже открытыми по уровню.</p></div><div class="column">' +
+      '<div class="guidetext"><p><strong>Сердца стихий.</strong> За 9, 24, 45 и 75 звёзд открываются четыре сердца оружия. В тренировке можно проверить каждое из них. В общий зачёт идут победы с заработанными сердцами.</p><p><strong>Скидки за игру.</strong> За 100, 500, 1 000 и 1 500 пройденных уровней дешевеют герои и арсенал. Арсенал также дешевеет за 2 000, 3 500, 4 500 и 5 350 пройденных уровней, герои за 2 050. За каждые 25 звёзд до открытия награды снижается цена карты и отключения рекламы. Звёзды не расходуются. В комплекте дополнительная скидка до 59 ₽. Уже выставленные счета сохраняют прежнюю сумму.</p><p><strong>Тихий поход.</strong> Рекламу можно отключить за 150 звёзд. Если есть рекламодатель, карточка может появиться при переходе к следующему бою после четырёх побед и не чаще раза в три минуты. До 50 звёзд за сутки по UTC возможны три показа. С 50 звёзд нужно шесть побед и пять минут между показами, не более двух за день. Со 100 звёзд нужно восемь побед и восемь минут, не более одного показа за день. Со 150 звёзд реклама отключается навсегда. До и после каждого десятого уровня паузы нет. Для профиля это ограничение общее на всех устройствах. Карточку можно закрыть сразу. Бесплатная кнопка в лавке и на карточке отключает показы на 24 часа. С 25 звёзд в лавке доступна пауза на 7 дней, с 75 звёзд на 30 дней. При создании нового счёта реклама отключается на 30 минут. Звёзды остаются у вас. После паузы победы до следующей карточки нужно набрать заново.</p><p><strong>Дальний поход.</strong> Даёт все экспедиции и отключает рекламу навсегда. Комплект доступен при подключённой рекламе, пока обе награды закрыты и не ожидают оплаты.</p><p><strong>Знамёна рассвета.</strong> Лесной венец открывается за 20 звёзд, Сердце огня за 40, Лунный волк за 60. За каждый открытый стиль цена набора снижается. В лавке можно примерить каждое в тренировке. Выбор сохраняется в профиле и не меняет боевые характеристики.</p><p><strong>Вольный путь.</strong> За 100 звёзд можно сразу отправиться в любой регион. Значок ◆ показывает лучший результат экспедиции. Победы кампании отмечены звёздами.</p><p><strong>Арсенал.</strong> Оружие, гравировки и руны открываются раньше срока.</p><p><strong>Совет героев.</strong> Все герои доступны сразу.</p><p><strong>Союз стражей.</strong> Объединяет героев и арсенал. Доступен для покупки, пока оба набора не открыты полностью и по ним нет ожидающих оплаты заказов. Если вы уже купили одну часть комплекта, лавка учтёт оплату в цене второй. В общий зачёт идут победы с героем и снаряжением, уже открытыми по уровню.</p></div><div class="column">' +
         btn('shop', 'К наградам', 'action primary') +
         (Cloud.enabled ? btn('previewAd', 'Пример рекламной паузы', 'link') : '') +
         '</div>',
@@ -997,7 +1047,8 @@
       afterWin = screen === 'results';
     if (!inShop && !afterWin && (screen !== 'ad' || !adAction)) return;
     if (hours === 168 && (World.starsOf(save) < World.adWeekStars || !inShop)) return;
-    const duration = hours === 168 ? '7 дней' : '24 часа';
+    if (hours === 720 && (World.starsOf(save) < World.adMonthStars || !inShop)) return;
+    const duration = hours === 720 ? '30 дней' : hours === 168 ? '7 дней' : '24 часа';
     const until = Math.max(quietDeadline(), Date.now() + hours * 3600000);
     let stored = false;
     try {
@@ -1652,7 +1703,8 @@
     .join('');
   $('#links').insertAdjacentHTML('beforeend', btn('shop', jewel(2) + 'Лавка', ''));
   function hideModal() {
-    if (['auth', 'recovery', 'security', 'order', 'shop'].includes(screen)) el.paper.replaceChildren();
+    if (['auth', 'recovery', 'security', 'order', 'orders', 'shop'].includes(screen))
+      el.paper.replaceChildren();
     el.modal.hidden = true;
     el.home.inert = el.arena.inert = false;
     screen = match ? 'battle' : 'home';
@@ -3100,6 +3152,12 @@
       case 'limits':
         showLimits();
         break;
+      case 'orders':
+        orderBook();
+        break;
+      case 'olderOrders':
+        orderBook(id);
+        break;
       case 'restoreBuys':
         loadShop(true);
         break;
@@ -3115,6 +3173,9 @@
           copy: 'Здесь может быть короткое предложение партнёра. Можно сразу вернуться в игру.',
           label: 'Демонстрационный пример · без рекламы',
         });
+        break;
+      case 'quietMonth':
+        quietToday(720);
         break;
       case 'quietWeek':
         quietToday(168);

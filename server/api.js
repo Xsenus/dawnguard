@@ -118,6 +118,11 @@ function api(store, origin) {
         cookie('');
         return send(200, { ok: true });
       }
+      if (url === '/api/shop/orders') {
+        if (!id || data.player !== id) fail(401, 'login');
+        limit('history:' + id, 45);
+        return send(200, store.shop.orderHistory(id, data.before ?? null));
+      }
       if (url === '/api/shop/limits') {
         if (!id || data.player !== id) fail(401, 'login');
         limit('settings:' + id, 20);
@@ -126,7 +131,8 @@ function api(store, origin) {
       if (url === '/api/ad/quiet') {
         if (!id || data.player !== id) fail(401, 'login');
         limit('ad:' + id, 15);
-        if (data.hours !== undefined && data.hours !== 24 && data.hours !== 168) fail(400, 'command');
+        if (data.hours !== undefined && data.hours !== 24 && data.hours !== 168 && data.hours !== 720)
+          fail(400, 'command');
         return send(200, { until: store.shop.quiet(id, data.hours) });
       }
       if (url === '/api/ad') {

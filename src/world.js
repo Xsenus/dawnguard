@@ -1808,7 +1808,7 @@ const World = (() => {
       'cinder',
     ],
     [
-      'Посох орбит',
+      'Скипетр планет',
       6950,
       'Цепь поражает до 21 соседа. Каждый пятый залп даёт 12% заряда. Если Залп рассвета уже готов, наносит тройной урон.',
       6.6,
@@ -1915,6 +1915,7 @@ const World = (() => {
   // Bound one full record, one expedition and one medal per stage plus the profile.
   const saveBytes = 4096 + limit * 52;
   const adWeekStars = 25;
+  const adMonthStars = 75;
   const runes = [
     ['Без руны', 1, 'Исходные свойства оружия'],
     ['Прилив', 3, 'Каждый пятый залп восстанавливает 3% здоровья.'],
@@ -2467,6 +2468,7 @@ const World = (() => {
     limit,
     saveBytes,
     adWeekStars,
+    adMonthStars,
     hearts,
     squadSize,
     weaponFloor,

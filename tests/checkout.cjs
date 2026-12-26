@@ -101,6 +101,14 @@ async function test() {
         await page.waitForSelector('[data-act=quietWeek]', { state: 'detached' });
         if (process.env.SCREENSHOTS)
           await page.screenshot({ path: process.env.SCREENSHOTS + '/week.jpg', quality: 90 });
+        const month = page.waitForResponse((r) => r.url().endsWith('/api/ad/quiet'));
+        await page.click('[data-act=quietMonth]');
+        const full = await month;
+        assert.equal(full.status(), 200);
+        assert.ok((await full.json()).until > Date.now() + 2591990000);
+        await page.waitForSelector('[data-act=quietMonth]', { state: 'detached' });
+        if (process.env.SCREENSHOTS)
+          await page.screenshot({ path: process.env.SCREENSHOTS + '/month.jpg', quality: 90 });
       }
     }
     const bundle = veteran || process.argv.includes('--bundle');
@@ -174,6 +182,12 @@ async function test() {
       await page.click('.offers [data-act=order][data-id="1"]');
       await page.waitForSelector('#purchase');
       assert.equal(await page.getAttribute('#purchase', 'data-invoice'), InvId);
+      const unpaid = page.locator('#purchase input[name=unpaid]');
+      assert.equal(await unpaid.count(), 1);
+      assert.equal(await unpaid.evaluate((el) => el.checkValidity()), false);
+      await unpaid.check();
+      assert.equal(await unpaid.evaluate((el) => el.checkValidity()), true);
+      await unpaid.uncheck();
       if (process.env.SCREENSHOTS)
         await page.screenshot({ path: process.env.SCREENSHOTS + '/pending.jpg', quality: 90 });
       await page.click('[data-act=restoreBuys]');
@@ -204,6 +218,19 @@ async function test() {
       assert.equal((await (await page.request.get(root + '/api/shop')).json()).ad, null);
     }
     assert.deepEqual(await rights(), [sku]);
+    if (sku === 'map' && !progress) {
+      const size = page.viewportSize();
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.click('#paper [data-act=orders]');
+      await page.waitForSelector('.order-row');
+      assert.match(await page.textContent('.order-row'), /Оплачен/);
+      assert.ok((await page.textContent('.order-row')).includes('№ ' + InvId));
+      if (process.env.SCREENSHOTS)
+        await page.screenshot({ path: process.env.SCREENSHOTS + '/orders.jpg', quality: 90 });
+      await page.click('#paper [data-act=restoreBuys]');
+      await page.waitForSelector('.offers');
+      await page.setViewportSize(size);
+    }
     if (sku === 'map') {
       await page.click('[data-act=order][data-id="0"]');
       assert.match(await page.textContent('.discount'), progress ? /К оплате 10 ₽/ : /40 ₽/);

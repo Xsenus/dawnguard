@@ -190,6 +190,8 @@ test('upgrade from schema 3 preserves purchases, cleared campaign and ad pacing 
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'game.sqlite');
   const open = () => openProfiles(file, { env: { DAWN_PAY_MODE: 'demo' } });
+  let now = Date.UTC(2026, 8, 1, 12);
+  t.mock.method(Date, 'now', () => now);
   const old = open();
   let player, veteran;
   try {
@@ -200,6 +202,8 @@ test('upgrade from schema 3 preserves purchases, cleared campaign and ad pacing 
     });
     const order = old.shop.checkout(old.profile(player), 'heroes');
     old.shop.demoConfirm(player, order.ref);
+    // Let the new checkout pause expire before preparing the legacy pacing counter.
+    now += 1800001;
     for (let i = 0; i < 4; i++) old.shop.victory(player, World.fresh());
   } finally {
     old.close();
