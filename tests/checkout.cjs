@@ -359,10 +359,28 @@ async function test() {
       assert.equal(await page.inputValue('#orderProduct'), 'map');
       if (process.env.SCREENSHOTS)
         await page.screenshot({ path: process.env.SCREENSHOTS + '/byproduct.jpg', quality: 92 });
+      await page.selectOption('#orderPeriod', '7');
+      await page.waitForSelector('#periodNote');
+      assert.equal(await page.inputValue('#orderProduct'), 'map');
+      assert.deepEqual(await page.locator('.order-summary b').allTextContents(), ['199 ₽', '0 ₽', '0 ₽']);
+      await page.click('[data-act=orderFilter][data-id="1"]');
+      await page.waitForSelector('[data-act=orderFilter][data-id="1"][aria-pressed=true]');
+      assert.equal(await page.inputValue('#orderPeriod'), '7');
+      await page.selectOption('#orderProduct', 'heroes');
+      await page.waitForFunction(() => document.querySelector('.order-summary b')?.textContent === '0 ₽');
+      assert.equal(await page.inputValue('#orderPeriod'), '7');
+      await page.selectOption('#orderProduct', 'map');
+      await page.waitForFunction(() => document.querySelector('.order-summary b')?.textContent === '199 ₽');
+      await page.click('[data-act=orderFilter][data-id="2"]');
+      await page.waitForSelector('.order-row .order-paid');
+      assert.ok(await page.locator('#paper').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+      if (process.env.SCREENSHOTS)
+        await page.screenshot({ path: process.env.SCREENSHOTS + '/period.jpg', quality: 92 });
       await page.fill('#invoiceSearch input', '9999999');
       await page.click('#invoiceSearch button');
       await page.getByText('Счёт в этом профиле не найден').waitFor();
       assert.equal(await page.inputValue('#orderProduct'), '');
+      assert.equal(await page.inputValue('#orderPeriod'), '0');
       await page.fill('#invoiceSearch input', InvId);
       await page.click('#invoiceSearch button');
       await page.waitForSelector('.order-row .order-paid');

@@ -123,7 +123,7 @@ function api(store, origin) {
         limit('history:' + id, 45);
         return send(
           200,
-          store.shop.orderHistory(id, data.before ?? null, data.status, data.invoice, data.sku),
+          store.shop.orderHistory(id, data.before ?? null, data.status, data.invoice, data.sku, data.days),
         );
       }
       if (url === '/api/shop/limits') {

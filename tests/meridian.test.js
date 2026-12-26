@@ -368,3 +368,65 @@ test('a fortnight requires 50 earned stars, honours a longer break and clears qu
   assert.equal(W.victoryQuietMinutes(20, false, 1, 50), 14 * 1440);
   assert.equal(W.victoryQuietMinutes(20, false, 1, 51), 10);
 });
+test('ledger window uses settlement time, excludes older pending bills and preserves product totals across pages', (t) => {
+  const { db, shop, create } = ledger(t);
+  let now = Date.UTC(2026, 1, 1);
+  t.mock.method(Date, 'now', () => now);
+  const a = create(0),
+    b = create(0),
+    day = 86400000;
+  const bill = shop.checkout(db.profile(a), 'heroes');
+  shop.checkout(db.profile(a), 'banners');
+  const stale = shop.checkout(db.profile(a), 'map');
+  shop.demoConfirm(a, stale.ref);
+  now += 40 * day;
+  shop.demoConfirm(a, bill.ref);
+  const period = (days, status = 'all', sku = null) => shop.orderHistory(a, null, status, null, sku, days);
+  assert.deepEqual(period(7).totals, { paid: 129, recent: 129, pending: 0, returned: 0 });
+  assert.equal(period(90).totals.paid, 328);
+  assert.equal(period(30, 'paid').orders[0].invoice, bill.invoice);
+  assert.equal(period(30, 'pending').orders.length, 0);
+  assert.equal(period(90, 'pending').orders.length, 1);
+  assert.deepEqual(period(30, 'pending').totals, period(30, 'paid').totals);
+  assert.equal(shop.orderHistory(b, null, 'all', null, null, 90).orders.length, 0);
+  now += 7 * day;
+  assert.equal(period(7).orders.length, 0);
+  shop.revoke(bill.invoice);
+  assert.equal(period(7, 'revoked', 'heroes').totals.returned, 129);
+  assert.equal(period(7, 'revoked', 'map').orders.length, 0);
+  for (let i = 0; i < 13; i++) {
+    const o = shop.checkout(db.profile(a), 'heroes');
+    shop.demoConfirm(a, o.ref);
+    shop.revoke(o.invoice);
+  }
+  const first = period(7, 'revoked', 'heroes');
+  assert.equal(first.orders.length, 12);
+  const last = shop.orderHistory(a, first.next, 'revoked', null, 'heroes', 7);
+  assert.equal(last.orders.length, 2);
+  assert.deepEqual(last.totals, first.totals);
+  for (const days of ['30', true, null, -1, 8, 183]) assert.throws(() => period(days), { code: 'command' });
+  assert.throws(() => shop.orderHistory(a, null, 'all', bill.invoice, null, 30), { code: 'command' });
+});
+test('a one-star first clear resets sponsor progress without shortening other breaks', (t) => {
+  const { create, shop } = ledger(t),
+    id = create(0),
+    s = W.fresh();
+  let now = Date.UTC(2026, 1, 1);
+  t.mock.method(Date, 'now', () => now);
+  for (let i = 0; i < 4; i++) shop.victory(id, s);
+  assert.ok(shop.due(id));
+  shop.victory(id, { ...s, stars: [1] }, 1, true, 1);
+  const until = now + 1200000;
+  assert.equal(shop.quietUntil(id), until);
+  assert.equal(shop.options(id).adStats.wins, 0);
+  assert.equal(shop.claim(id), null);
+  now += 1000;
+  shop.victory(id, { ...s, stars: [1] }, 1, false, 0);
+  assert.equal(shop.quietUntil(id), until);
+  assert.equal(W.victoryQuietMinutes(5, true, 1, 10), 20);
+  assert.equal(W.victoryQuietMinutes(10, true, 1, 11), 60);
+  assert.equal(W.victoryQuietMinutes(100, true, 1, 100), 1440);
+  assert.equal(W.victoryQuietMinutes(7, true, 1, 25), 7 * 1440);
+  assert.equal(W.victoryQuietMinutes(7, false, 1, 15), 10);
+  assert.equal(W.victoryQuietMinutes(7, true, 2, 10), 0);
+});

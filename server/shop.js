@@ -777,7 +777,8 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       transition(query('SELECT * FROM orders WHERE invoice=? AND mode=?').get(invoice, ledger), 'revoked'),
     );
   }
-  function orderHistory(id, before = null, status = 'all', invoice = null, sku = null) {
+  function orderHistory(id, before = null, status = 'all', invoice = null, sku = null, days = 0) {
+    if (![0, 7, 30, 90].includes(days) || (days && invoice !== null)) fail(400, 'command');
     if (sku !== null && (!World.products.some((p) => p[0] === sku) || invoice !== null)) fail(400, 'command');
     if (invoice !== null && (!Number.isSafeInteger(invoice) || invoice < 1 || before !== null))
       fail(400, 'command');
@@ -789,27 +790,27 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     const page = ' ORDER BY invoice DESC LIMIT 13';
     // Filter in SQLite before slicing. Cursors stay stable when a new invoice is issued.
     const product = sku === null ? '' : ' AND sku=?';
-    const search = invoice === null ? product : ' AND invoice=?';
+    // A payment or refund can happen long after the invoice was issued.
+    // Scope both the ledger and its totals to the last status update.
+    const now = Date.now();
+    const scope = product + (days ? ' AND updated>?' : '');
+    const filters = sku === null ? [] : [sku];
+    if (days) filters.push(now - days * 86400000);
+    const search = invoice === null ? scope : ' AND invoice=?';
     const args = invoice === null ? [id, ledger, cursor] : [id, ledger, cursor, invoice];
-    if (sku !== null) args.push(sku);
+    args.push(...filters);
     const rows =
       status === 'all'
         ? query(select + search + page).all(...args)
         : query(select + search + ' AND status=?' + page).all(...args, status);
     const orders = rows.slice(0, 12);
-    // Totals describe all matching products for this account and ledger, independent of the current
-    // filter, search and page. A refund leaves paid totals immediately.
+    // Status and pagination do not alter the subtotals for the selected period and product.
     const totals = query(`SELECT
       coalesce(sum(price) FILTER(WHERE status='paid'),0) AS paid,
       coalesce(sum(price) FILTER(WHERE status='paid' AND updated>?),0) AS recent,
       coalesce(sum(price) FILTER(WHERE status='pending'),0) AS pending,
       coalesce(sum(price) FILTER(WHERE status='revoked'),0) AS returned
-      FROM orders WHERE player=? AND mode=?${product}`).get(
-      Date.now() - rollingPeriod,
-      id,
-      ledger,
-      ...(sku === null ? [] : [sku]),
-    );
+      FROM orders WHERE player=? AND mode=?${scope}`).get(now - rollingPeriod, id, ledger, ...filters);
     return { orders, next: rows.length > 12 ? orders.at(-1).invoice : null, totals: { ...totals } };
   }
   return {

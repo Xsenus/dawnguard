@@ -3376,7 +3376,9 @@ const World = (() => {
       if (prior < adWeekStars && total >= adWeekStars) return 7 * 1440;
     }
     if (!first) return gainedStars === 1 || gainedStars === 2 ? 10 * gainedStars : 0;
-    return bossQuietHours(level, first) * 60 || (level % 10 === 5 ? 15 : 0);
+    // A close first win leaves room to retry for a better medal.
+    // First-clear stars come from the verified battle, never the client.
+    return bossQuietHours(level, first) * 60 || (gainedStars === 1 ? 20 : level % 10 === 5 ? 15 : 0);
   }
   // The campaign awards a break once, at the same time as the first-clear reward.
   const bossQuietHours = (level, first) =>

@@ -366,7 +366,7 @@ test('replays never accrue sponsor wins or show an old pending card, even when t
   const s = W.fresh();
   for (let i = 0; i < 8; i++) shop.victory(id, s, 1, false, 0);
   assert.equal(shop.due(id), false);
-  for (let n = 1; n < 5; n++) shop.victory(id, s, n, true, 1);
+  for (let n = 1; n < 5; n++) shop.victory(id, s, n, true, 3);
   assert.equal(shop.due(id), true);
   assert.equal(shop.claim(id, 1), null);
   shop.victory(id, s, 2, false, 0);

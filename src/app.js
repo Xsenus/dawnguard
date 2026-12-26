@@ -652,7 +652,7 @@
             (quietHere()
               ? '<span>' + quietLabel() + '</span>'
               : adSchedule() + btn('quietToday', 'Без рекламы на 24 часа · бесплатно', 'action trial')) +
-            '<small>Реклама отключается автоматически за звёзды. За 25 ★ — на 7 дней, за 50 ★ — на 14 дней, за 75 ★ — на 30 дней. Повторные бои проходят без рекламных пауз. Первая победа на уровнях 5, 15, 25 и далее даёт 15 минут без рекламы. На каждом 10-м уровне — час, на каждом 100-м — сутки. Улучшите результат пройденного уровня и получите 10 минут без рекламы за каждую новую звезду.</small>' +
+            '<small>Реклама отключается автоматически за звёзды. За 25 ★ — на 7 дней, за 50 ★ — на 14 дней, за 75 ★ — на 30 дней. Повторные бои проходят без рекламных пауз. За первую победу с одной звездой вы получите 20 минут без рекламы. Всегда действует самая длинная пауза. Первая победа на уровнях 5, 15, 25 и далее даёт 15 минут без рекламы. На каждом 10-м уровне — час, на каждом 100-м — сутки. Улучшите результат пройденного уровня и получите 10 минут без рекламы за каждую новую звезду.</small>' +
             (stars < World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
               ? '<small>До бесплатной паузы на неделю · ещё ' + (World.adWeekStars - stars) + ' ★</small>'
               : stars >= World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
@@ -710,11 +710,12 @@
     if (e.target.form?.id === 'invoiceSearch') e.target.setCustomValidity('');
   });
   const currentProduct = () => $('#orderProduct')?.value || null;
+  const currentDays = () => Number($('#orderPeriod')?.value || 0);
   document.addEventListener('change', (e) => {
-    if (e.target.id !== 'orderProduct' || screen !== 'orders') return;
-    orderBook(null, e.target.dataset.status, null, currentProduct());
+    if (!['orderProduct', 'orderPeriod'].includes(e.target.id) || screen !== 'orders') return;
+    orderBook(null, $('#orderProduct').dataset.status, null, currentProduct(), currentDays());
   });
-  function orderBook(before = null, status = 'all', invoice = null, sku = null) {
+  function orderBook(before = null, status = 'all', invoice = null, sku = null, days = 0) {
     const player = cloud.player?.id;
     if (!player) return;
     work(async () => {
@@ -724,6 +725,7 @@
         status,
         invoice,
         sku,
+        days,
       });
       if (cloud.player?.id !== player || !['shop', 'orders'].includes(screen)) return;
       const date = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
@@ -776,16 +778,37 @@
             )
             .join('') +
           '</select></label>' +
+          '<label class="order-product">Период<select id="orderPeriod">' +
+          [0, 7, 30, 90]
+            .map(
+              (d) =>
+                '<option value="' +
+                d +
+                '"' +
+                (days === d ? ' selected' : '') +
+                '>' +
+                (d ? 'Последние ' + d + ' дней' : 'Всё время') +
+                '</option>',
+            )
+            .join('') +
+          '</select></label>' +
+          (days
+            ? '<p class="hint" id="periodNote">За последние ' +
+              days +
+              ' дней по дате оплаты, возврата или выставления неоплаченного счёта. Лимиты покупок не меняются.</p>'
+            : '') +
           (totals
             ? '<div class="order-summary" aria-label="' +
               (sku ? 'Суммы по товару' : 'Все заказы профиля') +
               '">' +
-              '<div>Оплачено за всё время<b>' +
+              '<div>Оплачено ' +
+              (days ? 'за период' : 'за всё время') +
+              '<b>' +
               amount(totals.paid) +
               ' ₽</b></div>' +
-              '<div>Из них за 30 дней<b>' +
-              amount(totals.recent) +
-              ' ₽</b></div>' +
+              (days && days <= 30
+                ? ''
+                : '<div>Из них за 30 дней<b>' + amount(totals.recent) + ' ₽</b></div>') +
               '<div>Ожидает оплаты<b>' +
               amount(totals.pending) +
               ' ₽</b></div>' +
@@ -815,8 +838,12 @@
                 ? 'Счёт в этом профиле не найден'
                 : status === 'all'
                   ? sku
-                    ? 'По этому товару нет заказов'
-                    : 'Заказов пока нет'
+                    ? days
+                      ? 'За этот период нет заказов по товару'
+                      : 'По этому товару нет заказов'
+                    : days
+                      ? 'За этот период нет заказов'
+                      : 'Заказов пока нет'
                   : 'Нет заказов с таким статусом') +
               '</p>') +
           '<div class="actions">' +
@@ -3876,7 +3903,9 @@
               : !a.won
                 ? 'Попробуйте ещё раз'
                 : a.first
-                  ? 'Первая победа'
+                  ? a.gainedStars === 1 && quietMinutes === 20
+                    ? 'Победа с одной звездой'
+                    : 'Первая победа'
                   : 'Новые звёзды · +' + a.gainedStars + ' ★') +
             ' · без рекламы ' +
             (quietMinutes >= 7 * 1440
@@ -3969,10 +3998,10 @@
         orderBook();
         break;
       case 'orderFilter':
-        orderBook(null, orderFilters[id][0], null, currentProduct());
+        orderBook(null, orderFilters[id][0], null, currentProduct(), currentDays());
         break;
       case 'olderOrders':
-        orderBook(id, node.dataset.filter, null, currentProduct());
+        orderBook(id, node.dataset.filter, null, currentProduct(), currentDays());
         break;
       case 'restoreBuys':
         loadShop(true);
