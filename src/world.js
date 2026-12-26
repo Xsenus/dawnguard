@@ -1887,6 +1887,7 @@ const World = (() => {
     return { last: now, wins: 0, shown: adDay(stats.last) === adDay(now) ? (stats.shown || 0) + 1 : 1 };
   }
   const adLimit = (stars) => (stars >= 150 ? 0 : stars >= 100 ? 1 : stars >= 50 ? 2 : adPolicy.daily);
+  const dailyAds = (stars, oneAd) => Math.min(adLimit(stars), oneAd ? 1 : adPolicy.daily);
   // Increase both the time and victory gap as stars accumulate.
   const adInterval = (stars) => (stars >= 100 ? 480000 : stars >= 50 ? 300000 : adPolicy.interval);
   const adWins = (stars) => (stars >= 100 ? 8 : stars >= 50 ? 6 : adPolicy.wins);
@@ -1894,7 +1895,7 @@ const World = (() => {
     adLimit(stars) > 0 &&
     stats.wins >= adWins(stars) &&
     now - stats.last >= adInterval(stars) &&
-    (adDay(stats.last) !== adDay(now) || (stats.shown || 0) < adLimit(stars));
+    (adDay(stats.last) !== adDay(now) || (stats.shown || 0) < dailyAds(stars, stats.oneAd));
   const adBreak = (n) => n > 0 && n < limit && n % 10 !== 0 && (n + 1) % 10 !== 0;
   const products = [
     ['ads', 'Тихий поход', 'Отключить рекламные паузы', 99, 150],
@@ -2357,6 +2358,7 @@ const World = (() => {
     training,
     adPolicy,
     adLimit,
+    dailyAds,
     adDay,
     adBreak,
     engravings,

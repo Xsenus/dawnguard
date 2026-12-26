@@ -299,7 +299,7 @@
     if (!stats) return '';
     const now = Date.now(),
       stars = World.starsOf(save);
-    const cap = World.adLimit(stars);
+    const cap = World.dailyAds(stars, cloud.player ? commerce.limits?.oneAd : stats.oneAd);
     const shown = World.adDay(stats.last) === World.adDay(now) ? stats.shown || 0 : 0;
     const wins = Math.max(0, World.adWins(stars) - stats.wins);
     const seconds = Math.ceil((stats.last + World.adInterval(stars) - now) / 1000);
@@ -313,6 +313,100 @@
             : 'Пауза возможна после победы';
     return '<p class="hint">Показов сегодня · ' + shown + ' / ' + cap + ' · ' + next + '</p>';
   }
+  const guestAdCap = 'dawn.ads.one.guest';
+  function oneGuestAd() {
+    try {
+      return localStorage.getItem(guestAdCap) === '1';
+    } catch {
+      return false;
+    }
+  }
+  function limitsButton() {
+    if (!Cloud.enabled || !commerce || (!commerce.ad && !commerce.enabled)) return '';
+    const p = commerce.limits;
+    if ((!cloud.player || !commerce.enabled) && (!commerce.ad || access('ads'))) return '';
+    const label =
+      p?.budget != null
+        ? 'Осталось по лимиту · ' + amount(p.available) + ' ₽'
+        : cloud.player && commerce.enabled
+          ? 'Расходы и реклама'
+          : 'Частота рекламы';
+    return '<div class="actions">' + btn('limits', label, 'action trial') + '</div>';
+  }
+  function showLimits() {
+    const p = commerce.limits;
+    const purchase = cloud.player && p && commerce.enabled;
+    const one = cloud.player ? p?.oneAd : oneGuestAd();
+    const ad = commerce.ad && !access('ads');
+    modal(
+      'limits',
+      'Мои ограничения',
+      '<form class="login-form" id="limitsForm" data-revision="' +
+        (p?.revision || 0) +
+        '" data-player="' +
+        escapeHtml(cloud.player?.id || '') +
+        '">' +
+        (purchase
+          ? '<div class="spend-summary"><div>Оплачено<b>' +
+            amount(p.spent) +
+            ' ₽</b></div><div>В ожидании<b>' +
+            amount(p.reserved) +
+            ' ₽</b></div></div>' +
+            '<label>Лимит за всё время, ₽<input name="budget" type="number" inputmode="numeric" min="0" max="9999" step="1" value="' +
+            (p.budget ?? '') +
+            '" placeholder="Без лимита"></label>' +
+            '<p class="hint">0 запретит новые счета. Пустое поле снимает лимит. Учитываются покупки и неоплаченные счета. Возвраты не учитываются. Ранее выставленные счета остаются в силе.</p>'
+          : '') +
+        (ad
+          ? '<label class="one-ad"><input type="checkbox" name="oneAd" ' +
+            (one ? 'checked' : '') +
+            '> Не больше одной рекламы в день</label><p class="hint">Новый день начинается в 00:00 UTC. Паузы без рекламы и награды за звёзды сохраняются.</p>'
+          : '') +
+        '<p class="hint">' +
+        (cloud.player
+          ? 'Для всех устройств профиля ' + escapeHtml(cloud.player.name)
+          : 'Для гостя в этом браузере') +
+        '</p>' +
+        '<div role="alert" id="authError" class="notice"></div><button class="action primary" type="submit">Сохранить</button></form>' +
+        '<div class="actions">' +
+        btn('shop', 'Отмена', 'link') +
+        '</div>',
+      true,
+    );
+  }
+  document.addEventListener('submit', (e) => {
+    if (e.target.id !== 'limitsForm') return;
+    e.preventDefault();
+    const form = e.target;
+    work(async () => {
+      const player = form.dataset.player;
+      if (player !== (cloud.player?.id || '')) throw Error('Профиль изменился. Откройте лавку заново.');
+      const oneAd = form.elements.oneAd?.checked ?? commerce.limits?.oneAd ?? false;
+      if (!player) {
+        localStorage.setItem(guestAdCap, oneAd ? '1' : '0');
+      } else {
+        const value = form.elements.budget?.value;
+        const budget = value === undefined ? commerce.limits.budget : value === '' ? null : Number(value);
+        try {
+          commerce = await Cloud.request('shop/limits', {
+            player,
+            revision: Number(form.dataset.revision),
+            oneAd,
+            budget,
+          });
+        } catch (error) {
+          if (error.code !== 'preferences') throw error;
+          commerce = await Cloud.request('shop');
+          showLimits();
+          $('#authError').textContent = error.message;
+          return;
+        }
+      }
+      offers();
+      watchPayment();
+      toast('Ограничения сохранены.');
+    });
+  });
   function offers() {
     const stars = World.starsOf(save);
     const enabled = commerce?.enabled,
@@ -514,6 +608,7 @@
                 : '') +
             '</div>'
           : '') +
+        limitsButton() +
         '<div class="offers">' +
         items +
         '</div>' +
@@ -657,6 +752,8 @@
     const [sku, name, note, price, goal, credit] = commerce.products[id],
       demo = commerce.mode === 'demo',
       invoice = commerce.history.find((o) => o.status === 'pending' && o.sku === sku);
+    const budget = commerce.limits?.available;
+    const blocked = !invoice && budget != null && budget < price;
     const terms =
       sku === 'hearts'
         ? 'Сердца открываются по одному за 9, 24, 45 и 75 звёзд. До получения нужных звёзд с выбранным сердцем доступен только личный зачёт. В Арсенал и Союз стражей сердца не входят.'
@@ -738,6 +835,16 @@
         '</p>' +
         nextDiscount(sku) +
         cartSummary(sku, price, invoice) +
+        (budget != null
+          ? '<aside id="budgetLeft" class="next-price">' +
+            (invoice
+              ? 'Сумма уже учтена в лимите.'
+              : blocked
+                ? 'Лимит расходов · не хватает ' + amount(price - budget) + ' ₽'
+                : 'После покупки останется ' + amount(budget - price) + ' ₽ по лимиту') +
+            '</aside>'
+          : '') +
+        (blocked ? btn('limits', 'Мои ограничения', 'action trial') : '') +
         '<p class="hint">Разовая покупка для профиля ' +
         escapeHtml(cloud.player.name) +
         '. Доступ сохраняется при входе на другом устройстве. Подписок нет.</p>' +
@@ -747,21 +854,24 @@
             ? '<p class="notice">Тестовый режим Robokassa</p>'
             : '') +
         seller() +
-        '<form class="login-form" id="purchase" data-invoice="' +
-        (invoice?.invoice || '') +
-        '" data-price="' +
-        price +
-        '" data-sku="' +
-        sku +
-        '" method="post">' +
-        (demo
+        (blocked
           ? ''
-          : '<label>Почта для чека<input type="email" name="email" required maxlength="254" autocomplete="email"></label><p class="hint">Почту передадим Robokassa. Реквизиты карты вводятся на стороне платёжной системы.</p>') +
-        '<div role="alert" id="authError" class="notice"></div><button class="action primary" type="submit">' +
-        (demo
-          ? 'Подтвердить без списания'
-          : (invoice ? 'К счёту № ' + invoice.invoice + ' · ' : 'Перейти к оплате · ') + price + ' ₽') +
-        '</button></form><div class="actions">' +
+          : '<form class="login-form" id="purchase" data-invoice="' +
+            (invoice?.invoice || '') +
+            '" data-price="' +
+            price +
+            '" data-sku="' +
+            sku +
+            '" method="post">' +
+            (demo
+              ? ''
+              : '<label>Почта для чека<input type="email" name="email" required maxlength="254" autocomplete="email"></label><p class="hint">Почту передадим Robokassa. Реквизиты карты вводятся на стороне платёжной системы.</p>') +
+            '<div role="alert" id="authError" class="notice"></div><button class="action primary" type="submit">' +
+            (demo
+              ? 'Подтвердить без списания'
+              : (invoice ? 'К счёту № ' + invoice.invoice + ' · ' : 'Перейти к оплате · ') + price + ' ₽') +
+            '</button></form>') +
+        '<div class="actions">' +
         btn('shop', 'Отмена', 'link') +
         '</div>',
       true,
@@ -787,7 +897,7 @@
           email: new FormData(form).get('email'),
         });
       } catch (err) {
-        if (!['price', 'owned', 'changed', 'pending'].includes(err.code)) throw err;
+        if (!['price', 'owned', 'changed', 'pending', 'budget'].includes(err.code)) throw err;
         // A second device may have unlocked this item. Never resubmit at a changed price.
         await cloud.reload();
         if (cloud.issue || cloud.player?.id !== player) throw err;
@@ -795,9 +905,11 @@
         offers();
         watchPayment();
         toast(
-          access(sku)
-            ? 'Уже открыто. Новая оплата не нужна.'
-            : 'Лавка обновлена. Проверьте сумму перед подтверждением.',
+          err.code === 'budget'
+            ? err.message
+            : access(sku)
+              ? 'Уже открыто. Новая оплата не нужна.'
+              : 'Лавка обновлена. Проверьте сумму перед подтверждением.',
         );
         return;
       }
@@ -845,9 +957,9 @@
         data.last >= 0 &&
         (data.shown === undefined || (Number.isSafeInteger(data.shown) && data.shown >= 0))
       )
-        return data;
+        return { ...data, oneAd: oneGuestAd() };
     } catch {}
-    return { wins: 0, last: 0 };
+    return { wins: 0, last: 0, oneAd: oneGuestAd() };
   }
   function writeAds(state) {
     try {
@@ -2933,6 +3045,9 @@
         break;
       case 'shop':
         loadShop();
+        break;
+      case 'limits':
+        showLimits();
         break;
       case 'restoreBuys':
         loadShop(true);

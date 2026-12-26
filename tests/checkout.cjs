@@ -61,6 +61,29 @@ async function test() {
     await page.click('[data-act=shop]');
     if (!veteran && !process.argv.includes('--bundle') && !process.argv.includes('--journey')) {
       assert.match(await page.textContent('.ad-control'), progress ? /0 \/ 2/ : /0 \/ 3/);
+      if (!progress && !hearts && !flags) {
+        await page.setViewportSize({ width: 375, height: 812 });
+        const setLimit = async (n) => {
+          await page.click('[data-act=limits]');
+          await page.fill('#limitsForm input[name=budget]', String(n));
+          await page.check('#limitsForm [name=oneAd]');
+          if (n === 100 && process.env.SCREENSHOTS)
+            await page.screenshot({ path: process.env.SCREENSHOTS + '/limits.jpg', quality: 92 });
+          await page.click('#limitsForm button[type=submit]');
+          await page.waitForSelector('.offers');
+        };
+        await setLimit(100);
+        assert.match(await page.textContent('.ad-control'), /0 \/ 1/);
+        await page.click('.offers [data-act=order][data-id="1"]');
+        assert.match(await page.textContent('#budgetLeft'), /99 ₽/);
+        assert.equal(await page.locator('#purchase').count(), 0);
+        if (process.env.SCREENSHOTS)
+          await page.screenshot({ path: process.env.SCREENSHOTS + '/blocked.jpg', quality: 92 });
+        await page.click('#paper [data-act=shop]:visible');
+        await page.waitForSelector('.offers');
+        await setLimit(239);
+        await page.setViewportSize({ width: 1280, height: 720 });
+      }
       const silence = page.waitForResponse((r) => r.url().endsWith('/api/ad/quiet'));
       await page.click('[data-act=quietToday]');
       const response = await silence;
@@ -139,6 +162,7 @@ async function test() {
     await page.getByText('Ожидает оплаты', { exact: false }).first().waitFor({ state: 'attached' });
     const { OutSum, InvId, Shp_order } = fields;
     if (sku === 'map' && !progress) {
+      assert.equal((await (await page.request.get(root + '/api/shop')).json()).limits.available, 40);
       const player = (await (await page.request.get(root + '/api/me')).json()).profile.id;
       for (const data of [
         { player, sku, email: 'qa@example.org' },

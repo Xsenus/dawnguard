@@ -3242,3 +3242,30 @@ body.low #modal {
   color: #ffe3a2;
 }
 .order-choice .link { display:block; margin:4px auto 0; white-space: normal; }
+#limitsForm .one-ad {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:12px;
+  border:1px solid #bc9a5680;
+  background:#102a31;
+  border-radius:8px;
+  color:#fff1c8;
+}
+#limitsForm .one-ad input {
+  width:20px;
+  height:20px;
+  flex:none;
+  margin:0;
+  accent-color:#65ddbe;
+}
+.spend-summary {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  border-block:1px solid #977b48;
+  padding:12px 0;
+  font-size:14px;
+  text-align:center;
+}
+.spend-summary div + div { border-left:1px solid #977b48; }
+.spend-summary b { display:block; font-size:21px; color:#ffe3a2; margin-top:5px; }

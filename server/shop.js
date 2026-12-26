@@ -71,7 +71,13 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     player TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
     until_ms INTEGER NOT NULL
   ) STRICT;
-  PRAGMA user_version=5;
+  CREATE TABLE IF NOT EXISTS shop_settings(
+    player TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
+    budget INTEGER CHECK(budget BETWEEN 0 AND 9999),
+    one_ad INTEGER NOT NULL CHECK(one_ad IN(0,1)),
+    revision INTEGER NOT NULL
+  ) STRICT;
+  PRAGMA user_version=6;
   COMMIT;`);
   const query = (q) => db.prepare(q);
   const ledger = demo || test ? mode : 'live';
@@ -82,6 +88,42 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     query("SELECT sku FROM orders WHERE player=? AND status='paid' AND mode=? ORDER BY sku")
       .all(id, ledger)
       .map((r) => r.sku);
+  // A budget is a voluntary ceiling on purchases over the life of this profile.
+  // Reserve issued invoices until settlement. Never count them again on resume.
+  function limits(id) {
+    const prefs = query('SELECT budget,one_ad,revision FROM shop_settings WHERE player=?').get(id);
+    const totals = query(`SELECT
+       COALESCE(SUM(CASE WHEN status='pending' THEN price ELSE 0 END),0) AS reserved,
+       COALESCE(SUM(CASE WHEN status='paid' THEN price ELSE 0 END),0) AS spent
+       FROM orders WHERE player=? AND mode=? AND status IN ('pending','paid')`).get(id, ledger);
+    const budget = prefs?.budget ?? null;
+    return {
+      budget,
+      oneAd: !!prefs?.one_ad,
+      revision: prefs?.revision ?? 0,
+      ...totals,
+      available: budget === null ? null : Math.max(0, budget - totals.spent - totals.reserved),
+    };
+  }
+  function configure(id, { revision, budget, oneAd }) {
+    if (
+      !Number.isSafeInteger(revision) ||
+      revision < 0 ||
+      typeof oneAd !== 'boolean' ||
+      (budget !== null && (!Number.isSafeInteger(budget) || budget < 0 || budget > 9999))
+    )
+      fail(400, 'command');
+    atomic(() => {
+      if (limits(id).revision !== revision) fail(409, 'preferences');
+      query(`INSERT INTO shop_settings(player,budget,one_ad,revision) VALUES(?,?,?,1)
+        ON CONFLICT(player) DO UPDATE SET budget=excluded.budget,one_ad=excluded.one_ad,revision=revision+1`).run(
+        id,
+        budget,
+        Number(oneAd),
+      );
+    });
+    return options(id);
+  }
   // Count only verified campaign wins, in the same transaction as the reward.
   function victory(id, state) {
     if (!ad || World.access(state, rights(id), 'ads')) return;
@@ -110,7 +152,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   }
   const pacing = (id) =>
     query(
-      'SELECT wins,last,COALESCE(shown,0) as shown, COALESCE(until_ms,0) AS until_ms FROM ad_pacing LEFT JOIN ad_daily USING(player) LEFT JOIN ad_quiet USING(player) WHERE player=?',
+      'SELECT wins,last,COALESCE(shown,0) as shown, COALESCE(until_ms,0) AS until_ms,COALESCE(one_ad,0) AS oneAd FROM ad_pacing LEFT JOIN ad_daily USING(player) LEFT JOIN ad_quiet USING(player) LEFT JOIN shop_settings USING(player) WHERE player=?',
     ).get(id);
   const savedState = (id) => JSON.parse(query('SELECT state FROM players WHERE id=?').get(id).state);
   function due(id, state) {
@@ -300,6 +342,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       terms,
       privacy,
       history,
+      limits: id ? limits(id) : null,
       ad: canShow(id, state) ? ad : null,
       products,
       upcoming: upcoming(id, state, products),
@@ -341,11 +384,13 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       if (conflict(profile.id, sku)) fail(409, 'pending');
       // A stale tab must review an invoice created by another device, even at the same price.
       // Within this transaction, distinguish starting a new purchase from visibly resuming one.
-      if (resumeInvoice !== undefined) {
-        const previous = query(
-          "SELECT invoice FROM orders WHERE player=? AND sku=? AND mode=? AND status='pending'",
-        ).get(profile.id, sku, ledger);
-        if ((previous?.invoice ?? null) !== resumeInvoice) fail(409, 'pending');
+      const previous = query(
+        "SELECT invoice FROM orders WHERE player=? AND sku=? AND mode=? AND status='pending'",
+      ).get(profile.id, sku, ledger);
+      if (resumeInvoice !== undefined && (previous?.invoice ?? null) !== resumeInvoice) fail(409, 'pending');
+      if (!previous) {
+        const { available } = limits(profile.id);
+        if (available !== null && item[3] > available) fail(409, 'budget');
       }
       const now = Date.now();
       query(
@@ -456,6 +501,6 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       transition(query('SELECT * FROM orders WHERE invoice=? AND mode=?').get(invoice, ledger), 'revoked'),
     );
   }
-  return { victory, due, quiet, claim, options, rights, checkout, confirm, demoConfirm, revoke };
+  return { victory, due, quiet, claim, configure, options, rights, checkout, confirm, demoConfirm, revoke };
 }
 module.exports = setup;
