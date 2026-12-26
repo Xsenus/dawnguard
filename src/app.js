@@ -28,16 +28,20 @@
     '<i aria-hidden="true" class="sprite ' +
     (s || 'armory') +
     '" ' +
-    (s ? position(i, s === 'nav' ? 2 : 4) : position(i, 4, 31)) +
+    position(i, 4, s === 'lobby' ? 2 : s ? 4 : (World.weapons.length + 8) / 4) +
     '></i>';
   const face = (i) =>
-    '<span class="face roster' + (i >= 8 ? ' medal' : '') + '" ' + position(i, 4, 27) + '></span>';
+    '<span class="face roster' +
+    (i >= 8 ? ' medal' : '') +
+    '" ' +
+    position(i, 4, World.heroes.length / 4) +
+    '></span>';
   const btn = (act, txt, cls = 'action', extra = '') =>
     '<button class="' + cls + '" data-act="' + act + '" ' + extra + '>' + txt + '</button>';
   const numberFormat = new Intl.NumberFormat('ru-RU');
   const amount = (n) => numberFormat.format(n);
   const star = '<i class="star" aria-hidden="true">★</i>';
-  const coin = sprite(12);
+  const coin = sprite(4, 'lobby');
   const el = {
     home: $('#home'),
     arena: $('#arena'),
@@ -165,56 +169,11 @@
   const rights = () => cloud.player?.rights || [];
   const access = (sku) => World.access(save, rights(), sku);
   const available = (hero, req) => req <= save.next || access(hero ? 'heroes' : 'arms');
-  const weaponIcon = (i) => (i < 12 ? sprite(i) : i < 16 ? sprite(120 + i - 12) : sprite(i + 4));
+  const weaponIcon = (i) =>
+    i < 12 ? sprite(i) : i < 16 ? sprite(World.weapons.length + 4 + i - 12) : sprite(i + 4);
   const jewel = (i) => (i > 3 ? sprite(i === 4 ? 13 : 5) : sprite(16 + i));
-  const seal = (i) =>
-    i > 48
-      ? sprite(i + 67)
-      : i > 46
-        ? sprite(i + 65)
-        : i > 44
-          ? sprite(i + 63)
-          : i > 42
-            ? sprite(i + 61)
-            : i > 40
-              ? sprite(i + 59)
-              : i > 38
-                ? sprite(i + 57)
-                : i > 36
-                  ? sprite(i + 55)
-                  : i > 34
-                    ? sprite(i + 53)
-                    : i > 32
-                      ? sprite(i + 51)
-                      : i > 30
-                        ? sprite(i + 49)
-                        : i > 28
-                          ? sprite(i + 47)
-                          : i > 26
-                            ? sprite(i + 45)
-                            : i > 24
-                              ? sprite(i + 43)
-                              : i > 22
-                                ? sprite(i + 41)
-                                : i > 20
-                                  ? sprite(i + 39)
-                                  : i > 18
-                                    ? sprite(i + 37)
-                                    : i > 16
-                                      ? sprite(i + 35)
-                                      : i > 14
-                                        ? sprite(i + 33)
-                                        : i > 12
-                                          ? sprite(i + 31)
-                                          : i > 10
-                                            ? sprite(i + 29)
-                                            : i > 8
-                                              ? sprite(i + 27)
-                                              : i > 6
-                                                ? sprite(i + 25)
-                                                : i
-                                                  ? sprite(23 + i)
-                                                  : sprite(14);
+  // The first six engravings run consecutively, then two per row.
+  const seal = (i) => sprite(!i ? 14 : i + 23 + Math.max(0, Math.floor((i - 5) / 2)) * 2);
   let commerce = null,
     adAction = null;
   const adKey = () => 'dawn.ads.v1.guest';
@@ -2003,7 +1962,9 @@
   }
   function refresh() {
     $('#persona').innerHTML =
-      face(save.hero) +
+      (save.hero < 2
+        ? '<span class="face lobby" ' + position(save.hero + 6, 4, 2) + '></span>'
+        : face(save.hero)) +
       '<div><b>' +
       heroes[save.hero][0] +
       ' ' +
@@ -2029,9 +1990,9 @@
     ['weapons', 'Оружие'],
     ['forge', 'Кузница'],
   ]
-    .map(([id, t], i) => btn(id, sprite(i, 'nav') + t, ''))
+    .map(([id, t], i) => btn(id, sprite(i, 'lobby') + t, ''))
     .join('');
-  $('#links').insertAdjacentHTML('beforeend', btn('shop', jewel(2) + 'Лавка', ''));
+  $('#links').insertAdjacentHTML('beforeend', btn('shop', sprite(5, 'lobby') + 'Лавка', ''));
   function hideModal() {
     if (['auth', 'recovery', 'security', 'order', 'orders', 'shop'].includes(screen))
       el.paper.replaceChildren();

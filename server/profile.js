@@ -313,7 +313,17 @@ function openProfiles(file, options = {}) {
       } else fail(400, 'command');
       let canonical;
       try {
-        canonical = World.read(s, p.rights);
+        // Only a fight can change records or expedition medals. Other commands
+        // have a fresh, validated profile from inspect() in this transaction.
+        // Recheck the new inventory and settings, then attach those two books
+        // without allocating another array for each completed stage.
+        if (kind === 'fight') canonical = World.read(s, p.rights);
+        else {
+          const { records, expeditions, ...current } = s;
+          canonical = World.read(current, p.rights);
+          canonical.records = records;
+          canonical.expeditions = expeditions;
+        }
       } catch {
         fail(400, 'save');
       }

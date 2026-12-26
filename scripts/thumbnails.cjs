@@ -104,5 +104,14 @@ const gear = Array.from({ length: W.weapons.length + 4 }, (_, i) =>
 );
 // The first expansion used separate icons for its four weapons and relics.
 for (let i = 4; i < 8; i++) gear.push(['mythic', i]);
-pack('roster', 4, 27, 144, portraits);
-pack('armory', 4, 31, 112, gear);
+pack('roster', 4, portraits.length / 4, 144, portraits);
+pack('armory', 4, gear.length / 4, 112, gear);
+// Top row matches the four navigation buttons. Bottom row is the coin,
+// shop jewel, and the two starting portraits. Full atlases wait for a collection.
+pack('lobby', 4, 2, 144, [
+  ...[0, 1, 2, 3].map((i) => ['nav', i, 2]),
+  gear[12],
+  gear[18],
+  portraits[0],
+  portraits[1],
+]);

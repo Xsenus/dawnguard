@@ -3507,29 +3507,32 @@ const Paint = (() => {
   }
   // Feather and halo share an anchor. Keep the pickup radius tied to the
   // simulation even when motion and particles are disabled.
+  // Immutable feather outlines are shared by the pickup, the
+  // twelve-feather burst and both wings. Reuse paths at any scale or DPI.
+  let vane, shaft, barbs;
   function quill(x, y, s, a, col) {
+    if (!vane) {
+      vane = new Path2D('M0 .35 C-.48 .02 -.11 -.46 .17 -.56 Q.32 -.1 .13 .06 L.19 .035 Q.18 .24 0 .35');
+      shaft = new Path2D('M-.06 .53 Q.03 -.21 .16 -.51');
+      barbs = new Path2D();
+      for (let i = 0; i < 4; i++) {
+        const py = 0.23 - i * 0.108;
+        barbs.moveTo(0.014 + i * 0.014, py);
+        barbs.lineTo(-0.132 + i * 0.006, py - 0.12);
+      }
+    }
     c.save();
     c.translate(x, y);
     c.rotate(a);
     c.scale(s, s);
-    c.beginPath();
-    c.moveTo(0, 0.35);
-    c.bezierCurveTo(-0.48, 0.02, -0.11, -0.46, 0.17, -0.56);
-    c.quadraticCurveTo(0.32, -0.1, 0.13, 0.06);
-    c.lineTo(0.19, 0.035);
-    c.quadraticCurveTo(0.18, 0.24, 0, 0.35);
     c.fillStyle = col;
-    c.fill();
-    c.beginPath();
-    c.moveTo(-0.06, 0.53);
-    c.quadraticCurveTo(0.03, -0.21, 0.16, -0.51);
+    c.fill(vane);
     c.strokeStyle = '#ffffdb';
     c.lineWidth = 0.032;
-    c.stroke();
-    for (let i = 0; i < 4; i++) {
-      const y = 0.23 - i * 0.108;
-      line(0.014 + i * 0.014, y, -0.132 + i * 0.006, y - 0.12, '#fff6b8', 0.027);
-    }
+    c.stroke(shaft);
+    c.strokeStyle = '#fff6b8';
+    c.lineWidth = 0.027;
+    c.stroke(barbs);
     c.restore();
   }
   function plumeField(b) {

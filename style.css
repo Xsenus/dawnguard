@@ -229,9 +229,10 @@ h3,
   background-size: 400% 400%;
   background-image: url('assets/guard.webp');
 }
-.sprite.nav {
-  background-image: url('assets/nav.webp');
-  background-size: 200% 200%;
+.sprite.lobby,
+.face.lobby {
+  background-image: url('assets/lobby.webp');
+  background-size: 400% 200%;
 }
 .counter .sprite {
   width: 36px;

@@ -27,6 +27,20 @@ async function main() {
         .first()
         .click();
     await p.goto('http://127.0.0.1:' + server.address().port, { waitUntil: 'networkidle' });
+    const home = await p.evaluate(() =>
+      [
+        ...new Set(
+          performance
+            .getEntriesByType('resource')
+            .map((e) => new URL(e.name).pathname.slice(1))
+            .filter((s) => s.endsWith('.webp')),
+        ),
+      ].sort(),
+    );
+    assert.deepEqual(home, ['assets/cover.webp', 'assets/lobby.webp']);
+    const initial = home.reduce((sum, key) => sum + fs.statSync(key).size, 0);
+    console.log('Initial screen WebP:', initial);
+    assert.ok(initial < 650000, 'Home requested a collection');
     for (const [menu, selector, count] of [
       ['heroes', '.face', W.heroes.length],
       ['weapons', '.sprite', W.weapons.length],
