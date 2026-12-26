@@ -232,3 +232,18 @@ test('upgrading a v5 profile retains the campaign and persists budget preference
   assert.equal(db.shop.options(a).limits.oneAd, true);
   assert.equal(db.profile(a).state.next, 6601);
 });
+test('drops retain collection order and missed pickups expire after passing the squad', () => {
+  const b = arena();
+  const coin = (x, y, v) => ({ kind: 'coin', x, y, v });
+  const a = coin(0, 0.62, 1),
+    c = coin(0.8, 0.8, 4);
+  b.drops = [coin(0, 0.755, 10), a, coin(0.7, 0.87, 2), c, coin(-0.2, 0.78, 20)];
+  const before = b.coins;
+  b.advanceDrops(1 / 60);
+  assert.deepEqual(b.drops, [a, c]);
+  assert.equal(b.coins, before + 30);
+  b.sand = 1;
+  b.advanceDrops(1 / 60);
+  assert.deepEqual(b.drops, [a]);
+  assert.equal(b.coins, before + 34);
+});

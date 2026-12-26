@@ -3155,6 +3155,28 @@ const Battle = (({
       }
       if (keep !== shots.length) shots.length = keep;
     }
+    advanceDrops(dt) {
+      // Preserve collection order and avoid capturing the whole tick in a callback.
+      const drops = this.drops;
+      let keep = 0;
+      for (let i = 0; i < drops.length; i++) {
+        const o = drops[i];
+        o.y += dt * 0.24;
+        if (o.y >= 0.752) {
+          if (this.sand > 0 || abs(o.x - this.x) < 0.29) {
+            if (o.kind === 'coin') {
+              this.coins += o.v;
+              this.emit('coin', o);
+            } else this.collect(o);
+            continue;
+          }
+          if (o.y >= 0.865) continue;
+        }
+        if (i !== keep) drops[keep] = o;
+        keep++;
+      }
+      if (keep !== drops.length) drops.length = keep;
+    }
     tick(dt) {
       if (this.status !== 'battle') return;
       this.time += dt;
@@ -3268,19 +3290,7 @@ const Battle = (({
       }
       this.advanceUnits(dt);
       if (this.threats.length) this.resolveThreats(dt);
-      if (this.drops.length)
-        retain(this.drops, (o) => {
-          o.y += dt * 0.24;
-          if (o.y < 0.752) return true;
-          if (this.sand > 0 || abs(o.x - this.x) < 0.29) {
-            if (o.kind === 'coin') {
-              this.coins += o.v;
-              this.emit('coin', o);
-            } else this.collect(o);
-            return false;
-          }
-          return o.y < 0.865;
-        });
+      if (this.drops.length) this.advanceDrops(dt);
       if (this.shots.length) this.advanceShots(dt);
       // Targets stay alive and stationary from compaction through the last volley in this tick.
       const firing = this.shot <= dt || this.allyTimer <= dt || (this.rainCount && this.rainTimer <= dt);
