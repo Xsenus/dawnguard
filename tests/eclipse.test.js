@@ -202,8 +202,8 @@ test('upgrade from schema 3 preserves purchases, cleared campaign and ad pacing 
     });
     const order = old.shop.checkout(old.profile(player), 'heroes');
     old.shop.demoConfirm(player, order.ref);
-    // Let the new checkout pause expire before preparing the legacy pacing counter.
-    now += 1800001;
+    // Let the seven-day purchase pause expire before preparing the legacy pacing counter.
+    now += 7 * 86400000 + 1;
     for (let i = 0; i < 4; i++) old.shop.victory(player, World.fresh());
   } finally {
     old.close();

@@ -78,7 +78,11 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     one_ad INTEGER NOT NULL CHECK(one_ad IN(0,1)),
     revision INTEGER NOT NULL
   ) STRICT;
-  PRAGMA user_version=6;
+  CREATE TABLE IF NOT EXISTS checkout_locks(
+    player TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
+    until_ms INTEGER NOT NULL
+  ) STRICT;
+  PRAGMA user_version=7;
   COMMIT;`);
   // Statements contain only static SQL. Bind values on each call, and keep each
   // cache local to its database handle (all reads finish before returning).
@@ -101,6 +105,10 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       .map((r) => r.sku);
   // A budget is a voluntary ceiling on purchases over the life of this profile.
   // Reserve issued invoices until settlement. Never count them again on resume.
+  // The account owner can pause payment links across devices. A provider page
+  // already opened can still settle, so the callback must remain independent.
+  const lockUntil = (id) =>
+    query('SELECT until_ms FROM checkout_locks WHERE player=?').get(id)?.until_ms || 0;
   function limits(id) {
     const prefs = query('SELECT budget,one_ad,revision FROM shop_settings WHERE player=?').get(id);
     const totals = query(`SELECT
@@ -111,21 +119,29 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     return {
       budget,
       oneAd: !!prefs?.one_ad,
+      lockedUntil: lockUntil(id),
       revision: prefs?.revision ?? 0,
       ...totals,
       available: budget === null ? null : Math.max(0, budget - totals.spent - totals.reserved),
     };
   }
-  function configure(id, { revision, budget, oneAd }) {
+  function configure(id, { revision, budget, oneAd, lockDay = false }) {
     if (
       !Number.isSafeInteger(revision) ||
       revision < 0 ||
       typeof oneAd !== 'boolean' ||
+      typeof lockDay !== 'boolean' ||
       (budget !== null && (!Number.isSafeInteger(budget) || budget < 0 || budget > 9999))
     )
       fail(400, 'command');
     atomic(() => {
-      if (limits(id).revision !== revision) fail(409, 'preferences');
+      const current = limits(id);
+      if (current.revision !== revision) fail(409, 'preferences');
+      if (lockDay && current.lockedUntil <= Date.now()) {
+        query(
+          'INSERT INTO checkout_locks(player,until_ms) VALUES(?,?) ON CONFLICT(player) DO UPDATE SET until_ms=excluded.until_ms',
+        ).run(id, Date.now() + 86400000);
+      }
       query(`INSERT INTO shop_settings(player,budget,one_ad,revision) VALUES(?,?,?,1)
         ON CONFLICT(player) DO UPDATE SET budget=excluded.budget,one_ad=excluded.one_ad,revision=revision+1`).run(
         id,
@@ -213,13 +229,14 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     // Keep either purchase order equal to the combined offer, with at least 10 ₽ left to pay.
     return { completed, arms, heroes, guild: arms + heroes - Math.min(59, arms - 10, heroes - 10) };
   }
+  function activeOrders(id) {
+    return query(
+      "SELECT sku,price,status FROM orders WHERE player=? AND mode=? AND status IN ('paid','pending')",
+    ).all(id, ledger);
+  }
   function catalog(id, state, ordersOverride) {
     if (!id) return World.products;
-    const orders =
-      ordersOverride ||
-      query(
-        "SELECT sku, price, status FROM orders WHERE player=? AND mode=? AND status IN ('paid','pending')",
-      ).all(id, ledger);
+    const orders = ordersOverride || activeOrders(id);
     // The authenticated save determines the discount, even for first-time buyers.
     const progress = state || savedState(id);
     const gear = gearQuote(progress);
@@ -289,11 +306,8 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   }
   // Show the next strictly cheaper milestone, including partner credit. A pending
   // invoice is fixed. Never advertise that it can be repriced by playing another round.
-  function upcoming(id, state, products) {
+  function upcoming(id, state, products, orders) {
     if (!id || !enabled) return {};
-    const orders = query(
-      "SELECT sku,price,status FROM orders WHERE player=? AND mode=? AND status IN ('paid','pending')",
-    ).all(id, ledger);
     const paid = orders.filter((o) => o.status === 'paid').map((o) => o.sku);
     const offers = {};
     const stars = World.starsOf(state),
@@ -344,7 +358,8 @@ function setup(db, atomic, fail, { env = {}, origin }) {
         ).all(id, ledger)
       : [];
     const state = id ? savedState(id) : null,
-      products = catalog(id, state);
+      orders = id ? activeOrders(id) : [],
+      products = catalog(id, state, orders);
     return {
       mode,
       enabled,
@@ -356,7 +371,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       limits: id ? limits(id) : null,
       ad: canShow(id, state) ? ad : null,
       products,
-      upcoming: upcoming(id, state, products),
+      upcoming: upcoming(id, state, products, orders),
       adStats: id && ad ? pacing(id) || { wins: 0, last: 0, shown: 0 } : null,
       quietUntil: (id && ad && query('SELECT until_ms FROM ad_quiet WHERE player=?').get(id)?.until_ms) || 0,
     };
@@ -392,6 +407,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       // A second tab may have crossed a free threshold after the checkout form opened.
       const current = query('SELECT revision FROM players WHERE id=?').get(profile.id);
       if (!current || current.revision !== profile.revision) fail(409, 'changed');
+      if (lockUntil(profile.id) > Date.now()) fail(409, 'checkoutLocked');
       if (conflict(profile.id, sku)) fail(409, 'pending');
       // A stale tab must review an invoice created by another device, even at the same price.
       // Within this transaction, distinguish starting a new purchase from visibly resuming one.
@@ -444,6 +460,10 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     const now = Date.now();
     query('UPDATE orders SET status=?,updated=? WHERE invoice=?').run(status, now, order.invoice);
     if (!order.player) return;
+    // Only the first successful settlement starts the break. A duplicate
+    // notification or reversal never changes its expiration.
+    if (status === 'paid' && ad && !['ads', 'journey'].includes(order.sku))
+      extendQuiet(order.player, now + 7 * 86400000);
     const player = query('SELECT state,checkpoint FROM players WHERE id=?').get(order.player);
     const state = JSON.parse(player.state),
       checkpoint = JSON.parse(player.checkpoint);

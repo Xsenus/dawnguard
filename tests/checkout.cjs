@@ -218,6 +218,32 @@ async function test() {
       assert.equal((await (await page.request.get(root + '/api/shop')).json()).ad, null);
     }
     assert.deepEqual(await rights(), [sku]);
+    if (!travel && !veteran) {
+      const quiet = (await (await page.request.get(root + '/api/shop')).json()).quietUntil;
+      assert.ok(quiet > Date.now() + 604730000);
+      if (progress) assert.ok(quiet > Date.now() + 2591930000);
+    }
+    if (flags) {
+      await page.click('[data-act=limits]');
+      await page.check('[name=lockDay]');
+      await page.click('#limitsForm button[type=submit]');
+      await page.waitForSelector('.offers');
+      await page.waitForSelector('#lockedPayments');
+      const status = await (await page.request.get(root + '/api/shop')).json();
+      assert.ok(status.limits.lockedUntil > Date.now() + 86390000);
+      await page.click('.offers [data-act=order][data-id="1"]');
+      await page.waitForSelector('#lockedPayments');
+      assert.equal(await page.locator('#purchase').count(), 0);
+      if (process.env.SCREENSHOTS)
+        await page.screenshot({ path: process.env.SCREENSHOTS + '/locked-orders.jpg', quality: 92 });
+      const player = (await (await page.request.get(root + '/api/me')).json()).profile.id;
+      const prevented = await page.request.post(root + '/api/checkout', {
+        headers: { 'X-Dawn': '1' },
+        data: { player, sku: 'map', email: 'qa@example.org', price: status.products[1][3], invoice: null },
+      });
+      assert.equal(prevented.status(), 409);
+      assert.equal((await prevented.json()).error, 'checkoutLocked');
+    }
     if (sku === 'map' && !progress) {
       const size = page.viewportSize();
       await page.setViewportSize({ width: 375, height: 812 });
