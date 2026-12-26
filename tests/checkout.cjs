@@ -330,6 +330,22 @@ async function test() {
       await page.setViewportSize({ width: 375, height: 812 });
       await page.click('#paper [data-act=orders]');
       await page.waitForSelector('.order-row');
+      assert.deepEqual(await page.locator('.order-summary b').allTextContents(), [
+        '199 ₽',
+        '199 ₽',
+        '0 ₽',
+        '0 ₽',
+      ]);
+      await page.fill('#invoiceSearch input', '9999999');
+      await page.click('#invoiceSearch button');
+      await page.getByText('Счёт в этом профиле не найден').waitFor();
+      await page.fill('#invoiceSearch input', InvId);
+      await page.click('#invoiceSearch button');
+      await page.waitForSelector('.order-row .order-paid');
+      assert.equal(await page.locator('.order-row').count(), 1);
+      assert.ok(await page.locator('#paper').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+      if (process.env.SCREENSHOTS)
+        await page.screenshot({ path: process.env.SCREENSHOTS + '/search.jpg', quality: 92 });
       await page.click('[data-act=orderFilter][data-id="1"]');
       await page.waitForSelector('[data-act=orderFilter][data-id="1"][aria-pressed=true]');
       assert.match(await page.textContent('#paper'), /Нет заказов с таким статусом/);

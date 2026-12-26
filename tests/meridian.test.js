@@ -253,7 +253,10 @@ test('invoice pages isolate players, hide provider references and keep their cur
   assert.ok(first.orders.every((o) => o.status === 'revoked' && !('ref' in o)));
   shop.checkout(db.profile(a), 'map');
   const revoked = shop.orderHistory(a, null, 'revoked');
-  assert.deepEqual(revoked, first);
+  assert.deepEqual(revoked.orders, first.orders);
+  assert.equal(revoked.next, first.next);
+  assert.equal(revoked.totals.pending, 199);
+  assert.equal(revoked.totals.returned, 15 * 79);
   assert.equal(shop.orderHistory(a, revoked.next, 'revoked').orders.length, 3);
   assert.equal(shop.orderHistory(a, null, 'pending').orders.length, 1);
   assert.equal(shop.orderHistory(b, null, 'pending').orders.length, 0);
@@ -264,6 +267,65 @@ test('invoice pages isolate players, hide provider references and keep their cur
   assert.equal(last.orders.length, 3);
   assert.equal(last.next, null);
   assert.equal(new Set([...first.orders, ...last.orders].map((o) => o.invoice)).size, 15);
-  assert.deepEqual(shop.orderHistory(b), { orders: [], next: null });
+  assert.deepEqual(shop.orderHistory(b), {
+    orders: [],
+    next: null,
+    totals: { paid: 0, recent: 0, pending: 0, returned: 0 },
+  });
   assert.throws(() => shop.orderHistory(a, -1), { code: 'command' });
+});
+test('invoice lookup is account scoped and totals distinguish reservations, old payments and refunds', (t) => {
+  let now = Date.UTC(2026, 1, 1);
+  t.mock.method(Date, 'now', () => now);
+  const { db, shop, create } = ledger(t),
+    a = create(0),
+    b = create(0);
+  const first = shop.checkout(db.profile(a), 'heroes');
+  shop.demoConfirm(a, first.ref);
+  const second = shop.checkout(db.profile(a), 'map');
+  const lookup = (id, n) => shop.orderHistory(id, null, 'all', n);
+  assert.deepEqual(lookup(a, first.invoice).totals, { paid: 129, recent: 129, pending: 199, returned: 0 });
+  assert.equal(lookup(a, first.invoice).orders[0].status, 'paid');
+  assert.equal(lookup(a, second.invoice).orders[0].status, 'pending');
+  assert.deepEqual(lookup(b, first.invoice), shop.orderHistory(b));
+  assert.deepEqual(shop.orderHistory(a, null, 'paid', second.invoice).orders, []);
+  for (const n of [0, -5, 1.1, '1', Number.MAX_SAFE_INTEGER + 1])
+    assert.throws(() => lookup(a, n), { code: 'command' });
+  assert.throws(() => shop.orderHistory(a, 2, 'all', 1), { code: 'command' });
+  now += 30 * 86400000;
+  assert.equal(lookup(a, first.invoice).totals.recent, 0);
+  shop.revoke(first.invoice);
+  const after = lookup(a, first.invoice);
+  assert.deepEqual(after.totals, { paid: 0, recent: 0, pending: 199, returned: 129 });
+  assert.equal(after.orders[0].status, 'revoked');
+  assert.ok(!('ref' in after.orders[0]));
+});
+test('confirmed new stars automatically start the longest newly earned sponsor break once', (t) => {
+  let now = Date.UTC(2026, 1, 1);
+  t.mock.method(Date, 'now', () => now);
+  const { shop, create } = ledger(t),
+    day = 86400000;
+  for (const [goal, days] of [
+    [25, 7],
+    [75, 30],
+  ]) {
+    for (const first of [true, false]) {
+      const id = create(goal + 1),
+        state = { ...W.fresh(), stars: Array(goal + 1).fill(1) };
+      const n = first ? goal + 1 : 5;
+      shop.victory(id, state, n, first, 2);
+      const deadline = now + days * day;
+      assert.equal(shop.options(id).quietUntil, deadline);
+      now += 1000;
+      shop.victory(id, state, n, false, 0);
+      assert.equal(shop.quietUntil(id), deadline);
+      shop.victory(id, { ...state, stars: [...state.stars, 1] }, n + 1, true, 1);
+      assert.equal(shop.quietUntil(id), deadline);
+    }
+  }
+  assert.equal(W.victoryQuietMinutes(10, true, 3, 25), 7 * 1440);
+  assert.equal(W.victoryQuietMinutes(5, false, 2, 75), 30 * 1440);
+  assert.equal(W.victoryQuietMinutes(5, false, 0, 75), 0);
+  assert.equal(W.victoryQuietMinutes(10, true, 2, 24), 60);
+  assert.equal(W.victoryQuietMinutes(8, true, 3, 28), 0);
 });

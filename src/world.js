@@ -3136,8 +3136,15 @@ const World = (() => {
   const retryQuietMinutes = (level, completed) =>
     level === completed + 1 && level > 0 && level <= limit ? 10 : 0;
   // A replay can improve an existing result by one or two stars only.
-  function victoryQuietMinutes(level, first, gainedStars = 0) {
+  // Check only the stars actually earned by this battle. A previously earned
+  // milestone can still be claimed manually, but never restarts on a replay.
+  function victoryQuietMinutes(level, first, gainedStars = 0, total = 0) {
     if (level < 1 || level > limit) return 0;
+    if (Number.isInteger(gainedStars) && gainedStars > 0 && gainedStars <= (first ? 3 : 2)) {
+      const prior = total - gainedStars;
+      if (prior < adMonthStars && total >= adMonthStars) return 30 * 1440;
+      if (prior < adWeekStars && total >= adWeekStars) return 7 * 1440;
+    }
     if (!first) return gainedStars === 1 || gainedStars === 2 ? 10 * gainedStars : 0;
     return bossQuietHours(level, first) * 60 || (level % 10 === 5 ? 15 : 0);
   }

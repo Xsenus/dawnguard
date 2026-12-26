@@ -276,7 +276,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   }
   function victory(id, state, level = 0, first = false, gainedStars = 0) {
     if (!ad || World.access(state, rights(id), 'ads')) return;
-    const minutes = World.victoryQuietMinutes(level, first, gainedStars);
+    const minutes = World.victoryQuietMinutes(level, first, gainedStars, World.starsOf(state));
     if (minutes) return extendQuiet(id, Date.now() + minutes * 60000);
     // Replays never count towards a sponsor break. If a previous offer went
     // unclaimed, retire it on a replay before an older client can request it.
@@ -775,7 +775,9 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       transition(query('SELECT * FROM orders WHERE invoice=? AND mode=?').get(invoice, ledger), 'revoked'),
     );
   }
-  function orderHistory(id, before = null, status = 'all') {
+  function orderHistory(id, before = null, status = 'all', invoice = null) {
+    if (invoice !== null && (!Number.isSafeInteger(invoice) || invoice < 1 || before !== null))
+      fail(400, 'command');
     if (!['all', 'paid', 'pending', 'revoked'].includes(status)) fail(400, 'command');
     if (before !== null && (!Number.isSafeInteger(before) || before < 1)) fail(400, 'command');
     const cursor = before ?? Number.MAX_SAFE_INTEGER;
@@ -783,12 +785,22 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       'SELECT invoice,sku,price,status,created,updated FROM orders WHERE player=? AND mode=? AND invoice<?';
     const page = ' ORDER BY invoice DESC LIMIT 13';
     // Filter in SQLite before slicing. Cursors stay stable when a new invoice is issued.
+    const search = invoice === null ? '' : ' AND invoice=?';
+    const args = invoice === null ? [id, ledger, cursor] : [id, ledger, cursor, invoice];
     const rows =
       status === 'all'
-        ? query(select + page).all(id, ledger, cursor)
-        : query(select + ' AND status=?' + page).all(id, ledger, cursor, status);
+        ? query(select + search + page).all(...args)
+        : query(select + search + ' AND status=?' + page).all(...args, status);
     const orders = rows.slice(0, 12);
-    return { orders, next: rows.length > 12 ? orders.at(-1).invoice : null };
+    // Totals describe this account and ledger, independent of the current
+    // filter, search and page. A refund leaves paid totals immediately.
+    const totals = query(`SELECT
+      coalesce(sum(price) FILTER(WHERE status='paid'),0) AS paid,
+      coalesce(sum(price) FILTER(WHERE status='paid' AND updated>?),0) AS recent,
+      coalesce(sum(price) FILTER(WHERE status='pending'),0) AS pending,
+      coalesce(sum(price) FILTER(WHERE status='revoked'),0) AS returned
+      FROM orders WHERE player=? AND mode=?`).get(Date.now() - rollingPeriod, id, ledger);
+    return { orders, next: rows.length > 12 ? orders.at(-1).invoice : null, totals: { ...totals } };
   }
   return {
     orderHistory,

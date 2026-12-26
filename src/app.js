@@ -688,7 +688,7 @@
             (quietHere()
               ? '<span>' + quietLabel() + '</span>'
               : adSchedule() + btn('quietToday', 'Без рекламы на 24 часа · бесплатно', 'action trial')) +
-            '<small>Повторные бои проходят без рекламных пауз. Первая победа на уровнях 5, 15, 25 и далее даёт 15 минут без рекламы. На каждом 10-м уровне — час, на каждом 100-м — сутки. Улучшите результат пройденного уровня и получите 10 минут без рекламы за каждую новую звезду.</small>' +
+            '<small>При достижении 25 и 75 ★ реклама автоматически отключится на 7 и 30 дней соответственно. Повторные бои проходят без рекламных пауз. Первая победа на уровнях 5, 15, 25 и далее даёт 15 минут без рекламы. На каждом 10-м уровне — час, на каждом 100-м — сутки. Улучшите результат пройденного уровня и получите 10 минут без рекламы за каждую новую звезду.</small>' +
             (stars < World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
               ? '<small>До бесплатной паузы на неделю · ещё ' + (World.adWeekStars - stars) + ' ★</small>'
               : stars >= World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
@@ -723,11 +723,31 @@
     ['paid', 'Оплачены'],
     ['revoked', 'Возвраты'],
   ];
-  function orderBook(before = null, status = 'all') {
+  document.addEventListener('submit', (e) => {
+    if (e.target.id !== 'invoiceSearch') return;
+    e.preventDefault();
+    const input = e.target.elements.invoice;
+    const value = Number(input.value);
+    if (!Number.isSafeInteger(value) || value < 1) {
+      input.setCustomValidity('Введите положительный номер счёта.');
+      input.reportValidity();
+      return;
+    }
+    orderBook(null, 'all', value);
+  });
+  document.addEventListener('input', (e) => {
+    if (e.target.form?.id === 'invoiceSearch') e.target.setCustomValidity('');
+  });
+  function orderBook(before = null, status = 'all', invoice = null) {
     const player = cloud.player?.id;
     if (!player) return;
     work(async () => {
-      const { orders, next } = await Cloud.request('shop/orders', { player, before, status });
+      const { orders, next, totals } = await Cloud.request('shop/orders', {
+        player,
+        before,
+        status,
+        invoice,
+      });
       if (cloud.player?.id !== player || !['shop', 'orders'].includes(screen)) return;
       const date = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
       const cards = orders
@@ -763,16 +783,44 @@
           '<p class="hint">' +
           escapeHtml(cloud.player.name) +
           ' · время этого устройства</p>' +
+          (totals
+            ? '<div class="order-summary" aria-label="Все заказы профиля">' +
+              '<div>Оплачено за всё время<b>' +
+              amount(totals.paid) +
+              ' ₽</b></div>' +
+              '<div>Из них за 30 дней<b>' +
+              amount(totals.recent) +
+              ' ₽</b></div>' +
+              '<div>Ожидает оплаты<b>' +
+              amount(totals.pending) +
+              ' ₽</b></div>' +
+              '<div>Возвраты<b>' +
+              amount(totals.returned) +
+              ' ₽</b></div></div>'
+            : '') +
+          '<form class="login-form" id="invoiceSearch"><label>Номер счёта<input inputmode="numeric" name="invoice" pattern="[0-9]+" maxlength="16" placeholder="Например, 125" required value="' +
+          (invoice ?? '') +
+          '"></label><button class="action trial" type="submit">Найти</button></form>' +
+          (invoice ? '<p class="hint" role="status">Поиск по всем заказам · № ' + invoice + '</p>' : '') +
           '<div class="filter-kit order-filters" role="group" aria-label="Статус заказа">' +
           orderFilters
             .map(([value, label], i) =>
-              btn('orderFilter', label, '', 'data-id="' + i + '" aria-pressed="' + (value === status) + '"'),
+              btn(
+                'orderFilter',
+                label,
+                '',
+                'data-id="' + i + '" aria-pressed="' + (!invoice && value === status) + '"',
+              ),
             )
             .join('') +
           '</div>' +
           (cards ||
             '<p class="hint" role="status">' +
-              (status === 'all' ? 'Заказов пока нет' : 'Нет заказов с таким статусом') +
+              (invoice
+                ? 'Счёт в этом профиле не найден'
+                : status === 'all'
+                  ? 'Заказов пока нет'
+                  : 'Нет заказов с таким статусом') +
               '</p>') +
           '<div class="actions">' +
           (before
@@ -3594,7 +3642,7 @@
     }
     const final = level === World.limit && a.won && !a.away;
     const quietMinutes = a.won
-      ? World.victoryQuietMinutes(level, a.first, a.gainedStars)
+      ? World.victoryQuietMinutes(level, a.first, a.gainedStars, World.starsOf(save))
       : World.retryQuietMinutes(level, save.stars.length);
     const earnedBreak = quietMinutes && commerce?.ad && !access('ads') && !a.away;
     if (earnedBreak) {
@@ -3757,13 +3805,21 @@
         prize +
         (earnedBreak
           ? '<p class="hint">' +
-            (!a.won
-              ? 'Попробуйте ещё раз'
-              : a.first
-                ? 'Первая победа'
-                : 'Новые звёзды · +' + a.gainedStars + ' ★') +
+            (quietMinutes >= 7 * 1440
+              ? 'Собрано ' + (quietMinutes === 7 * 1440 ? World.adWeekStars : World.adMonthStars) + ' ★'
+              : !a.won
+                ? 'Попробуйте ещё раз'
+                : a.first
+                  ? 'Первая победа'
+                  : 'Новые звёзды · +' + a.gainedStars + ' ★') +
             ' · без рекламы ' +
-            (quietMinutes < 60 ? quietMinutes + ' минут' : quietMinutes === 1440 ? '24 часа' : '1 час') +
+            (quietMinutes >= 7 * 1440
+              ? quietMinutes / 1440 + ' дней'
+              : quietMinutes < 60
+                ? quietMinutes + ' минут'
+                : quietMinutes === 1440
+                  ? '24 часа'
+                  : '1 час') +
             '. Более долгая пауза сохраняется.</p>'
           : '') +
         (newHeart > 0
