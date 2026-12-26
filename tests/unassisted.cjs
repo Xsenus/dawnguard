@@ -31,6 +31,9 @@ Battle.prototype.atUnion = () => false;
 Battle.prototype.collectFacets = function () {
   this.facetLife = 0;
 };
+Battle.prototype.growSeed = function () {
+  this.nextSeed = Infinity;
+};
 Battle.prototype.flyPlume = function () {
   this.nextPlume = Infinity;
 };
@@ -68,7 +71,8 @@ for (let n = 1; n <= W.limit; n++) {
       b.collectedFacets +
       b.gusts +
       b.wards +
-      b.flares,
+      b.flares +
+      b.awakenings,
     0,
   );
   if (b.status !== 'won') {
@@ -81,5 +85,5 @@ for (let n = 1; n <= W.limit; n++) {
 assert.deepEqual(losses, []);
 console.log(
   s.stars.length,
-  'campaign wins without precise gates, wall beacons, stars pearls lanterns falcons tides loops pacts drums traces bells sundial facets wind or feathers',
+  'campaign wins without precise gates, wall beacons, stars pearls lanterns falcons tides loops pacts drums traces bells sundial facets wind feathers or seeds',
 );

@@ -32,6 +32,7 @@ const chapters = [
   'prism',
   'gale',
   'plume',
+  'bloom',
 ];
 // Source rows differ slightly in height on the early atlases.
 const crop = {

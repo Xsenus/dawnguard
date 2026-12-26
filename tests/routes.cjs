@@ -27,9 +27,9 @@ const equipped = {
   ...W.fresh(),
   weapon: W.weapons.length - 1,
   rune: W.runes.length - 1,
-  engraving: 50,
+  engraving: 52,
   heart: 4,
-  hero: 107,
+  hero: 111,
 };
 const { spend } = require('./balance');
 for (let n = 1; n <= W.limit; n++) {
@@ -39,4 +39,4 @@ for (let n = 1; n <= W.limit; n++) {
   assert.equal(b.finish(equipped).first, true);
 }
 assert.equal(equipped.stars.length, W.limit);
-console.log('Full Arsenal route cleared with Tariq, Sunwing, Discharge, Heat and Life from level 1.');
+console.log('Full Arsenal route cleared with Olden, Crown, Discharge, Resin and Life from level 1.');

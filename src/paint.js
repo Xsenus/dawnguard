@@ -52,12 +52,13 @@ const Paint = (() => {
     'prism',
     'gale',
     'plume',
+    'bloom',
   ];
   const heroSheet = (id) => editions[id >> 2];
   const heroCell = (id) => (id >= 8 ? 4 + (id % 4) : id >= 4 ? id - 4 : id + 12);
   const weaponSheet = (id) => (id >= 12 ? editions[(id - 8) >> 2] : 'relics');
   // Match the exact loan, hero and gate rolls for this battle, including older checkpoints.
-  function sheets(level, save = {}, version = 26, practice = false) {
+  function sheets(level, save = {}, version = 27, practice = false) {
     const l = World.stage(level);
     const weapon = level > save.next ? World.expedition(level, version).weapon : save.weapon;
     const requested = new Set([
@@ -73,7 +74,7 @@ const Paint = (() => {
       }
     return requested;
   }
-  async function prepare(level, save = {}, version = 26, practice = false) {
+  async function prepare(level, save = {}, version = 27, practice = false) {
     const request = ++generation;
     const requested = sheets(level, save, version, practice);
     await Promise.all([...requested].map(load));
@@ -311,6 +312,10 @@ const Paint = (() => {
             '#bcff79',
             '#ff81ff',
             '#ffb24c',
+            '#ff8229',
+            '#9bffc7',
+            '#75d2ff',
+            '#ffdb75',
           ][ch - 10]
         : ch === 4
           ? '#e1faff'
@@ -320,14 +325,15 @@ const Paint = (() => {
 
     const starlight = [
       45, 46, 48, 49, 53, 58, 60, 61, 62, 65, 67, 68, 73, 77, 80, 81, 82, 85, 87, 88, 90, 92, 95, 96, 99, 101,
-      103, 105, 108, 109, 112, 113,
+      103, 105, 108, 109, 112, 113, 115, 117,
     ].includes(ch);
     const falling = [
       1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33, 34, 35, 37, 40, 41, 43, 45, 47, 48, 51, 52, 54, 56,
       58, 59, 64, 65, 66, 69, 70, 71, 75, 78, 79, 83, 84, 86, 89, 91, 93, 94, 97, 98, 100, 102, 104, 106, 107,
-      110, 111,
+      110, 111, 114, 116,
     ].includes(ch);
     const diamond =
+      ch === 116 ||
       ch === 112 ||
       ch === 108 ||
       ch === 105 ||
@@ -497,6 +503,7 @@ const Paint = (() => {
     prism: 416,
     gale: 432,
     plume: 448,
+    bloom: 464,
   };
   // Most soldiers occupy a small number of physical pixels. Cache one
   // antialiased raster per size band and draw it at native scale on the hot path.
@@ -983,6 +990,7 @@ const Paint = (() => {
   }
   function bossSheet(l) {
     if (l.tier !== 3 || l.chapter === 9) return 'horde';
+    if (l.chapter >= 114) return 'bloom';
     if (l.chapter >= 110) return 'plume';
     if (l.chapter >= 106) return 'gale';
     if (l.chapter >= 102) return 'prism';
@@ -1148,6 +1156,10 @@ const Paint = (() => {
               '#36ef72',
               '#b263fc',
               '#ff4200',
+              '#ff6c09',
+              '#22ff86',
+              '#409bff',
+              '#ffbc24',
             ][l.chapter - 14] || '#ff7300';
       light(x, y - s * 0.48, s * 0.78, aura, 0.52);
     }
@@ -1523,6 +1535,10 @@ const Paint = (() => {
     oasis: 105,
     starstaff: 106,
     sunwing: 107,
+    amberaxe: 108,
+    gardenbow: 109,
+    icefang: 110,
+    oakstaff: 111,
   };
   const spins = new Uint8Array(editions.length * 4);
   for (const kind of [
@@ -1561,6 +1577,9 @@ const Paint = (() => {
     'forgeaxe',
     'sandblade',
     'sunwing',
+    'amberaxe',
+    'icefang',
+    'oakstaff',
   ])
     spins[specials[kind]] = 1;
   // Hide duplicate icons only when a volley converges. Keep individual trails on
@@ -3586,6 +3605,182 @@ const Paint = (() => {
           a,
           ward ? '#6bfdfb' : '#ff8122',
         );
+      }
+    }
+    c.restore();
+  }
+  // Share the leaf silhouettes across heroes and the movement exercise.
+  let leafBlade, leafVeins;
+  function mapleLeaf(x, y, r, angle, col) {
+    if (!leafBlade) {
+      leafBlade = new Path2D(
+        'M0 .52 L-.07 .2 L-.45 .24 L-.35 .1 L-.56 -.16 L-.23 -.12 L-.27 -.34 L-.11 -.27 L0 -.63 L.11 -.27 L.27 -.34 L.23 -.12 L.56 -.16 L.35 .1 L.45 .24 L.07 .2 Z',
+      );
+      leafVeins = new Path2D('M0 .42 L0 -.46 M0 .12 L-.37 -.06 M0 .12 L.37 -.06');
+    }
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    c.scale(r, r);
+    c.fillStyle = col;
+    c.fill(leafBlade);
+    c.strokeStyle = '#fff4a8';
+    c.lineWidth = 0.043;
+    c.stroke(leafVeins);
+    c.restore();
+  }
+  function seedField(b) {
+    const u = unit,
+      x = screenX(b.seedX, 0.81),
+      y = H * 0.685,
+      t = reduced.matches ? 0 : b.time;
+    const planted = b.planted,
+      glow = b.seedFlash / 0.8,
+      ink = planted ? '#ffd24a' : '#5cffad';
+    c.save();
+    c.lineCap = 'round';
+    if (b.seedLife > 0) {
+      light(x, y, 0.76 * u, ink, 0.45);
+      oval(x, y, 0.38 * u, 0.38 * u, '#052521e6');
+      c.lineWidth = 0.042 * u;
+      oval(x, y, 0.38 * u, 0.38 * u, '#d7f4ce66', true);
+      c.strokeStyle = ink;
+      c.beginPath();
+      c.arc(
+        x,
+        y,
+        0.38 * u,
+        -Math.PI / 2,
+        Math.PI * (2 * (planted ? b.seedLife / 3.5 : b.seedCharge / b.seedHold) - 0.5),
+      );
+      c.stroke();
+      mapleLeaf(x, y, 0.46 * u, 0.2 * Math.sin(t * 5), ink);
+      if (planted)
+        for (const d of [-1, 1]) {
+          if (Math.abs(b.seedX + d * 0.38) > 0.86) continue;
+          const goal = screenX(b.seedX + d * 0.38, 0.81);
+          for (let i = 1; i <= 3; i++) {
+            const px = x + (goal - x) * (0.38 + 0.2 * i);
+            c.globalAlpha = 0.72 + 0.27 * Math.sin(6 * t - i);
+            line(px - 0.1 * u * d, y - 0.105 * u, px, y, ink, 0.043 * u);
+            line(px - 0.1 * u * d, y + 0.105 * u, px, y, ink, 0.043 * u);
+          }
+        }
+    } else {
+      c.globalAlpha = Math.min(1, glow * 2);
+      for (let j = 0; j < 7; j++) {
+        const end = screenX(b.seedX + (j - 3) * 0.125, 0.34),
+          top = H * (0.31 + 0.054 * (j % 3)),
+          f = reduced.matches ? 1 : 1 - glow ** 3;
+        const tx = x + (end - x) * f,
+          ty = y + (top - y) * f;
+        c.beginPath();
+        c.moveTo(x, y);
+        c.bezierCurveTo(x + (j - 3) * 0.8 * u, y - u, tx + (j % 2 ? 1 : -1) * u, ty + u, tx, ty);
+        c.strokeStyle = '#174934';
+        c.lineWidth = 0.083 * u;
+        c.stroke();
+        c.strokeStyle = '#8eff9e';
+        c.lineWidth = 0.03 * u;
+        c.stroke();
+        mapleLeaf(tx, ty, 0.31 * u, j, '#6fed99');
+      }
+    }
+    c.restore();
+  }
+  function bloomField(b) {
+    if (!b.spellLife && !b.spellFlash) return;
+    const h = b.hero,
+      ink = World.heroes[h][7],
+      u = unit,
+      low = economy || reduced.matches,
+      t = reduced.matches ? 0 : b.time;
+    const y = H * 0.55,
+      x = screenX(h === 108 ? b.x : b.sigilX, 0.55),
+      f = b.spellFlash / 0.64;
+    c.save();
+    c.lineCap = 'round';
+    c.globalAlpha = Math.min(1, Math.max(b.spellLife, b.spellFlash) * 4);
+    if (h === 108) {
+      light(x, y, u * (1.7 + f), ink, 0.44);
+      const n = low ? 8 : 17;
+      for (let j = 0; j < n; j++) {
+        const a = t * 3 + j * 2.4,
+          fade = (j * 0.618 + t * 0.7) % 1;
+        const px = x + Math.sin(a) * u * (1.8 - fade * 0.85),
+          py = y + u * (fade - 0.52) * 3.2;
+        mapleLeaf(px, py, u * (0.24 + 0.17 * f + 0.07 * (j % 3)), a, j % 2 ? '#ff8b22' : '#f6430c');
+      }
+    } else if (h === 109) {
+      light(x, y, u * (1.6 + f), ink, 0.64);
+      c.lineWidth = u * 0.033;
+      oval(x, y, half(0.55) * 0.38, 0.46 * u, ink, true);
+      for (let i = 0; i < 12; i++) {
+        const a = t + (i * Math.PI) / 6,
+          px = x + Math.cos(a) * u * 1.1,
+          py = y + Math.sin(a) * u * 0.36;
+        line(px, py, px + u * 0.16 * Math.cos(a), py + u * 0.08 * Math.sin(a), '#ffd36a', 0.1 * u);
+        if (!low || i % 2 === 0)
+          oval(px, py - u * ((i * 0.39 + t * 0.8) % 1) * 1.25, u * 0.066, u * 0.066, ink, true);
+      }
+      c.beginPath();
+      c.moveTo(x - 0.16 * u, y - 0.9 * u);
+      c.lineTo(x - 0.16 * u, y - 0.55 * u);
+      c.arc(x, y - 0.22 * u, 0.37 * u, -2.04, -1.1, true);
+      c.lineTo(x + 0.16 * u, y - 0.9 * u);
+      c.closePath();
+      c.fillStyle = '#086747dc';
+      c.fill();
+      c.strokeStyle = '#fff6cd';
+      c.stroke();
+      line(x - 0.22 * u, y - 0.9 * u, x + 0.22 * u, y - 0.9 * u, '#ffde90', 0.09 * u);
+      starGem(x, y - 0.22 * u, u * (0.13 + 0.14 * f), ink);
+    } else if (h === 110) {
+      for (const d of [-1, 1]) {
+        const px = screenX(d * b.x, 0.55);
+        light(px, y, u * (1.3 + f), ink, 0.69);
+        for (let j = 0; j < 6; j++) {
+          const a = (j * Math.PI) / 3 + d * t * 0.56,
+            r = u * (0.73 + 0.3 * f),
+            dx = Math.sin(a) * r,
+            dy = Math.cos(a) * r;
+          line(px, y, px + dx, y + dy, '#c7f7ff', 0.047 * u);
+          for (const k of [-1, 1])
+            line(
+              px + dx * 0.61,
+              y + dy * 0.61,
+              px + dx * 0.82 + k * dy * 0.18,
+              y + dy * 0.82 - k * dx * 0.18,
+              ink,
+              0.045 * u,
+            );
+        }
+        starGem(px, y, 0.32 * u, '#ffffff');
+      }
+    } else {
+      const px = screenX(b.sigilX, 0.62),
+        py = H * 0.62;
+      light(px, py - u * 0.78, u * (1.7 + f), ink, 0.48);
+      line(px, py, px, py - u * 1.58, '#be6c17', 0.17 * u);
+      line(px, py, px, py - u * 1.58, '#fff0a1', 0.064 * u);
+      for (let i = 0; i < 6; i++) {
+        const d = i % 2 ? 1 : -1,
+          tx = px + d * u * (1.03 - 0.09 * i),
+          ty = py - u * (0.89 + i * 0.21),
+          active = i < b.sigilBonus;
+        c.beginPath();
+        c.moveTo(px, py - u * (0.22 + i * 0.185));
+        c.quadraticCurveTo(tx, ty + 0.6 * u, tx, ty);
+        c.lineWidth = u * 0.063;
+        c.strokeStyle = active ? ink : '#fac8698f';
+        c.stroke();
+        if (active) mapleLeaf(tx, ty, u * 0.49, d * 0.54, '#ffb127');
+        else starGem(tx, ty, 0.08 * u, ink);
+      }
+      starGem(px, py - u * 1.73, u * 0.3, ink);
+      if (!b.spellLife) {
+        c.lineWidth = 0.08 * u;
+        oval(px, py, 1.3 * u + half(0.62) * (1 - f), u * (1 - f) + 0.3 * u, ink, true);
       }
     }
     c.restore();
@@ -6747,7 +6942,8 @@ const Paint = (() => {
     background(b);
     if (b.iceTime > 0) frostTrail(b);
     if (b.eddy > 0 || b.reflection > 0 || b.thunder > 0) currents(b);
-    if (b.hero >= 104) desertField(b);
+    if (b.hero >= 108) bloomField(b);
+    else if (b.hero >= 104) desertField(b);
     else if (b.hero >= 100) skyField(b);
     else if (b.hero >= 96) glassField(b);
     else if (b.hero >= 92) coronaField(b);
@@ -6830,6 +7026,7 @@ const Paint = (() => {
     if (b.facetLife || b.facetFlash) facetField(b);
     if (b.gustLife > 0 || b.tailwind > 0) windField(b);
     if (b.plumeLife > 0 || b.carry > 0 || b.plumeFlash > 0) plumeField(b);
+    if (b.seedLife > 0 || b.seedFlash > 0) seedField(b);
     if (b.beacon) signal(b);
     if (b.crystal) heartDrop(b);
     if (b.lantern || b.lanternFlash > 0) lanterns(b);

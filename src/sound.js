@@ -89,6 +89,10 @@ const Sound = (() => {
     oasis: [9.948, 0.64],
     starstaff: [15.377, 0.59],
     sunwing: [16.11, 0.67],
+    amberaxe: [13.31, 0.45],
+    gardenbow: [9.948, 0.64],
+    icefang: [15.377, 0.59],
+    oakstaff: [16.11, 0.67],
     sunlance: [16.11, 0.67],
     ghostedge: [15.377, 0.59],
     skyfoil: [12.59, 0.48],
@@ -253,6 +257,10 @@ const Sound = (() => {
     'oasis',
     'starstaff',
     'sunwing',
+    'amberaxe',
+    'gardenbow',
+    'icefang',
+    'oakstaff',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -501,6 +509,10 @@ const Sound = (() => {
         oasis: 0.85,
         starstaff: 1.28,
         sunwing: 1.14,
+        amberaxe: 1.04,
+        gardenbow: 1.22,
+        icefang: 0.72,
+        oakstaff: 0.86,
         caldera: 0.84,
         daybreak: 1.31,
         volta: 0.96,
@@ -655,6 +667,10 @@ const Sound = (() => {
     oasis: 0.18,
     starstaff: 0.16,
     sunwing: 0.18,
+    amberaxe: 0.17,
+    gardenbow: 0.14,
+    icefang: 0.21,
+    oakstaff: 0.16,
     caldera: 0.18,
     daybreak: 0.15,
     volta: 0.17,
@@ -722,6 +738,16 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'sprout':
+        play('halo', 0.31, x, 0.1, 'sprout', 1.25);
+        break;
+      case 'awaken':
+        play('icefang', 0.42, x, 0.12, 'wood', 0.82);
+        play('halo', 0.31, x, 0.1, 'sprout', 1.48);
+        break;
+      case 'bloomCast':
+        play(['amberaxe', 'gardenbow', 'icefang', 'oakstaff'][v - 108], 0.35, x, 0.2, 'spell', 1.07);
         break;
       case 'plumeCatch':
         play('halo', 0.31, x, 0.1, 'quill', 1.45);
