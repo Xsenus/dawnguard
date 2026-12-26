@@ -170,7 +170,12 @@ test('free ad pause persists until UTC midnight on a second device and across SQ
   const fs = require('node:fs'),
     path = require('node:path');
   const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'dawn-quiet-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let first, second;
+  t.after(() => {
+    second?.close();
+    first?.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
   const file = path.join(dir, 'game.sqlite');
   const open = () => openProfiles(file, { env: { DAWN_PAY_MODE: 'demo' } });
   const before = open();
@@ -182,14 +187,12 @@ test('free ad pause persists until UTC midnight on a second device and across SQ
   db.close();
   let time = Date.UTC(2026, 1, 1, 23, 55);
   t.mock.method(Date, 'now', () => time);
-  const first = open();
-  t.after(() => first.close());
+  first = open();
   assert.ok(first.shop.claim(id));
   assert.equal(first.shop.quiet(id), Date.UTC(2026, 1, 2));
   for (let i = 0; i < 4; i++) first.shop.victory(id, W.fresh());
   time += 240000;
-  const second = open();
-  t.after(() => second.close());
+  second = open();
   assert.equal(second.profile(id).adDue, false);
   assert.equal(second.shop.claim(id), null);
   time += 60000;

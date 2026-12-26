@@ -258,7 +258,10 @@ test('schema 6 upgrade retains budgets and active locks survive a restart', (t) 
   const until = db.shop.configure(id, { ...prefs, lockDay: true, revision: 1 }).limits.lockedUntil;
   db.close();
   db = open();
-  t.after(() => db.close());
-  assert.equal(db.shop.options(id).limits.lockedUntil, until);
-  assert.throws(() => db.shop.checkout(db.profile(id), 'banners'), { code: 'checkoutLocked' });
+  try {
+    assert.equal(db.shop.options(id).limits.lockedUntil, until);
+    assert.throws(() => db.shop.checkout(db.profile(id), 'banners'), { code: 'checkoutLocked' });
+  } finally {
+    db.close();
+  }
 });

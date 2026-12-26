@@ -145,7 +145,11 @@ test('database survives restart, explicit backup can be restored separately', as
   await new Promise((resolve) => s.server.close(resolve));
   for (const source of [file, path.join(temp, 'backup', fs.readdirSync(path.join(temp, 'backup'))[0])]) {
     const restored = await launch(t, source);
-    assert.deepEqual((await restored.device()('login', user)).profile, win);
+    try {
+      assert.deepEqual((await restored.device()('login', user)).profile, win);
+    } finally {
+      await new Promise((resolve) => restored.server.close(resolve));
+    }
   }
 });
 test('the owner can close other sessions and remove the profile and rank', async (t) => {
