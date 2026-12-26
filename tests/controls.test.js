@@ -179,8 +179,8 @@ test('a price projection only accepts a computed star total and uses no campaign
   assert.equal(progress.stars, undefined);
   assert.ok(Object.isFrozen(progress));
   assert.equal(W.starsOf({ stars: [2, 1], total: 9000, projectedTotal: 9000 }), 3);
-  assert.equal(W.access(W.shopProgress(3550, 3549, 3549), [], 'heroes'), true);
-  assert.equal(W.access(W.shopProgress(9349, 9348, 9999), [], 'arms'), false);
+  assert.equal(W.access(W.shopProgress(3700, 3699, 3699), [], 'heroes'), true);
+  assert.equal(W.access(W.shopProgress(9749, 9748, 9999), [], 'arms'), false);
 });
 test('a first win halfway to the next commander clears queued ads for 15 minutes on the profile', async (t) => {
   const W = require('../src/world'),

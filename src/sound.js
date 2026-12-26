@@ -74,6 +74,10 @@ const Sound = (() => {
     apiary: [12.59, 0.48],
     icehook: [9.948, 0.64],
     rubyaxe: [16.11, 0.67],
+    petalblade: [15.377, 0.59],
+    gearbow: [9.948, 0.64],
+    mycoscythe: [12.59, 0.48],
+    sunlance: [16.11, 0.67],
     ghostedge: [15.377, 0.59],
     skyfoil: [12.59, 0.48],
     maple: [9.948, 0.64],
@@ -221,6 +225,10 @@ const Sound = (() => {
     'icehook',
     'rubyaxe',
     'ghostedge',
+    'petalblade',
+    'gearbow',
+    'mycoscythe',
+    'sunlance',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -453,6 +461,10 @@ const Sound = (() => {
         icehook: 0.86,
         rubyaxe: 1.14,
         ghostedge: 1.52,
+        petalblade: 1.16,
+        gearbow: 1.08,
+        mycoscythe: 0.85,
+        sunlance: 1.34,
         caldera: 0.84,
         daybreak: 1.31,
         volta: 0.96,
@@ -591,6 +603,10 @@ const Sound = (() => {
     icehook: 0.17,
     rubyaxe: 0.18,
     ghostedge: 0.16,
+    petalblade: 0.17,
+    gearbow: 0.17,
+    mycoscythe: 0.18,
+    sunlance: 0.16,
     caldera: 0.18,
     daybreak: 0.15,
     volta: 0.17,
@@ -658,6 +674,27 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'sunFocus':
+        play('daybreak', 0.44, x, 0.1, 'sol', 1.05);
+        play('gearbow', 0.35, x, 0.12, 'accent', 0.8);
+        break;
+      case 'sunFrost':
+        play('icehook', 0.46, x, 0.1, 'sol', 1.24);
+        play('halo', 0.4, x, 0.1, 'accent', 1.47);
+        break;
+      case 'petalArc':
+      case 'clockFire':
+      case 'sporeNet':
+      case 'crownRay':
+        play(
+          { petalArc: 'petalblade', clockFire: 'gearbow', sporeNet: 'mycoscythe', crownRay: 'sunlance' }[k],
+          0.4,
+          x,
+          0.2,
+          'spell',
+          0.86,
+        );
         break;
       case 'chime':
         play('halo', 0.4, x, 0.1, 'chime', 0.95);

@@ -27,7 +27,7 @@ let peals = 0,
   crystals = 0,
   shots = 0,
   walls = 0;
-for (let n = 9401; n <= W.limit; n++) {
+for (let n = 9401; n <= 9800; n++) {
   const i = Math.floor((n - 9401) / 100);
   Object.assign(s, {
     hero: 88 + i,

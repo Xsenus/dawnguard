@@ -31,7 +31,7 @@ for (const n of process.argv.includes('--all') ? Array.from({ length: W.limit },
 console.log('All spawn times, lanes, enemy types, IDs and health values match the original algorithm.');
 const previous = { exports: {} };
 require('node:vm').compileFunction(
-  execFileSync('git', ['show', 'v1.23.0:src/world.js'], { encoding: 'utf8' }),
+  execFileSync('git', ['show', 'v1.24.0:src/world.js'], { encoding: 'utf8' }),
   ['module'],
 )(previous);
 const times = [[], []],
@@ -43,6 +43,6 @@ for (let sample = 0; sample < 15; sample++)
     if (sample) times[i].push((performance.now() - t) / 20);
   }
 console.log(
-  'Final army generation median ms, v1.23.0 and current',
+  'Final army generation median ms, v1.24.0 and current',
   times.map((a) => a.sort((x, y) => x - y)[7]),
 );

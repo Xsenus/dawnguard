@@ -53,7 +53,9 @@ for (let n = 1; n <= W.limit; n++) {
       b.beats +
       b.reclaims +
       b.chimes +
-      b.peals,
+      b.peals +
+      b.sunBeams +
+      b.sunWaves,
     0,
   );
   if (b.status !== 'won') {

@@ -48,12 +48,13 @@ const Paint = (() => {
     'ember',
     'chronos',
     'carillon',
+    'corona',
   ];
   const heroSheet = (id) => editions[id >> 2];
   const heroCell = (id) => (id >= 8 ? 4 + (id % 4) : id >= 4 ? id - 4 : id + 12);
   const weaponSheet = (id) => (id >= 12 ? editions[(id - 8) >> 2] : 'relics');
   // Match the exact loan, hero and gate rolls for this battle, including older checkpoints.
-  function sheets(level, save = {}, version = 22, practice = false) {
+  function sheets(level, save = {}, version = 23, practice = false) {
     const l = World.stage(level);
     const weapon = level > save.next ? World.expedition(level, version).weapon : save.weapon;
     const requested = new Set([
@@ -69,7 +70,7 @@ const Paint = (() => {
       }
     return requested;
   }
-  async function prepare(level, save = {}, version = 22, practice = false) {
+  async function prepare(level, save = {}, version = 23, practice = false) {
     const request = ++generation;
     const requested = sheets(level, save, version, practice);
     await Promise.all([...requested].map(load));
@@ -291,6 +292,10 @@ const Paint = (() => {
             '#cffcff',
             '#ff5073',
             '#5fffd1',
+            '#ffc7df',
+            '#ffcf66',
+            '#b4ff44',
+            '#5ecaff',
           ][ch - 10]
         : ch === 4
           ? '#e1faff'
@@ -299,13 +304,14 @@ const Paint = (() => {
             : '#ffd788';
 
     const starlight = [
-      45, 46, 48, 49, 53, 58, 60, 61, 62, 65, 67, 68, 73, 77, 80, 81, 82, 85, 87, 88, 90, 92, 95, 96,
+      45, 46, 48, 49, 53, 58, 60, 61, 62, 65, 67, 68, 73, 77, 80, 81, 82, 85, 87, 88, 90, 92, 95, 96, 99, 101,
     ].includes(ch);
     const falling = [
       1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33, 34, 35, 37, 40, 41, 43, 45, 47, 48, 51, 52, 54, 56,
-      58, 59, 64, 65, 66, 69, 70, 71, 75, 78, 79, 83, 84, 86, 89, 91, 93, 94, 97,
+      58, 59, 64, 65, 66, 69, 70, 71, 75, 78, 79, 83, 84, 86, 89, 91, 93, 94, 97, 98, 100,
     ].includes(ch);
     const diamond =
+      ch === 101 ||
       ch === 96 ||
       ch === 93 ||
       ch === 90 ||
@@ -467,6 +473,7 @@ const Paint = (() => {
     ember: 352,
     chronos: 368,
     carillon: 384,
+    corona: 400,
   };
   // Most soldiers occupy a small number of physical pixels. Cache one
   // antialiased raster per size band and draw it at native scale on the hot path.
@@ -953,6 +960,7 @@ const Paint = (() => {
   }
   function bossSheet(l) {
     if (l.tier !== 3 || l.chapter === 9) return 'horde';
+    if (l.chapter >= 98) return 'corona';
     if (l.chapter >= 94) return 'carillon';
     if (l.chapter >= 90) return 'chronos';
     if (l.chapter >= 86) return 'ember';
@@ -1089,6 +1097,10 @@ const Paint = (() => {
               '#72dbff',
               '#ff184a',
               '#22ffb4',
+              '#ff5f99',
+              '#ff9327',
+              '#9ffe40',
+              '#358eff',
             ][l.chapter - 14] || '#ff7300';
       light(x, y - s * 0.48, s * 0.78, aura, 0.52);
     }
@@ -1454,6 +1466,10 @@ const Paint = (() => {
     icehook: 89,
     rubyaxe: 90,
     ghostedge: 91,
+    petalblade: 92,
+    gearbow: 93,
+    mycoscythe: 94,
+    sunlance: 95,
   };
   const spins = new Uint8Array(editions.length * 4);
   for (const kind of [
@@ -1485,6 +1501,7 @@ const Paint = (() => {
     'corona',
     'khopesh',
     'rubyaxe',
+    'mycoscythe',
   ])
     spins[specials[kind]] = 1;
   // Hide duplicate icons only when a volley converges. Keep individual trails on
@@ -3280,6 +3297,211 @@ const Paint = (() => {
         line(-5, -6, -6, 1, '#ffffe0', 3);
         if (b.chimeMask) starGem(14, -15, 6, '#ffffff');
         c.restore();
+      }
+    }
+    c.restore();
+  }
+  // Labels sit above the contact circles, leaving the enemy warnings visible.
+  function dialField(b) {
+    const y = H * 0.823,
+      u = unit,
+      x = screenX(b.dialX, 0.823),
+      r = half(0.823) * 0.18,
+      t = reduced.matches ? 0 : b.time;
+    c.save();
+    if (b.sunLife > 0) {
+      const f = b.sunFocus / b.sunHold;
+      c.lineWidth = 2;
+      oval(x, y, r, 0.24 * u, '#41200088');
+      oval(x, y, r, 0.24 * u, '#edbb53', true);
+      c.strokeStyle = '#ffffce';
+      c.lineWidth = 4;
+      c.beginPath();
+      c.ellipse(x, y, r, 0.24 * u, 0, -Math.PI / 2, Math.PI * (2 * f - 0.5));
+      c.stroke();
+      const top = y - 1.42 * u;
+      light(x, top, u * 0.79, '#ffb122', 0.56 + f * 0.42);
+      c.save();
+      c.translate(x, top);
+      c.rotate(0.48 * t);
+      for (let j = 0; j < 12; j++) {
+        c.rotate(Math.PI / 6);
+        line(0, u * 0.21, 0, u * (j % 2 ? 0.28 : 0.34), '#fff2bb', 1.9);
+      }
+      oval(0, 0, 0.175 * u, 0.175 * u, '#ffd44e');
+      oval(0, 0, 0.17 * u, 0.17 * u, '#fff8d2', true);
+      c.restore();
+      for (const side of [-1, 1]) {
+        const v = b.dialX + b.sunReach * side;
+        if (Math.abs(v) > 0.86001) continue;
+        const dest = screenX(v, 0.823),
+          cy = y - u * (0.95 + 0.04 * Math.sin(t * 5));
+        line(dest, y, dest, cy, '#9bfbffaf', 1.5);
+        oval(dest, y, 0.39 * u, 0.11 * u, '#91eaff', true);
+        light(dest, cy, 0.81 * u, '#45acff', 0.85);
+        c.save();
+        c.translate(dest, cy);
+        c.rotate(t * 0.36);
+        c.beginPath();
+        for (let j = 0; j < 6; j++) {
+          c.rotate(Math.PI / 3);
+          c.moveTo(0, 0);
+          c.lineTo(0, -0.32 * u);
+          c.moveTo(-0.09 * u, -0.24 * u);
+          c.lineTo(0, -0.16 * u);
+          c.lineTo(0.09 * u, -0.24 * u);
+        }
+        c.strokeStyle = '#e2ffff';
+        c.lineWidth = 2;
+        c.stroke();
+        c.restore();
+      }
+    } else {
+      const k = b.sunFlash / 0.55;
+      c.globalAlpha = k;
+      if (b.sunFrozen) {
+        const v = reduced.matches ? 0.52 : 0.83 - 0.68 * (1 - k);
+        c.lineWidth = 2.7;
+        oval(W / 2, H * v, half(v), 0.04 * H, '#9afcff', true);
+        for (let j = -7; j <= 7; j++) {
+          const sx = screenX(j / 7, v),
+            sy = H * v;
+          light(sx, sy, u, '#64d6ff', 0.44);
+          starGem(sx, sy - u * 0.12, u * 0.15, '#cfffff');
+        }
+      } else {
+        const sx = screenX(b.dialX, 0.13);
+        line(sx, H * 0.13, x, y, '#ffb4236e', half(0.54) * 0.6);
+        line(sx, H * 0.13, x, y, '#fffbc1', u * 0.12);
+        for (let j = 0; j < 7; j++) {
+          const v = 0.15 + j * 0.1;
+          light(screenX(b.dialX, v), H * v, 1.3 * u, '#ffd746', 0.55);
+        }
+      }
+    }
+    c.restore();
+  }
+  let petal, gear;
+  function coronaField(b) {
+    if (!b.spellLife && !b.spellFlash) return;
+    const u = unit,
+      ink = World.heroes[b.hero][7],
+      t = reduced.matches ? 0 : b.time,
+      f = b.spellFlash * 2,
+      x = screenX(b.sigilX, 0.63),
+      y = H * 0.63;
+    c.save();
+    c.globalAlpha = Math.min(1, Math.max(b.spellLife, b.spellFlash) * 4);
+    if (b.hero === 92) {
+      petal ??= new Path2D('M0 0 Q-10 -4 -6 -16 L-2 -13 L1 -18 Q10 -8 0 0');
+      const ax = f ? b.slashStart : b.sigilX,
+        bx = f ? b.slashEnd : b.x;
+      const left = screenX(ax, 0.62),
+        right = screenX(bx, 0.62);
+      const apex = H * (0.4 - 0.09 * f);
+      c.beginPath();
+      c.moveTo(left, y);
+      c.quadraticCurveTo(W * 0.5, apex, right, y);
+      c.strokeStyle = '#ff659d70';
+      c.lineWidth = u * (0.11 + 0.28 * f);
+      c.stroke();
+      c.strokeStyle = '#ffebf5';
+      c.lineWidth = 1.6 + f * 2.6;
+      c.stroke();
+      for (let j = 0; j < (economy ? 8 : 18); j++) {
+        const a = (t * 0.36 + j * 0.382) % 1,
+          inv = 1 - a;
+        const px = inv * inv * left + 2 * inv * a * W * 0.5 + a * a * right + Math.sin(j * 4 + t) * u * 0.6;
+        const py = y + 2 * inv * a * (apex - y) + Math.cos(j * 2.3 + t * 4) * u * (0.65 + f);
+        c.save();
+        c.translate(px, py);
+        c.rotate(t * 2 + j * 4.6);
+        c.scale(u / 64, u / 64);
+        c.fillStyle = j % 3 ? '#ff8ebc' : '#ffeaf7';
+        c.fill(petal);
+        c.restore();
+      }
+      light(right, y, u * 1.65, ink, 0.25 + 0.54 * f);
+    } else if (b.hero === 93) {
+      gear ??= new Path2D('M-3 -18 L-2.8 -23 L2.8 -23 L3 -18');
+      c.lineWidth = 2;
+      oval(screenX(b.sigilX, 0.82), 0.82 * H, half(0.82) * 0.3, u * 0.26, '#ffdf89', true);
+      const q = u * (0.84 + f * 0.15);
+      light(x, y, q * 1.9, ink, 0.49);
+      c.save();
+      c.translate(x, y);
+      c.rotate(t * 1.5);
+      c.scale(q / 28, q / 28);
+      for (let j = 0; j < 12; j++) {
+        c.rotate(Math.PI / 6);
+        c.fillStyle = j % 2 ? '#e59033' : '#ffce60';
+        c.fill(gear);
+        if (j % 2) line(0, 0, 0, 17, '#fac450', 3.3);
+      }
+      c.lineWidth = 4;
+      oval(0, 0, 16, 16, '#e99827', true);
+      c.lineWidth = 1.4;
+      oval(0, 0, 18, 18, '#fff0ae', true);
+      oval(0, 0, 6, 6, '#ffde72');
+      oval(0, 0, 3, 3, '#562108');
+      c.restore();
+      for (let j = 0; j < b.springCharge; j++)
+        starGem(x + (j - (b.springCharge - 1) * 0.5) * u * 0.26, y - u, u * 0.12, '#ffdb68');
+      if (f) {
+        c.globalAlpha = f;
+        const end = screenX(b.sigilX, 0.14);
+        line(x, y, end, H * 0.14, ink, 3 + b.sigilBonus * 4);
+        line(x, y, end, H * 0.14, '#fffbe6', 1.7);
+      }
+    } else if (b.hero === 94) {
+      const v = f ? b.sigilX : b.x;
+      for (const side of [-1, 1]) {
+        c.lineWidth = 1.6;
+        c.strokeStyle = '#c2ff87b0';
+        c.beginPath();
+        c.moveTo(screenX(v + 0.42 * side, 0.81), H * 0.81);
+        for (let j = 0; j < 12; j++) {
+          const z = 0.81 - 0.052 * (j + 1);
+          c.lineTo(screenX(v + (0.42 + 0.034 * Math.sin(t * 4 + j * 1.6)) * side, z), H * z);
+        }
+        c.stroke();
+      }
+      for (let j = 0; j < (economy ? 9 : 20); j++) {
+        const a = 2.4 * j + t * 1.25,
+          z = 0.73 - ((t * 0.24 + j * 0.213) % 0.56),
+          px = screenX(v + 0.38 * Math.cos(a), z),
+          py = H * z;
+        light(px, py, u * (0.35 + 0.35 * f), ink, 0.46);
+        oval(px, py, 0.049 * u, 0.049 * u, '#e0ffab');
+      }
+      if (f) oval(screenX(v, 0.53), 0.53 * H, half(0.53) * 0.42, H * 0.24 * (1 - f), '#ccff9a', true);
+    } else {
+      const tx = screenX(b.sigilX, 0.823),
+        ty = 0.823 * H,
+        top = ty - 1.45 * u;
+      c.lineWidth = 2.4;
+      oval(tx, ty, half(0.823) * 0.24, 0.23 * u, '#ffe381', true);
+      light(tx, top, 1.04 * u, ink, 0.65);
+      for (let j = 0; j < 8; j++) {
+        const a = t + j * Math.PI * 0.25;
+        line(
+          tx + u * 0.16 * Math.cos(a),
+          top + u * 0.16 * Math.sin(a),
+          tx + u * 0.32 * Math.cos(a),
+          top + u * 0.32 * Math.sin(a),
+          '#ffd566',
+          2.2,
+        );
+      }
+      starGem(tx, top, u * 0.22, '#fffac6');
+      if (f) {
+        c.globalAlpha = f;
+        for (let j = -3; j <= 3; j++) {
+          const sx = screenX(j * 0.27, 0.73);
+          line(screenX(b.slashStart, 0.13), 0.13 * H, sx, 0.73 * H, '#77caff70', 0.17 * u);
+          line(screenX(b.slashStart, 0.13), 0.13 * H, sx, 0.73 * H, '#fff6bb', 2.1);
+          light(sx, 0.73 * H, u, ink, 0.55);
+        }
       }
     }
     c.restore();
@@ -5970,7 +6192,8 @@ const Paint = (() => {
     background(b);
     if (b.iceTime > 0) frostTrail(b);
     if (b.eddy > 0 || b.reflection > 0 || b.thunder > 0) currents(b);
-    if (b.hero >= 88) carillonField(b);
+    if (b.hero >= 92) coronaField(b);
+    else if (b.hero >= 88) carillonField(b);
     else if (b.hero >= 84) chronosField(b);
     else if (b.hero >= 80) emberField(b);
     else if (b.hero >= 76) spireField(b);
@@ -6041,6 +6264,7 @@ const Paint = (() => {
     if (b.drumLife > 0 || b.drumFlash > 0) drumField(b);
     if (b.traceLife || b.traceFlash) traceField(b);
     if (b.chimeLife || b.chimeFlash) chimeField(b);
+    if (b.sunLife || b.sunFlash) dialField(b);
     if (b.beacon) signal(b);
     if (b.crystal) heartDrop(b);
     if (b.lantern || b.lanternFlash > 0) lanterns(b);
@@ -6200,7 +6424,13 @@ const Paint = (() => {
     get ready() {
       return Promise.all([...names, 'bridge'].map(load));
     },
-    prepare, quality, idle, paint, fx, clear, media,
+    prepare,
+    quality,
+    idle,
+    paint,
+    fx,
+    clear,
+    media,
     aim: (x) => (x - W / 2) / half(0.823),
   };
 })();
