@@ -1,6 +1,6 @@
 {
   "name": "dawnguard",
-  "version": "1.26.0",
+  "version": "1.27.0",
   "private": true,
   "scripts": {
     "art:menus": "node scripts/thumbnails.cjs",
@@ -15,6 +15,7 @@
     "package": "npm run build && python3 scripts/package.py",
     "test:replays": "node tests/replays.cjs",
     "test:routes": "node tests/routes.cjs",
+    "test:gale": "node tests/gale-route.cjs",
     "test:prism": "node tests/prism-route.cjs",
     "test:corona": "node tests/corona-route.cjs",
     "test:carillon": "node tests/carillon-route.cjs",

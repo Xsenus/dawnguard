@@ -191,20 +191,20 @@ test('compact checkpoint acknowledges late campaign without repeating the record
   const a = device();
   const guest = {
     ...World.fresh(),
-    stars: Array(10599).fill(3),
+    stars: Array(10999).fill(3),
     levels: World.upgrades.map((u) => u[3]),
-    weapon: 107,
-    hero: 99,
+    weapon: 111,
+    hero: 103,
     expeditions: {},
     records: {},
   };
-  for (let n = 1; n <= 10599; n++) {
-    guest.records[n] = [World.baseScore(n, 3) + 100, 99, 107, 1000000000, 10000000];
+  for (let n = 1; n <= 10999; n++) {
+    guest.records[n] = [World.baseScore(n, 3) + 100, 103, 111, 1000000000, 10000000];
     if (n > 1) guest.expeditions[n] = 3;
   }
   assert.ok(Buffer.byteLength(JSON.stringify(guest)) > 320000);
   const { profile: p } = await a('register', { name: 'Aurora', password: randomUUID(), guest });
-  const run = Replay.create(10600, p.state, randomUUID());
+  const run = Replay.create(11000, p.state, randomUUID());
   run.steps = 120;
   const cmd = op(p, { type: 'checkpoint', ack: true, run });
   const small = await a('sync', cmd);

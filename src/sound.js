@@ -81,6 +81,10 @@ const Sound = (() => {
     nightfang: [15.377, 0.59],
     leafbow: [9.948, 0.64],
     glassmaul: [16.11, 0.67],
+    seaedge: [13.31, 0.45],
+    forgeaxe: [16.11, 0.67],
+    moonrod: [15.377, 0.59],
+    skyarc: [9.948, 0.64],
     sunlance: [16.11, 0.67],
     ghostedge: [15.377, 0.59],
     skyfoil: [12.59, 0.48],
@@ -237,6 +241,10 @@ const Sound = (() => {
     'nightfang',
     'leafbow',
     'glassmaul',
+    'seaedge',
+    'forgeaxe',
+    'moonrod',
+    'skyarc',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -477,6 +485,10 @@ const Sound = (() => {
         nightfang: 1.38,
         leafbow: 0.92,
         glassmaul: 0.74,
+        seaedge: 1.26,
+        forgeaxe: 0.87,
+        moonrod: 1.04,
+        skyarc: 1.17,
         caldera: 0.84,
         daybreak: 1.31,
         volta: 0.96,
@@ -623,6 +635,10 @@ const Sound = (() => {
     nightfang: 0.14,
     leafbow: 0.17,
     glassmaul: 0.18,
+    seaedge: 0.16,
+    forgeaxe: 0.19,
+    moonrod: 0.14,
+    skyarc: 0.16,
     caldera: 0.18,
     daybreak: 0.15,
     volta: 0.17,
@@ -690,6 +706,16 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'galeReady':
+        play('halo', 0.24, x, 0.12, 'breeze', 0.73);
+        break;
+      case 'gale':
+        play('daybreak', 0.42, x, 0.13, 'gust', 1.43);
+        play('halo', 0.3, x, 0.11, 'breeze', 1.1);
+        break;
+      case 'galeCast':
+        play(['seaedge', 'forgeaxe', 'moonrod', 'skyarc'][v - 100], 0.35, x, 0.2, 'spell', 1.08);
         break;
       case 'facet':
         play('halo', 0.4, x, 0.07, 'glass', 0.95 + v * 0.23);

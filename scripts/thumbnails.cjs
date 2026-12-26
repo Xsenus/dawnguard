@@ -30,6 +30,7 @@ const chapters = [
   'carillon',
   'corona',
   'prism',
+  'gale',
 ];
 // Source rows differ slightly in height on the early atlases.
 const crop = {
@@ -93,5 +94,5 @@ const gear = Array.from({ length: W.weapons.length + 4 }, (_, i) =>
 );
 // The first expansion used separate icons for its four weapons and relics.
 for (let i = 4; i < 8; i++) gear.push(['mythic', i]);
-pack('roster', 4, 25, 144, portraits);
-pack('armory', 4, 29, 112, gear);
+pack('roster', 4, 26, 144, portraits);
+pack('armory', 4, 30, 112, gear);
