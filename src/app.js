@@ -428,7 +428,10 @@
         (purchase
           ? checkoutPaused()
             ? pauseMessage()
-            : '<label class="one-ad"><input type="checkbox" name="lockDay">Заблокировать оплату на 24 часа</label>' +
+            : '<label>Пауза в покупках<select name="lockDays"><option value="0">Без паузы</option><option value="1">На 24 часа</option><option value="7">На 7 дней</option></select></label>' +
+              (ad
+                ? '<p class="hint">На время паузы отключим рекламу бесплатно. Если она уже отключена дольше, сохраним срок.</p>'
+                : '') +
               '<p class="hint">После сохранения игра не даст перейти к оплате новых и старых счетов на всех устройствах профиля. Снять блокировку досрочно нельзя. Уже открытые страницы кассы останутся активными.</p>'
           : '') +
         (ad
@@ -475,7 +478,7 @@
             oneAd,
             weekly,
             perOrder,
-            lockDay: !!form.elements.lockDay?.checked,
+            lockDays: Number(form.elements.lockDays?.value || 0),
             budget,
           });
         } catch (error) {
@@ -491,6 +494,11 @@
       toast('Ограничения сохранены.');
     });
   });
+  // Keep the advertised free route in sync with progression when a chapter ships.
+  const lastHero = amount(Math.max(...heroes.map((h) => h[2])));
+  const lastWeapon = amount(Math.max(...weapons.map((w) => w[1])));
+  const lastEngraving = amount(Math.max(...World.engravings.map((e) => e[1])));
+  const lastRune = amount(Math.max(...World.runes.map((r) => r[1])));
   function offers() {
     const stars = World.starsOf(save);
     const enabled = commerce?.enabled,
@@ -541,12 +549,21 @@
             '</p><small>' +
             (travel
               ? 'За игру · экспедиции за 100 ★, без рекламы за 150 ★'
-              : 'За игру · все герои к ур. 2 950, оружие к ур. 7 750') +
+              : `За игру · все герои к ур. ${lastHero}, оружие к ур. ${lastWeapon}`) +
             '</small></div>' +
             (cloud.player
               ? btn(
                   'order',
-                  (demo ? 'Проба' : pendingOrder(sku) ? 'Продолжить' : 'Открыть') + ' · ' + price + ' ₽',
+                  (checkoutPaused()
+                    ? 'Условия'
+                    : demo
+                      ? 'Проба'
+                      : pendingOrder(sku)
+                        ? 'Продолжить'
+                        : 'Открыть') +
+                    ' · ' +
+                    price +
+                    ' ₽',
                   'action primary',
                   'data-id="' + i + '"',
                 )
@@ -674,9 +691,9 @@
               ? '<span>' + quietLabel() + '</span>'
               : adSchedule() + btn('quietToday', 'Без рекламы на 24 часа · бесплатно', 'action trial')) +
             '<small>Первая победа на каждом 10-м уровне даёт час без рекламы, на каждом 100-м — сутки.</small>' +
-            (stars < World.adWeekStars
+            (stars < World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
               ? '<small>До бесплатной паузы на неделю · ещё ' + (World.adWeekStars - stars) + ' ★</small>'
-              : quietDeadline() < Date.now() + 86400000 * 6
+              : stars >= World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
                 ? btn('quietWeek', 'Без рекламы на 7 дней · бесплатно', 'action trial')
                 : '') +
             (stars >= World.adMonthStars && quietDeadline() < Date.now() + 86400000 * 29
@@ -920,10 +937,10 @@
             : goal
               ? 'Бесплатно за ' + goal + ' звёзд.'
               : sku === 'guild'
-                ? 'Оба набора входят в стоимость. Все герои доступны с уровня 2 950, арсенал с уровня 7 750. Карта и отключение рекламы продаются отдельно.'
+                ? `Оба набора входят в стоимость. Все герои доступны с уровня ${lastHero}, арсенал с уровня ${lastWeapon}. Карта и отключение рекламы продаются отдельно.`
                 : sku === 'heroes'
-                  ? 'Последний герой откроется на уровне 2 950.'
-                  : 'Гравировки открываются к уровню 2 150, руны к уровню 180, оружие к уровню 7 750.';
+                  ? `Последний герой откроется на уровне ${lastHero}.`
+                  : `Гравировки открываются к уровню ${lastEngraving}, руны к уровню ${lastRune}, оружие к уровню ${lastWeapon}.`;
     modal(
       'order',
       escapeHtml(name),

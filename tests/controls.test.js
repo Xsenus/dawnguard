@@ -138,3 +138,47 @@ test('cached quotes follow a second server after a campaign victory', async (t) 
   assert.equal(a.shop.options(player).products[1][3], 159);
   assert.throws(() => a.shop.checkout(a.profile(player), 'map', null, 199, null), { code: 'price' });
 });
+
+test('a spending break silences ads for the same period, clears queued wins and preserves longer opt-outs', (t) => {
+  let now = Date.UTC(2026, 1, 6, 23, 59);
+  t.mock.method(Date, 'now', () => now);
+  const { id, shop, profile } = ledger(t);
+  const opts = { ...settings, weekly: false, perOrder: null, lockDays: 7 };
+  for (const lockDays of [true, '7', 0.5, -1, 3, 8, null])
+    assert.throws(() => shop.configure(id, { ...opts, lockDays }), { code: 'command' });
+  assert.throws(() => shop.configure(id, { ...opts, lockDay: true }), { code: 'command' });
+  for (let i = 0; i < 4; i++) shop.victory(id, profile.state);
+  assert.ok(shop.due(id));
+  const until = now + 7 * 86400000;
+  const shopView = shop.configure(id, opts);
+  assert.equal(shopView.limits.lockedUntil, until);
+  assert.equal(shopView.quietUntil, until);
+  assert.equal(shopView.adStats.wins, 0);
+  assert.throws(() => shop.checkout(profile, 'map'), { code: 'checkoutLocked' });
+  now += 86400000;
+  for (let i = 0; i < 10; i++) shop.victory(id, profile.state);
+  const updated = shop.configure(id, { ...opts, revision: 1, lockDays: 1 });
+  assert.equal(updated.limits.lockedUntil, until);
+  assert.equal(updated.quietUntil, until);
+  assert.equal(shop.claim(id), null);
+  now = until;
+  assert.equal(shop.claim(id), null);
+  assert.ok(shop.checkout(profile, 'map'));
+  const paid = shop.checkout(profile, 'banners');
+  shop.demoConfirm(id, paid.ref);
+  const later = shop.quietUntil(id);
+  const locked = shop.configure(id, { ...opts, revision: 2, lockDays: 1 });
+  assert.equal(locked.limits.lockedUntil, now + 86400000);
+  assert.equal(locked.quietUntil, later);
+  assert.equal(later, now + 7 * 86400000);
+});
+test('a price projection only accepts a computed star total and uses no campaign-sized array', () => {
+  const W = require('../src/world');
+  const progress = W.shopProgress(8601, 8600, 12000);
+  assert.equal(W.starsOf(progress), 12000);
+  assert.equal(progress.stars, undefined);
+  assert.ok(Object.isFrozen(progress));
+  assert.equal(W.starsOf({ stars: [2, 1], total: 9000, projectedTotal: 9000 }), 3);
+  assert.equal(W.access(W.shopProgress(3250, 3249, 3249), [], 'heroes'), true);
+  assert.equal(W.access(W.shopProgress(8549, 8548, 9999), [], 'arms'), false);
+});

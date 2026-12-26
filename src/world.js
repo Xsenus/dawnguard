@@ -2483,7 +2483,13 @@ const World = (() => {
       levels: [12, 7, 5, 8, 4],
     };
   };
-  const starsOf = (s) => s.stars.reduce((sum, x) => sum + x, 0);
+  // Only immutable shop projections can carry a precomputed total. Never trust
+  // a star count from JSON or cache a mutable save that can change after a win.
+  const projectedTotal = Symbol('shop star total');
+  function shopProgress(next, completed, total) {
+    return Object.freeze({ next, completed, [projectedTotal]: total });
+  }
+  const starsOf = (s) => s[projectedTotal] ?? s.stars.reduce((sum, x) => sum + x, 0);
   // Stars count towards the price of an unopened set. Quotes use integer roubles.
   function heartOffer(s) {
     const stars = starsOf(s);
@@ -2983,6 +2989,7 @@ const World = (() => {
     ranked,
     rankedKit,
     starsOf,
+    shopProgress,
     access,
     portable,
     expedition,

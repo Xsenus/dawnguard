@@ -148,7 +148,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       available: budget === null ? null : Math.max(0, budget - totals.spent - totals.reserved),
     };
   }
-  function configure(id, { revision, budget, oneAd, lockDay = false, perOrder, weekly }) {
+  function configure(id, { revision, budget, oneAd, lockDay = false, lockDays = 0, perOrder, weekly }) {
     if (
       !Number.isSafeInteger(revision) ||
       revision < 0 ||
@@ -156,6 +156,8 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       (weekly !== undefined && typeof weekly !== 'boolean') ||
       (perOrder != null && (!Number.isSafeInteger(perOrder) || perOrder < 0 || perOrder > 9999)) ||
       typeof lockDay !== 'boolean' ||
+      ![0, 1, 7].includes(lockDays) ||
+      (lockDay && lockDays !== 0) ||
       (budget !== null && (!Number.isSafeInteger(budget) || budget < 0 || budget > 9999))
     )
       fail(400, 'command');
@@ -169,10 +171,16 @@ function setup(db, atomic, fail, { env = {}, origin }) {
         perOrder === undefined ? current.perOrder : perOrder,
         Number(weekly ?? current.weekly),
       );
-      if (lockDay && current.lockedUntil <= Date.now()) {
+      const days = lockDay ? 1 : lockDays,
+        now = Date.now();
+      // An active lock cannot be shortened or inadvertently restarted by an
+      // older client. The paused ad counter and checkout share a transaction.
+      if (days && current.lockedUntil <= now) {
+        const until = now + days * 86400000;
         query(
           'INSERT INTO checkout_locks(player,until_ms) VALUES(?,?) ON CONFLICT(player) DO UPDATE SET until_ms=excluded.until_ms',
-        ).run(id, Date.now() + 86400000);
+        ).run(id, until);
+        if (ad) extendQuiet(id, until);
       }
       query(`INSERT INTO shop_settings(player,budget,one_ad,revision) VALUES(?,?,?,1)
         ON CONFLICT(player) DO UPDATE SET budget=excluded.budget,one_ad=excluded.one_ad,revision=revision+1`).run(
@@ -218,6 +226,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   // A shop visit needs only milestones. Do not retain records, credentials, rights
   // or settings. Recheck the revision even for changes committed by other processes.
   const milestones = new Map();
+  const summarize = (s) => World.shopProgress(s.next, s.stars.length, World.starsOf(s));
   function savedState(id) {
     const row = query('SELECT revision FROM players WHERE id=?').get(id);
     if (!row) fail(401, 'login');
@@ -227,8 +236,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       id,
     );
     if (!full) fail(401, 'login');
-    const { next, stars } = JSON.parse(full.state);
-    const progress = { next, stars };
+    const progress = summarize(JSON.parse(full.state));
     if (milestones.size >= 32) milestones.delete(milestones.keys().next().value);
     milestones.set(id, { revision: full.revision, progress });
     return progress;
@@ -276,7 +284,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     [5350, 10, 19],
   ];
   function gearQuote(state) {
-    const [completed, arms, heroes] = gearRates.findLast(([n]) => state.stars.length >= n);
+    const [completed, arms, heroes] = gearRates.findLast(([n]) => state.completed >= n);
     // Keep either purchase order equal to the combined offer, with at least 10 ₽ left to pay.
     return { completed, arms, heroes, guild: arms + heroes - Math.min(59, arms - 10, heroes - 10) };
   }
@@ -364,7 +372,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     // Project the same catalogue used by checkout. Pending prices stay fixed.
     const cap = Math.min(limits.available ?? Infinity, limits.perOrder ?? Infinity);
     const stars = World.starsOf(state),
-      completed = state.stars.length;
+      completed = state.completed;
     const gear = [
       ...gearRates.map((r) => r[0]),
       World.heroes.at(-1)[2] - 1,
@@ -387,7 +395,9 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       for (const goal of goals) {
         if (goal <= have) continue;
         // Only the length, next level and star total enter the pricing rules.
-        const future = { next: byLevel ? goal + 1 : state.next, stars: Array(goal).fill(1) };
+        const future = byLevel
+          ? World.shopProgress(goal + 1, goal, stars + (goal - completed))
+          : World.shopProgress(state.next, completed, goal);
         const free = parts.filter((key) => World.access(future, paid, key));
         if (free.length) {
           const offer = { goal, remaining: goal - have, byLevel, free: free[0] };
@@ -454,7 +464,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     );
   }
   function checkout(profile, sku, email, expectedPrice, resumeInvoice) {
-    const item = catalog(profile.id, profile.state).find((p) => p[0] === sku);
+    const item = catalog(profile.id, summarize(profile.state)).find((p) => p[0] === sku);
     if (!enabled || !item || ((sku === 'ads' || sku === 'journey') && !ad)) fail(400, 'unavailable');
     if (expectedPrice !== undefined && expectedPrice !== item[3]) fail(409, 'price');
     if (World.access(profile.state, profile.rights, sku)) fail(409, 'owned');

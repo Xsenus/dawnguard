@@ -140,6 +140,11 @@ async function test() {
       if (process.env.SCREENSHOTS)
         await page.screenshot({ path: process.env.SCREENSHOTS + '/compare.jpg', quality: 90 });
     }
+    if (sku === 'guild')
+      assert.match(
+        (await page.textContent('#paper')).replace(/\s/g, ''),
+        /героидоступнысуровня3250,арсеналсуровня8550/,
+      );
     const milestone = await page.textContent('.next-price');
     if (flags) assert.match(milestone, /20.*откроется бесплатно/);
     if (hearts) assert.match(milestone, /21.*23 ₽/);
@@ -233,12 +238,13 @@ async function test() {
     }
     if (flags) {
       await page.click('[data-act=limits]');
-      await page.check('[name=lockDay]');
+      await page.selectOption('[name=lockDays]', '7');
       await page.click('#limitsForm button[type=submit]');
       await page.waitForSelector('.offers');
       await page.waitForSelector('#lockedPayments');
       const status = await (await page.request.get(root + '/api/shop')).json();
-      assert.ok(status.limits.lockedUntil > Date.now() + 86390000);
+      assert.ok(status.limits.lockedUntil > Date.now() + 604790000);
+      assert.equal(status.quietUntil, status.limits.lockedUntil);
       await page.click('.offers [data-act=order][data-id="1"]');
       await page.waitForSelector('#lockedPayments');
       assert.equal(await page.locator('#purchase').count(), 0);
