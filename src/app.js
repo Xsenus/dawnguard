@@ -329,12 +329,23 @@
           : seconds > 0
             ? 'Следующая пауза не раньше чем через ' + seconds + ' с'
             : 'Пауза возможна после победы';
-    return '<p class="hint">Показов сегодня · ' + shown + ' / ' + cap + ' · ' + next + '</p>';
+    return (
+      '<p class="hint">Показов сегодня · ' +
+      shown +
+      ' / ' +
+      cap +
+      ' · ' +
+      next +
+      (autoWeek() ? ' · После показа реклама отключится на 7 дней' : '') +
+      '</p>'
+    );
   }
+  const guestWeek = 'dawn.ads.week.guest';
+  const autoWeek = () => (cloud.player ? commerce?.limits?.weekly : oneGuestAd(guestWeek));
   const guestAdCap = 'dawn.ads.one.guest';
-  function oneGuestAd() {
+  function oneGuestAd(key = guestAdCap) {
     try {
-      return localStorage.getItem(guestAdCap) === '1';
+      return localStorage.getItem(key) === '1';
     } catch {
       return false;
     }
@@ -391,6 +402,10 @@
             ' ₽</b></div><div>В ожидании<b>' +
             amount(p.reserved) +
             ' ₽</b></div></div>' +
+            '<label>На одну покупку, ₽<input name="perOrder" type="number" inputmode="numeric" min="0" max="9999" step="1" value="' +
+            (p.perOrder ?? '') +
+            '" placeholder="Без лимита"></label>' +
+            '<p class="hint">Действует и при повторном открытии счёта. Уже открытая страница кассы останется активной.</p>' +
             '<label>Лимит за всё время, ₽<input name="budget" type="number" inputmode="numeric" min="0" max="9999" step="1" value="' +
             (p.budget ?? '') +
             '" placeholder="Без лимита"></label>' +
@@ -405,7 +420,10 @@
         (ad
           ? '<label class="one-ad"><input type="checkbox" name="oneAd" ' +
             (one ? 'checked' : '') +
-            '> Не больше одной рекламы в день</label><p class="hint">Новый день начинается в 00:00 UTC. Паузы без рекламы и награды за звёзды сохраняются.</p>'
+            '> Не больше одной рекламы в день</label><p class="hint">Новый день начинается в 00:00 UTC. Паузы без рекламы и награды за звёзды сохраняются.</p>' +
+            '<label class="one-ad"><input type="checkbox" name="weekly" ' +
+            (autoWeek() ? 'checked' : '') +
+            '> 7 дней без рекламы после каждого показа</label>'
           : '') +
         '<p class="hint">' +
         (cloud.player
@@ -427,9 +445,13 @@
       const player = form.dataset.player;
       if (player !== (cloud.player?.id || '')) throw Error('Профиль изменился. Откройте лавку заново.');
       const oneAd = form.elements.oneAd?.checked ?? commerce.limits?.oneAd ?? false;
+      const weekly = form.elements.weekly?.checked ?? commerce.limits?.weekly ?? false;
       if (!player) {
+        localStorage.setItem(guestWeek, weekly ? '1' : '0');
         localStorage.setItem(guestAdCap, oneAd ? '1' : '0');
       } else {
+        const order = form.elements.perOrder?.value;
+        const perOrder = order === undefined ? commerce.limits.perOrder : order === '' ? null : Number(order);
         const value = form.elements.budget?.value;
         const budget = value === undefined ? commerce.limits.budget : value === '' ? null : Number(value);
         try {
@@ -437,6 +459,8 @@
             player,
             revision: Number(form.dataset.revision),
             oneAd,
+            weekly,
+            perOrder,
             lockDay: !!form.elements.lockDay?.checked,
             budget,
           });
@@ -845,7 +869,9 @@
       invoice = commerce.history.find((o) => o.status === 'pending' && o.sku === sku);
     const budget = commerce.limits?.available;
     const locked = checkoutPaused();
-    const blocked = !invoice && budget != null && budget < price;
+    const perOrder = commerce.limits?.perOrder;
+    const over = perOrder != null && price > perOrder;
+    const blocked = over || (!invoice && budget != null && budget < price);
     const terms =
       sku === 'hearts'
         ? 'Сердца открываются по одному за 9, 24, 45 и 75 звёзд. До получения нужных звёзд с выбранным сердцем доступен только личный зачёт. В Арсенал и Союз стражей сердца не входят.'
@@ -927,11 +953,18 @@
         '</p>' +
         nextDiscount(sku) +
         cartSummary(sku, price, invoice) +
+        (perOrder != null
+          ? '<aside id="orderLimit" class="next-price">Лимит на покупку · ' +
+            amount(perOrder) +
+            ' ₽' +
+            (over ? ' · Цена выше на ' + amount(price - perOrder) + ' ₽' : '') +
+            '</aside>'
+          : '') +
         (budget != null
           ? '<aside id="budgetLeft" class="next-price">' +
             (invoice
               ? 'Сумма уже учтена в лимите.'
-              : blocked
+              : price > budget
                 ? 'Лимит расходов · не хватает ' + amount(price - budget) + ' ₽'
                 : 'После покупки останется ' + amount(budget - price) + ' ₽ по лимиту') +
             '</aside>'
@@ -1000,7 +1033,9 @@
           email: new FormData(form).get('email'),
         });
       } catch (err) {
-        if (!['price', 'owned', 'changed', 'pending', 'budget', 'checkoutLocked'].includes(err.code))
+        if (
+          !['price', 'owned', 'changed', 'pending', 'budget', 'perOrder', 'checkoutLocked'].includes(err.code)
+        )
           throw err;
         // A second device may have unlocked this item. Never resubmit at a changed price.
         await cloud.reload();
@@ -1009,7 +1044,7 @@
         offers();
         watchPayment();
         toast(
-          err.code === 'budget' || err.code === 'checkoutLocked'
+          err.code === 'perOrder' || err.code === 'budget' || err.code === 'checkoutLocked'
             ? err.message
             : access(sku)
               ? 'Уже открыто. Новая оплата не нужна.'
@@ -1154,8 +1189,10 @@
         '<div class="column">' +
         btn('skipAd', next ? 'Закрыть и продолжить' : 'Вернуться', 'action primary') +
         (next
-          ? btn('bestBreak', 'Без рекламы на ' + freeBreak()[1], 'link') +
-            '<small>Бесплатно · звёзды сохраняются</small>'
+          ? quietHere() && freeBreak()[0] <= 168
+            ? '<small>' + quietLabel() + '</small>'
+            : btn('bestBreak', 'Без рекламы на ' + freeBreak()[1], 'link') +
+              '<small>Бесплатно · звёзды сохраняются</small>'
           : '') +
         '</div>',
       true,
@@ -1193,6 +1230,11 @@
     if (!cloud.player) {
       if (!World.dueAd(readAds(), Date.now(), World.starsOf(save))) return next();
       writeAds(World.adShown(readAds(), Date.now()));
+      if (autoWeek()) {
+        try {
+          localStorage.setItem(quietKey(), String(Date.now() + 7 * 86400000));
+        } catch {}
+      }
       return showAd(commerce.ad, next);
     }
     // Never block a new round on a slow ad or a dropped connection.
@@ -1220,7 +1262,10 @@
             access('ads')
           )
             return null;
-          return (await Cloud.request('ad', { player: owner, level })).ad;
+          const grant = await Cloud.request('ad', { player: owner, level });
+          if (grant.quietUntil && cloud.player?.id === owner && commerce)
+            commerce.quietUntil = grant.quietUntil;
+          return grant.ad;
         })(),
       ]);
       if (material && !document.hidden && screen === 'results') return showAd(material, next);

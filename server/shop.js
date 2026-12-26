@@ -82,6 +82,11 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     player TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
     until_ms INTEGER NOT NULL
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS shop_controls(
+    player TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
+    per_order INTEGER CHECK(per_order BETWEEN 0 AND 9999),
+    weekly INTEGER NOT NULL CHECK(weekly IN(0,1))
+  ) STRICT;
   -- Keep the large record book out of the hot row that changes on every autosave.
   -- Existing saves move atomically. The legacy NOT NULL column remains a placeholder.
   CREATE TABLE IF NOT EXISTS campaigns(
@@ -122,7 +127,10 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   // already opened can still settle, so the callback must remain independent.
   const lockUntil = (id) =>
     query('SELECT until_ms FROM checkout_locks WHERE player=?').get(id)?.until_ms || 0;
+  const controls = (id) => query('SELECT per_order,weekly FROM shop_controls WHERE player=?').get(id);
+  const quietUntil = (id) => query('SELECT until_ms FROM ad_quiet WHERE player=?').get(id)?.until_ms || 0;
   function limits(id) {
+    const control = controls(id);
     const prefs = query('SELECT budget,one_ad,revision FROM shop_settings WHERE player=?').get(id);
     const totals = query(`SELECT
        COALESCE(SUM(CASE WHEN status='pending' THEN price ELSE 0 END),0) AS reserved,
@@ -131,6 +139,8 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     const budget = prefs?.budget ?? null;
     return {
       budget,
+      perOrder: control?.per_order ?? null,
+      weekly: !!control?.weekly,
       oneAd: !!prefs?.one_ad,
       lockedUntil: lockUntil(id),
       revision: prefs?.revision ?? 0,
@@ -138,11 +148,13 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       available: budget === null ? null : Math.max(0, budget - totals.spent - totals.reserved),
     };
   }
-  function configure(id, { revision, budget, oneAd, lockDay = false }) {
+  function configure(id, { revision, budget, oneAd, lockDay = false, perOrder, weekly }) {
     if (
       !Number.isSafeInteger(revision) ||
       revision < 0 ||
       typeof oneAd !== 'boolean' ||
+      (weekly !== undefined && typeof weekly !== 'boolean') ||
+      (perOrder != null && (!Number.isSafeInteger(perOrder) || perOrder < 0 || perOrder > 9999)) ||
       typeof lockDay !== 'boolean' ||
       (budget !== null && (!Number.isSafeInteger(budget) || budget < 0 || budget > 9999))
     )
@@ -150,6 +162,13 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     atomic(() => {
       const current = limits(id);
       if (current.revision !== revision) fail(409, 'preferences');
+      // Preserve controls omitted by clients running older releases.
+      query(`INSERT INTO shop_controls(player,per_order,weekly) VALUES(?,?,?)
+        ON CONFLICT(player) DO UPDATE SET per_order=excluded.per_order,weekly=excluded.weekly`).run(
+        id,
+        perOrder === undefined ? current.perOrder : perOrder,
+        Number(weekly ?? current.weekly),
+      );
       if (lockDay && current.lockedUntil <= Date.now()) {
         query(
           'INSERT INTO checkout_locks(player,until_ms) VALUES(?,?) ON CONFLICT(player) DO UPDATE SET until_ms=excluded.until_ms',
@@ -167,7 +186,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   // Count only verified campaign wins, in the same transaction as the reward.
   function victory(id, state) {
     if (!ad || World.access(state, rights(id), 'ads')) return;
-    if ((query('SELECT until_ms FROM ad_quiet WHERE player=?').get(id)?.until_ms || 0) > Date.now()) return;
+    if (quietUntil(id) > Date.now()) return;
     query('INSERT INTO ad_pacing VALUES(?,1,0) ON CONFLICT(player) DO UPDATE SET wins=min(wins+1,?)').run(
       id,
       World.adWins(World.starsOf(state)),
@@ -219,6 +238,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       query(
         'INSERT INTO ad_daily(player,shown) VALUES(?,?) ON CONFLICT(player) DO UPDATE SET shown=excluded.shown',
       ).run(id, stat.shown);
+      if (controls(id)?.weekly) extendQuiet(id, stat.last + 7 * 86400000);
       return ad;
     });
   }
@@ -386,7 +406,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       products,
       upcoming: upcoming(id, state, products, orders),
       adStats: id && ad ? pacing(id) || { wins: 0, last: 0, shown: 0 } : null,
-      quietUntil: (id && ad && query('SELECT until_ms FROM ad_quiet WHERE player=?').get(id)?.until_ms) || 0,
+      quietUntil: id && ad ? quietUntil(id) : 0,
     };
   }
   // One owner may have a pending bundle OR individual orders. Reopening its own invoice is idempotent.
@@ -428,10 +448,9 @@ function setup(db, atomic, fail, { env = {}, origin }) {
         "SELECT invoice FROM orders WHERE player=? AND sku=? AND mode=? AND status='pending'",
       ).get(profile.id, sku, ledger);
       if (resumeInvoice !== undefined && (previous?.invoice ?? null) !== resumeInvoice) fail(409, 'pending');
-      if (!previous) {
-        const { available } = limits(profile.id);
-        if (available !== null && item[3] > available) fail(409, 'budget');
-      }
+      const { available, perOrder } = limits(profile.id);
+      if (perOrder !== null && item[3] > perOrder) fail(409, 'perOrder');
+      if (!previous && available !== null && item[3] > available) fail(409, 'budget');
       const now = Date.now();
       if (ad && !previous) extendQuiet(profile.id, now + 1800000);
       query(
@@ -565,6 +584,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     due,
     quiet,
     claim,
+    quietUntil,
     configure,
     options,
     rights,
