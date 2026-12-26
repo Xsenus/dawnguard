@@ -305,6 +305,10 @@ const Battle = (({
       this.longest = 0;
       this.startWeapon = save.weapon;
       this.minWeapon = weaponFloor(n);
+      // The weapon can change at a gate. The chapter's area-damage rules
+      // cannot. Preserve the two early exceptions and resolve once per fight.
+      this.supportBefore = n > 5400 ? this.minWeapon + 4 : n > 5000 ? 48 : n > 4200 ? 16 : 0;
+      this.supportTargets = n > 5000 ? 14 + Math.floor((n - 5001) / 400) : 12;
       // A paired gate is a third route, never a replacement for the two original rewards.
       this.unionWidth = this.engraving === 21 ? 0.24 : 0.12;
       this.unions = this.unionFlash = this.spellLife = this.spellTick = this.spellHits = 0;
@@ -2875,74 +2879,8 @@ const Battle = (({
                                                                                                 ? 5
                                                                                                 : 2
                                                                                               : 8;
-      // Tight formations in the final four realms grant the original weapons a wider burst.
-      const support =
-        this.level.n > 10600
-          ? this.weapon < 108
-          : this.level.n > 10200
-            ? this.weapon < 104
-            : this.level.n > 9800
-              ? this.weapon < 100
-              : this.level.n > 9400
-                ? this.weapon < 96
-                : this.level.n > 9000
-                  ? this.weapon < 92
-                  : this.level.n > 8600
-                    ? this.weapon < 88
-                    : this.level.n > 8200
-                      ? this.weapon < 84
-                      : this.level.n > 7800
-                        ? this.weapon < 80
-                        : this.level.n > 7400
-                          ? this.weapon < 76
-                          : this.level.n > 7000
-                            ? this.weapon < 72
-                            : this.level.n > 6600
-                              ? this.weapon < 68
-                              : this.level.n > 6200
-                                ? this.weapon < 64
-                                : this.level.n > 5800
-                                  ? this.weapon < 60
-                                  : this.level.n > 5400
-                                    ? this.weapon < 56
-                                    : this.level.n > 5000
-                                      ? this.weapon < 48
-                                      : this.level.n > 4200 && this.weapon < 16;
-      if (support)
-        left = Math.max(
-          this.level.n > 10600
-            ? 28
-            : this.level.n > 10200
-              ? 27
-              : this.level.n > 9800
-                ? 26
-                : this.level.n > 9400
-                  ? 25
-                  : this.level.n > 9000
-                    ? 24
-                    : this.level.n > 8600
-                      ? 23
-                      : this.level.n > 8200
-                        ? 22
-                        : this.level.n > 7800
-                          ? 21
-                          : this.level.n > 7400
-                            ? 20
-                            : this.level.n > 7000
-                              ? 19
-                              : this.level.n > 6600
-                                ? 18
-                                : this.level.n > 6200
-                                  ? 17
-                                  : this.level.n > 5800
-                                    ? 16
-                                    : this.level.n > 5400
-                                      ? 15
-                                      : this.level.n > 5000
-                                        ? 14
-                                        : 12,
-          left,
-        );
+      const support = this.weapon < this.supportBefore;
+      if (support) left = Math.max(this.supportTargets, left);
       const radius2 =
         (this.level.n > 10600
           ? 1.09

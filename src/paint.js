@@ -1020,11 +1020,20 @@ const Paint = (() => {
     const step = Math.abs(Math.sin(phase));
     const idx = big ? l.bossSprite : u.type ? u.type + 3 : Math.floor(phase * 0.68) % 4;
     const aura = (u.frost > 0 || u.freeze > 0 ? 1 : 0) | (u.dot > 0 ? 2 : 0);
-    if (big || s * ratio > 112) {
-      shadowAt(x, y, s * 0.49, s * 0.145);
-      if (aura & 1) light(x, y - s * 0.45, s * 0.79, '#75e0ff');
-      if (aura & 2) light(x, y - s * 0.5, s * 0.66, '#ff6323');
+    // Normal troops use a single cached stamp. Avoid all boss, lighting and
+    // animation setup below for the crowds that dominate late levels.
+    const compact = !big && s * ratio <= 112;
+    const elevation = step * s * (big ? 0.016 : 0.068);
+    const recoil = Math.max(0, u.flash) * s;
+    if (compact) {
+      const flash = !still && u.flash > 0 ? (u.flash > 0.035 ? 8 : 4) : 0;
+      soldier('horde', idx, x, y - elevation - recoil * 0.92, s, aura | flash);
+      if (u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
+      return;
     }
+    shadowAt(x, y, s * 0.49, s * 0.145);
+    if (aura & 1) light(x, y - s * 0.45, s * 0.79, '#75e0ff');
+    if (aura & 2) light(x, y - s * 0.5, s * 0.66, '#ff6323');
     if (big) {
       const aura =
         l.tier < 3
@@ -1130,8 +1139,6 @@ const Paint = (() => {
       light(x, y - s * 0.48, s * 0.78, aura, 0.52);
     }
     const sheet = big ? bossSheet(l) : 'horde';
-    const elevation = step * s * (big ? 0.016 : 0.068);
-    const recoil = Math.max(0, u.flash) * s;
     if (big && !still) {
       const winding = u.attack < 0.55 && u.freeze <= 0;
       const wind = winding ? Math.sin((u.attack / 0.55) * Math.PI) : 0;
@@ -1141,20 +1148,16 @@ const Paint = (() => {
       tile(sheet, idx, 0, 0, s * (1 + wind * 0.08));
       c.restore();
       if (winding) light(x, y - s * 0.48, s * 0.57, '#ff440d', wind * 0.26);
-    } else if (big) tile(sheet, idx, x, y - elevation - recoil * 0.92, s);
-    else {
-      const flash = !still && u.flash > 0 && s * ratio <= 112 ? (u.flash > 0.035 ? 8 : 4) : 0;
-      soldier(sheet, idx, x, y - elevation - recoil * 0.92, s, aura | flash);
-    }
-    if (!still && u.flash > 0 && (big || s * ratio > 112))
-      light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * (big ? 2.4 : 9));
-    if (!big && u.hp < u.max * 0.98 && s > 22) {
-      const top = y - s * 1.07;
-      c.fillStyle = '#220e16';
-      c.fillRect(x - s * 0.32, top, s * 0.64, 4);
-      c.fillStyle = '#f45b39';
-      c.fillRect(x - s * 0.32, top, (s * 0.64 * u.hp) / u.max, 3);
-    }
+    } else tile(sheet, idx, x, y - elevation - recoil * 0.92, s);
+    if (!still && u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * (big ? 2.4 : 9));
+    if (!big && u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
+  }
+  function healthBar(u, x, y, s) {
+    const top = y - s * 1.07;
+    c.fillStyle = '#220e16';
+    c.fillRect(x - s * 0.32, top, s * 0.64, 4);
+    c.fillStyle = '#f45b39';
+    c.fillRect(x - s * 0.32, top, (s * 0.64 * u.hp) / u.max, 3);
   }
   // The escort moves as one formation. Batch its infantry into a transparent stamp,
   // redrawn only on an animation step, roster change, or canvas resize.

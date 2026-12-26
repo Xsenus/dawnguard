@@ -94,6 +94,32 @@ async function batch(index) {
     db.close();
   }
 }
+// Include a whole-profile write and reply, not just small autosave acknowledgements.
+async function equip(api) {
+  const db = api.openProfiles(':memory:');
+  try {
+    const player = db.register('Test', 'test', 'x', 'y', data),
+      samples = [];
+    for (let i = 0; i < 11; i++) {
+      const t = performance.now();
+      const p = await db.apply(player, {
+        player,
+        id: randomUUID(),
+        revision: i,
+        type: 'equip',
+        slot: 'weapon',
+        value: i % 2 ? 54 : 55,
+      });
+      const elapsed = performance.now() - t;
+      assert.equal(p.state.weapon, i % 2 ? 54 : 55);
+      assert.deepEqual(p, db.profile(player));
+      if (i > 1) samples.push(elapsed);
+    }
+    return samples.sort((a, b) => a - b)[4];
+  } finally {
+    db.close();
+  }
+}
 function shopRead(api) {
   const db = api.openProfiles(':memory:', { env: { DAWN_PAY_MODE: 'demo' } });
   try {
@@ -130,6 +156,11 @@ function shopRead(api) {
     'Repeated shop read on mature profile ms, v1.26.0 and current',
     shopRead(loaded.exports),
     shopRead(require('../server/profile')),
+  );
+  console.log(
+    'Equipment save with complete records ms, v1.26.0 and current',
+    await equip(loaded.exports),
+    await equip(require('../server/profile')),
   );
 })().catch((err) => {
   console.error(err);

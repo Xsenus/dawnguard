@@ -3519,8 +3519,10 @@ const World = (() => {
       if (!Number.isInteger(n) || n < min || n > max) throw Error('Повреждённое сохранение');
       return n;
     };
-    data.stars = Array.from(o.stars, (s) => valid(s, 3, 1));
-    data.next = Math.min(limit, valid(data.stars.length, limit) + 1);
+    const completed = valid(o.stars.length, limit);
+    data.stars = new Array(completed);
+    for (let i = 0; i < completed; i++) data.stars[i] = valid(o.stars[i], 3, 1);
+    data.next = Math.min(limit, completed + 1);
     data.levels = upgrades.map((u, i) => valid(o.levels[i], u[3]));
     data.relic = valid(o.relic ?? -1, Math.floor(data.stars.length / 100) - 1, -1);
     data.gold = valid(o.gold, 1e12);
@@ -3533,7 +3535,9 @@ const World = (() => {
     data.banner = valid(o.banner ?? 0, 3);
     if (data.banner && !bannerOpen(data, rights, data.banner)) throw Error('Недоступное знамя');
     data.rune = valid(o.rune ?? 0, runes.length - 1);
-    for (const [key, val] of Object.entries(o.expeditions ?? {})) {
+    // Enumerate own keys without allocating a temporary pair per medal and record.
+    for (const key of Object.keys(o.expeditions ?? {})) {
+      const val = o.expeditions[key];
       const n = valid(Number(key), limit, 1);
       if (String(n) !== key) throw Error('Экспедиция');
       data.expeditions[n] = valid(val, 3, 1);
@@ -3556,7 +3560,8 @@ const World = (() => {
       for (const key of Object.keys(data.volumes)) data.volumes[key] = valid(o.volumes?.[key], 100);
     if (o.records !== undefined) {
       if (!o.records || typeof o.records !== 'object' || Array.isArray(o.records)) throw Error('Рекорды');
-      for (const [key, r] of Object.entries(o.records)) {
+      for (const key of Object.keys(o.records)) {
+        const r = o.records[key];
         const n = valid(Number(key), data.stars.length, 1);
         if (String(n) !== key || !Array.isArray(r) || r.length !== 5) throw Error('Рекорд');
         const base = baseScore(n, data.stars[n - 1]);

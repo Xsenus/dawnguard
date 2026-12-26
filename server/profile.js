@@ -256,7 +256,10 @@ function openProfiles(file, options = {}) {
         }
         return { ...snapshot, checkpoint, ...result };
       }
-      const p = inspect();
+      // Fight verification runs in a worker on a structured clone. Reuse its
+      // full input profile only while the matching revision is locked, just
+      // as for a checkpoint. Otherwise recheck duplicate IDs and conflicts.
+      const p = kind === 'fight' && revision(id)?.revision === snapshot.revision ? snapshot : inspect();
       if (p.duplicate) return p;
       const s = result?.state ?? p.state;
       let checkpoint = p.checkpoint;
@@ -315,13 +318,14 @@ function openProfiles(file, options = {}) {
         fail(400, 'save');
       }
       sql('UPDATE campaigns SET state=? WHERE player=?').run(JSON.stringify(canonical), id);
-      sql('UPDATE players SET checkpoint=?,revision=revision+1,modified=? WHERE id=?').run(
-        checkpoint ? JSON.stringify(checkpoint) : null,
-        Date.now(),
-        id,
-      );
-      sql('INSERT INTO commands VALUES(?,?,?)').run(id, op.id, p.revision + 1);
-      return profile(id);
+      // Return the canonical state we just persisted. RETURNING reads the
+      // final leaderboard counters without parsing the entire campaign twice.
+      const row = sql(
+        'UPDATE players SET checkpoint=?,revision=revision+1,modified=? WHERE id=? RETURNING revision,modified,score,victories',
+      ).get(checkpoint ? JSON.stringify(checkpoint) : null, Date.now(), id);
+      sql('INSERT INTO commands VALUES(?,?,?)').run(id, op.id, row.revision);
+      const adDue = !World.access(canonical, p.rights, 'ads') && shop.due(id, canonical);
+      return { ...p, ...row, state: canonical, checkpoint, adDue };
     });
   }
   return {

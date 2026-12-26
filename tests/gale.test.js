@@ -173,3 +173,18 @@ test('new weapon boosts and free relics apply at the correct thresholds', () => 
   assert.ok(Math.abs(fast.max - 3 * bow.max) < 1e-8);
   assert.ok(Math.abs(bow.b.shot - 1.5 * fast.b.shot) < 1e-8);
 });
+test('area support respects the old first two tiers and changes on chapter boundaries only', () => {
+  const tiers = [
+    [4200, 0, 12],
+    [4201, 16, 12],
+    [5000, 16, 12],
+    [5001, 48, 14],
+    [5400, 48, 14],
+  ];
+  for (let n = 5401, j = 0; n <= W.limit; n += 400, j++)
+    for (const k of [n, n + 399]) tiers.push([k, 56 + 4 * j, 15 + j]);
+  for (const [n, before, targets] of tiers) {
+    const b = new Battle(n, W.fresh());
+    assert.deepEqual([b.supportBefore, b.supportTargets], [before, targets], 'level ' + n);
+  }
+});

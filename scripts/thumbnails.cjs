@@ -84,7 +84,16 @@ function pack(name, columns, rows, size, entries) {
   const cell = args.length / entries.length;
   for (let row = 0; row < rows; row++)
     lines.push('(', ...args.slice(row * cell * columns, (row + 1) * cell * columns), '+append', ')');
-  convert(['-regard-warnings', ...lines, '-append', '-quality', '89', name + '.webp']);
+  convert([
+    '-regard-warnings',
+    ...lines,
+    '-append',
+    '-define',
+    'webp:method=6',
+    '-quality',
+    '84',
+    name + '.webp',
+  ]);
 }
 const portraits = W.heroes.map((_, i) =>
   i < 8 ? [i < 4 ? 'faces' : 'portraits', i % 4, 2] : [chapters[(i - 8) >> 2], i % 4],
