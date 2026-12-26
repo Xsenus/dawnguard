@@ -93,11 +93,36 @@ async function main() {
     );
     assert.deepEqual(
       first,
-      ['bridge', 'cover', 'guard', 'horde', 'lobby', 'relics'].map((n) => 'assets/' + n + '.webp'),
+      ['bridge', 'cover', 'guard-mini', 'horde-mini', 'lobby', 'relics-mini'].map(
+        (n) => 'assets/' + n + '.webp',
+      ),
     );
     assert.equal(await fresh.locator('#vitals .lobby').count(), 1);
     assert.equal(await fresh.locator('#cast .relics').count(), 1);
     assert.equal(await fresh.locator('#squad .relics').count(), 3);
+    assert.deepEqual(errors, []);
+    assert.ok(first.reduce((sum, key) => sum + fs.statSync(key).size, 0) < 2000000);
+    assert.ok(
+      (await fresh.locator('#cast .relics').evaluate((n) => getComputedStyle(n).backgroundImage)).includes(
+        'relics-mini.webp',
+      ),
+    );
+    // Switching quality on a phone restores all full sheets on the next entry.
+    await fresh.evaluate(async () => {
+      Paint.quality('high');
+      await Paint.prepare(1, World.fresh());
+    });
+    assert.equal(await fresh.locator('.compact-art').count(), 0);
+    const full = await fresh.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name));
+    for (const sheet of ['horde', 'guard', 'relics'])
+      assert.ok(full.some((s) => s.endsWith('/' + sheet + '.webp')));
+    // The failed variant cannot leave a mixed-size or missing HUD.
+    await fresh.route('**/assets/guard-mini.webp', (route) => route.abort());
+    await fresh.evaluate(async () => {
+      Paint.quality('low');
+      await Paint.prepare(1, World.fresh());
+    });
+    assert.equal(await fresh.locator('.compact-art').count(), 0);
     assert.deepEqual(errors, []);
     await fresh.close();
   } finally {

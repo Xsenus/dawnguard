@@ -233,6 +233,8 @@ h3,
   background-size: 400% 400%;
   background-image: url('assets/guard.webp');
 }
+.compact-art .sprite.guard {background-image:url('assets/guard-mini.webp')}
+.compact-art .sprite.relics {background-image:url('assets/relics-mini.webp')}
 .sprite.lobby,
 .face.lobby {
   background-image: url('assets/lobby.webp');

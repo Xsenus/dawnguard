@@ -18,9 +18,11 @@ function embed(f) {
 // Refer to shared textures by CSS variable, so each resource is encoded once.
 const textures = new Set(['guard.webp', 'cover.webp', 'relics.webp']);
 const variable = (name) => '--img-' + path.basename(name, '.webp');
-const css = read('style.css').replace(/url\(\s*['"]?(assets\/[^'")\s]+)['"]?\s*\)/g, (_, src) =>
-  textures.has(path.basename(src)) ? 'var(' + variable(src) + ')' : 'url(' + embed(src) + ')',
-);
+const css = read('style.css').replace(/url\(\s*['"]?(assets\/[^'")\s]+)['"]?\s*\)/g, (_, src) => {
+  // Avoid embedding a second copy of the three combat atlases.
+  const key = path.basename(src).replace('-mini.webp', '.webp');
+  return textures.has(key) ? 'var(' + variable(key) + ')' : 'url(' + embed(src) + ')';
+});
 let html = read('index.html')
   .replace(/<link rel="preload"[^>]*>/g, '')
   .replace(/<link rel="stylesheet"[^>]*>/, () => '<style>' + css + '</style>')

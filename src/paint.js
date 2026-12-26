@@ -8,19 +8,26 @@ const Paint = (() => {
     dc = dust.getContext('2d');
   const media = (key) => window.embedded?.[key] || 'assets/' + key;
   const loads = new Map();
-  function load(name) {
-    if (!loads.has(name)) {
-      const image = (images[name] = new Image());
-      image.src = media(name + '.webp');
-      loads.set(
-        name,
-        image.decode().catch((err) => {
-          if (images[name] === image) loads.delete(name);
+  // Decoding is keyed by the physical file. Only the newest request
+  // publishes its sheets, so a delayed phone load cannot replace HD art.
+  function decode(key) {
+    if (!loads.has(key)) {
+      const image = new Image();
+      image.src = media(key + '.webp');
+      const pending = image
+        .decode()
+        .then(() => image)
+        .catch((err) => {
+          if (loads.get(key) === pending) loads.delete(key);
           throw err;
-        }),
-      );
+        });
+      loads.set(key, pending);
     }
-    return loads.get(name);
+    return loads.get(key);
+  }
+  async function load(name, mini) {
+    const key = mini && names.includes(name) ? name + '-mini' : name;
+    return { name, key, image: await decode(key) };
   }
   let generation = 0;
   // Each expansion ships four matching portraits, characters, weapons and bosses.
@@ -75,20 +82,45 @@ const Paint = (() => {
       }
     return requested;
   }
-  async function prepare(level, save = {}, version = 28, practice = false) {
+  async function activate(requested, mini) {
     const request = ++generation;
-    const requested = sheets(level, save, version, practice);
-    await Promise.all([...requested].map(load));
+    const fetchSheets = (small) => Promise.all([...requested].map((name) => load(name, small)));
+    let sheets;
+    try {
+      sheets = await fetchSheets(mini);
+    } catch (error) {
+      if (!mini || request !== generation) throw error;
+      // Use a single resolution throughout the HUD and battlefield if
+      // any mobile variant has not yet reached the web host.
+      mini = false;
+      sheets = await fetchSheets(false);
+    }
     if (request !== generation) return;
-    for (const key of loads.keys())
-      if (!requested.has(key)) {
-        loads.delete(key);
-        delete images[key];
-        // Cropped sprites live on separate canvases. Release them along with
-        // their atlas so a tour of the roster cannot retain every chapter.
-        const first = offsets[key];
-        if (first !== undefined) for (let j = 0; j < 16; j++) tiles.delete(first + j);
-      }
+    const needed = new Set();
+    for (const { name, key, image } of sheets) {
+      needed.add(key);
+      if (images[name] && images[name] !== image) release(name);
+      images[name] = image;
+    }
+    for (const name of Object.keys(images)) if (!requested.has(name)) release(name);
+    for (const key of loads.keys()) if (!needed.has(key)) loads.delete(key);
+    // Keep HTML icons on the same decoded sheets as the battlefield.
+    document.body.classList.toggle('compact-art', mini);
+  }
+  function release(name) {
+    delete images[name];
+    const first = offsets[name];
+    if (first !== undefined) for (let j = 0; j < 16; j++) tiles.delete(first + j);
+    if (name === 'horde' || name === 'guard') {
+      soldiers.clear();
+      auras.clear();
+    }
+  }
+  async function prepare(level, save = {}, version = 28, practice = false) {
+    const mini =
+      !window.embedded &&
+      (mode === 'low' || (mode === 'auto' && Math.min(W, H) <= 600 && unit * ratio <= 108));
+    return activate(sheets(level, save, version, practice), mini);
   }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const tiles = new Map(),
@@ -528,6 +560,13 @@ const Paint = (() => {
       count = 0;
     return {
       data,
+      clear() {
+        for (let i = 0; i < count; i++) {
+          data[order[i]]?.close?.();
+          data[order[i]] = undefined;
+        }
+        count = cursor = 0;
+      },
       store(key, image) {
         if (count === capacity) {
           const id = order[cursor];
@@ -7507,7 +7546,7 @@ const Paint = (() => {
   // and a real battle loads its own terrain through prepare().
   return {
     get ready() {
-      return Promise.all([...names, 'bridge'].map(load));
+      return activate(new Set([...names, 'bridge']), false);
     },
     prepare,
     quality,
