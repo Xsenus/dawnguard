@@ -100,7 +100,13 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   UPDATE players SET state='{}' WHERE state<>'{}';`
       : ''
   }
-  PRAGMA user_version=8;
+  CREATE TABLE IF NOT EXISTS shop_periods(
+    player TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
+    rolling INTEGER CHECK(rolling BETWEEN 0 AND 9999),
+    monthly INTEGER NOT NULL CHECK(monthly IN(0,1))
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS orders_by_status ON orders(player,mode,status,invoice);
+  PRAGMA user_version=9;
   COMMIT;`);
   // Statements contain only static SQL. Bind values on each call, and keep each
   // cache local to its database handle (all reads finish before returning).
@@ -127,18 +133,45 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   // already opened can still settle, so the callback must remain independent.
   const lockUntil = (id) =>
     query('SELECT until_ms FROM checkout_locks WHERE player=?').get(id)?.until_ms || 0;
-  const controls = (id) => query('SELECT per_order,weekly FROM shop_controls WHERE player=?').get(id);
+  const controls = (id) =>
+    query(
+      'SELECT per_order,weekly,rolling,monthly FROM shop_controls LEFT JOIN shop_periods USING(player) WHERE player=?',
+    ).get(id);
   const quietUntil = (id) => query('SELECT until_ms FROM ad_quiet WHERE player=?').get(id)?.until_ms || 0;
   function limits(id, orders = activeOrders(id)) {
     const control = controls(id);
     const prefs = query('SELECT budget,one_ad,revision FROM shop_settings WHERE player=?').get(id);
     const totals = { spent: 0, reserved: 0 };
-    for (const o of orders) totals[o.status === 'paid' ? 'spent' : 'reserved'] += o.price;
-    const budget = prefs?.budget ?? null;
+    // All open invoices reserve their face value until settlement. Paid
+    // invoices age out exactly 30 days after confirmation, not creation.
+    const period = 30 * 86400000,
+      now = Date.now();
+    let recent = 0,
+      nextRelease = 0;
+    for (const o of orders) {
+      if (o.status === 'pending') {
+        totals.reserved += o.price;
+        continue;
+      }
+      totals.spent += o.price;
+      const expires = o.updated + period;
+      if (expires > now) {
+        recent += o.price;
+        if (!nextRelease || expires < nextRelease) nextRelease = expires;
+      }
+    }
+    const budget = prefs?.budget ?? null,
+      rolling = control?.rolling ?? null;
+    const autoDays = control?.monthly ? 30 : control?.weekly ? 7 : 0;
     return {
       budget,
       perOrder: control?.per_order ?? null,
-      weekly: !!control?.weekly,
+      weekly: autoDays === 7,
+      autoDays,
+      rolling,
+      recent,
+      nextRelease,
+      rollingAvailable: rolling === null ? null : Math.max(0, rolling - recent - totals.reserved),
       oneAd: !!prefs?.one_ad,
       lockedUntil: lockUntil(id),
       revision: prefs?.revision ?? 0,
@@ -146,12 +179,17 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       available: budget === null ? null : Math.max(0, budget - totals.spent - totals.reserved),
     };
   }
-  function configure(id, { revision, budget, oneAd, lockDay = false, lockDays = 0, perOrder, weekly }) {
+  function configure(
+    id,
+    { revision, budget, oneAd, lockDay = false, lockDays = 0, perOrder, weekly, rolling, autoDays },
+  ) {
     if (
       !Number.isSafeInteger(revision) ||
       revision < 0 ||
       typeof oneAd !== 'boolean' ||
       (weekly !== undefined && typeof weekly !== 'boolean') ||
+      (autoDays !== undefined && ![0, 7, 30].includes(autoDays)) ||
+      (rolling != null && (!Number.isSafeInteger(rolling) || rolling < 0 || rolling > 9999)) ||
       (perOrder != null && (!Number.isSafeInteger(perOrder) || perOrder < 0 || perOrder > 9999)) ||
       typeof lockDay !== 'boolean' ||
       ![0, 1, 7, 30].includes(lockDays) ||
@@ -162,12 +200,20 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     atomic(() => {
       const current = limits(id);
       if (current.revision !== revision) fail(409, 'preferences');
-      // Preserve controls omitted by clients running older releases.
+      // Preserve a longer opt-out when a legacy client submits its weekly checkbox.
+      const duration =
+        autoDays ?? (weekly === undefined || current.autoDays === 30 ? current.autoDays : weekly ? 7 : 0);
+      query(`INSERT INTO shop_periods(player,rolling,monthly) VALUES(?,?,?)
+        ON CONFLICT(player) DO UPDATE SET rolling=excluded.rolling,monthly=excluded.monthly`).run(
+        id,
+        rolling === undefined ? current.rolling : rolling,
+        Number(duration === 30),
+      );
       query(`INSERT INTO shop_controls(player,per_order,weekly) VALUES(?,?,?)
         ON CONFLICT(player) DO UPDATE SET per_order=excluded.per_order,weekly=excluded.weekly`).run(
         id,
         perOrder === undefined ? current.perOrder : perOrder,
-        Number(weekly ?? current.weekly),
+        Number(duration === 7),
       );
       const days = lockDay ? 1 : lockDays,
         now = Date.now();
@@ -263,7 +309,9 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       query(
         'INSERT INTO ad_daily(player,shown) VALUES(?,?) ON CONFLICT(player) DO UPDATE SET shown=excluded.shown',
       ).run(id, stat.shown);
-      if (controls(id)?.weekly) extendQuiet(id, stat.last + 7 * 86400000);
+      const pref = controls(id);
+      const days = pref?.monthly ? 30 : pref?.weekly ? 7 : 0;
+      if (days) extendQuiet(id, stat.last + days * 86400000);
       return ad;
     });
   }
@@ -289,7 +337,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   }
   function activeOrders(id) {
     return query(
-      "SELECT sku,price,status FROM orders WHERE player=? AND mode=? AND status IN ('paid','pending')",
+      "SELECT sku,price,status,updated FROM orders WHERE player=? AND mode=? AND status IN ('paid','pending')",
     ).all(id, ledger);
   }
   function catalog(id, state, ordersOverride) {
@@ -388,7 +436,11 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     const paid = orders.filter((o) => o.status === 'paid').map((o) => o.sku);
     const offers = {};
     // Project the same catalogue used by checkout. Pending prices stay fixed.
-    const cap = Math.min(limits.available ?? Infinity, limits.perOrder ?? Infinity);
+    const cap = Math.min(
+      limits.available ?? Infinity,
+      limits.perOrder ?? Infinity,
+      limits.rollingAvailable ?? Infinity,
+    );
     const stars = World.starsOf(state),
       completed = state.completed;
     const prices = new Map();
@@ -507,9 +559,10 @@ function setup(db, atomic, fail, { env = {}, origin }) {
         (!previous || resumeInvoice !== previous.invoice || reviewedPrice !== item[5].currentPrice)
       )
         fail(409, 'price');
-      const { available, perOrder } = limits(profile.id);
+      const { available, perOrder, rollingAvailable } = limits(profile.id);
       if (perOrder !== null && item[3] > perOrder) fail(409, 'perOrder');
       if (!previous && available !== null && item[3] > available) fail(409, 'budget');
+      if (!previous && rollingAvailable !== null && item[3] > rollingAvailable) fail(409, 'rolling');
       const now = Date.now();
       if (ad && !previous) extendQuiet(profile.id, now + 1800000);
       query(

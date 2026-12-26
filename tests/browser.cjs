@@ -560,15 +560,16 @@ async function main() {
     await b.snap('signup');
     await b.click('close');
     await b.auth('login');
-    const weekly = process.argv.includes('--weekly');
+    const monthly = process.argv.includes('--monthly'),
+      weekly = monthly || process.argv.includes('--weekly');
     if (weekly) {
       await b.click('shop');
       await b.wait('.offers');
       await b.click('limits');
-      await b.p.check('#limitsForm [name=weekly]');
+      await b.p.selectOption('#limitsForm [name=autoDays]', monthly ? '30' : '7');
       await b.p.click('#limitsForm button[type=submit]');
       await b.wait('.offers');
-      assert.match(await b.p.textContent('.ad-control'), /7 дней/);
+      assert.match(await b.p.textContent('.ad-control'), monthly ? /30 дней/ : /7 дней/);
       await b.click('close');
     }
     assert.equal(await b.p.textContent('.fight span'), 'Продолжить');
@@ -628,10 +629,10 @@ async function main() {
     await b.snap('ad');
     if (weekly) {
       const otherTab = await (await a.p.request.get(root + '/api/shop')).json();
-      assert.ok(otherTab.quietUntil > Date.now() + 7 * 86400000 - 30000);
+      assert.ok(otherTab.quietUntil > Date.now() + (monthly ? 30 : 7) * 86400000 - 30000);
       assert.match(await b.p.textContent('#paper'), /Реклама отключена до/);
       assert.equal(await b.p.locator('[data-act=bestBreak]').count(), 0);
-      await b.snap('auto-week');
+      await b.snap(monthly ? 'auto-month' : 'auto-week');
       await b.click('skipAd');
     } else {
       const quiet = b.p.waitForResponse((response) => response.url().endsWith('/api/ad/quiet'));

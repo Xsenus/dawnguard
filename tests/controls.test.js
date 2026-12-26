@@ -273,3 +273,61 @@ test('30 day purchase pause survives shorter requests, stops checkout and ads, a
   assert.ok(shop.rights(id).includes('banners'));
   assert.equal(shop.quietUntil(id), until);
 });
+test('thirty-day cap reserves older invoices, dates by settlement, releases refunds and never double counts', (t) => {
+  let now = Date.UTC(2026, 1, 1);
+  t.mock.method(Date, 'now', () => now);
+  const { id, shop, profile } = ledger(t);
+  const prefs = { ...settings, rolling: 150, autoDays: 30, budget: null, perOrder: null };
+  for (const rolling of [-1, 1.3, 10000, '90'])
+    assert.throws(() => shop.configure(id, { ...prefs, rolling }), { code: 'command' });
+  assert.throws(() => shop.configure(id, { ...prefs, autoDays: 31 }), { code: 'command' });
+  shop.configure(id, prefs);
+  const a = shop.checkout(profile, 'hearts');
+  now += 40 * 86400000;
+  assert.equal(shop.options(id).limits.rollingAvailable, 61);
+  assert.throws(() => shop.checkout(profile, 'banners'), { code: 'rolling' });
+  assert.equal(shop.checkout(profile, 'hearts', null, 89, a.invoice).invoice, a.invoice);
+  shop.demoConfirm(id, a.ref);
+  const expiry = now + 30 * 86400000;
+  now = expiry - 1;
+  shop.demoConfirm(id, a.ref);
+  const limit = shop.options(id).limits;
+  assert.deepEqual(
+    [limit.recent, limit.nextRelease, limit.reserved, limit.rollingAvailable],
+    [89, expiry, 0, 61],
+  );
+  assert.throws(() => shop.checkout({ ...profile, revision: 1, rights: ['hearts'] }, 'banners'), {
+    code: 'rolling',
+  });
+  now++;
+  const b = shop.checkout({ ...profile, revision: 1, rights: ['hearts'] }, 'banners');
+  assert.equal(shop.options(id).limits.recent, 0);
+  shop.demoConfirm(id, b.ref);
+  assert.equal(shop.options(id).limits.rollingAvailable, 71);
+  shop.revoke(b.invoice);
+  assert.equal(shop.options(id).limits.rollingAvailable, 150);
+  assert.equal(shop.options(id).limits.spent, 89);
+});
+test('legacy settings preserve a month after each sponsor, charging only actual impressions', (t) => {
+  let now = Date.UTC(2026, 2, 1);
+  t.mock.method(Date, 'now', () => now);
+  const { id, shop, profile } = ledger(t);
+  shop.configure(id, { ...settings, rolling: 0, autoDays: 30 });
+  const old = shop.configure(id, { revision: 1, budget: null, oneAd: false, weekly: false });
+  assert.equal(old.limits.rollingAvailable, 0);
+  assert.equal(old.limits.autoDays, 30);
+  assert.equal(old.quietUntil, 0);
+  assert.throws(() => shop.checkout(profile, 'banners'), { code: 'rolling' });
+  for (let i = 0; i < 4; i++) shop.victory(id, profile.state);
+  assert.ok(shop.claim(id));
+  const deadline = now + 30 * 86400000;
+  assert.equal(shop.options(id).quietUntil, deadline);
+  const revised = shop.configure(id, { ...settings, revision: 2, rolling: null, autoDays: 0 });
+  assert.equal(revised.limits.autoDays, 0);
+  assert.equal(revised.limits.rollingAvailable, null);
+  assert.equal(revised.quietUntil, deadline);
+  now = deadline - 1;
+  for (let i = 0; i < 4; i++) shop.victory(id, profile.state);
+  now++;
+  assert.equal(shop.claim(id), null);
+});

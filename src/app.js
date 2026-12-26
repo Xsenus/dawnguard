@@ -276,12 +276,20 @@
       cap +
       ' · ' +
       next +
-      (autoWeek() ? ' · После показа реклама отключится на 7 дней' : '') +
+      (autoDays() ? ' · После показа реклама отключится на ' + autoDays() + ' дней' : '') +
       '</p>'
     );
   }
   const guestWeek = 'dawn.ads.week.guest';
-  const autoWeek = () => (cloud.player ? commerce?.limits?.weekly : oneGuestAd(guestWeek));
+  function autoDays() {
+    if (cloud.player) return commerce?.limits?.autoDays ?? (commerce?.limits?.weekly ? 7 : 0);
+    try {
+      const opt = localStorage.getItem(guestWeek);
+      return opt === '30' ? 30 : opt === '1' ? 7 : 0;
+    } catch {
+      return 0;
+    }
+  }
   const guestAdCap = 'dawn.ads.one.guest';
   function oneGuestAd(key = guestAdCap) {
     try {
@@ -310,12 +318,12 @@
     if (!Cloud.enabled || !commerce || (!commerce.ad && !commerce.enabled)) return '';
     const p = commerce.limits;
     if ((!cloud.player || !commerce.enabled) && (!commerce.ad || access('ads'))) return '';
-    const label =
-      p?.budget != null
-        ? 'Осталось по лимиту · ' + amount(p.available) + ' ₽'
-        : cloud.player && commerce.enabled
-          ? 'Расходы и реклама'
-          : 'Частота рекламы';
+    const remaining = Math.min(p?.available ?? Infinity, p?.rollingAvailable ?? Infinity);
+    const label = Number.isFinite(remaining)
+      ? 'Осталось по лимиту · ' + amount(remaining) + ' ₽'
+      : cloud.player && commerce.enabled
+        ? 'Расходы и реклама'
+        : 'Частота рекламы';
     return (
       (checkoutPaused() ? pauseMessage() : '') +
       '<div class="actions">' +
@@ -346,6 +354,23 @@
             (p.perOrder ?? '') +
             '" placeholder="Без лимита"></label>' +
             '<p class="hint">Действует и при повторном открытии счёта. Уже открытая страница кассы останется активной.</p>' +
+            '<label>За последние 30 дней, ₽<input name="rolling" type="number" inputmode="numeric" min="0" max="9999" step="1" value="' +
+            (p.rolling ?? '') +
+            '" placeholder="Без лимита"></label>' +
+            '<p class="hint" id="recentSpend">Оплачено за 30 дней · ' +
+            amount(p.recent ?? 0) +
+            ' ₽. Неоплаченные счета занимают лимит независимо от даты.' +
+            (p.nextRelease
+              ? ' Ближайшая покупка выйдет из расчёта ' +
+                new Date(p.nextRelease).toLocaleString('ru-RU', {
+                  day: 'numeric',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }) +
+                '.'
+              : '') +
+            '</p>' +
             '<label>Лимит за всё время, ₽<input name="budget" type="number" inputmode="numeric" min="0" max="9999" step="1" value="' +
             (p.budget ?? '') +
             '" placeholder="Без лимита"></label>' +
@@ -364,9 +389,20 @@
           ? '<label class="one-ad"><input type="checkbox" name="oneAd" ' +
             (one ? 'checked' : '') +
             '> Не больше одной рекламы в день</label><p class="hint">Новый день начинается в 00:00 UTC. Паузы без рекламы и награды за звёзды сохраняются.</p>' +
-            '<label class="one-ad"><input type="checkbox" name="weekly" ' +
-            (autoWeek() ? 'checked' : '') +
-            '> 7 дней без рекламы после каждого показа</label>'
+            '<label>Пауза после каждой рекламы<select name="autoDays">' +
+            [0, 7, 30]
+              .map(
+                (days) =>
+                  '<option value="' +
+                  days +
+                  '" ' +
+                  (days === autoDays() ? 'selected' : '') +
+                  '>' +
+                  (days ? days + ' дней без рекламы' : 'Обычная частота') +
+                  '</option>',
+              )
+              .join('') +
+            '</select></label>'
           : '') +
         '<p class="hint">' +
         (cloud.player
@@ -388,9 +424,9 @@
       const player = form.dataset.player;
       if (player !== (cloud.player?.id || '')) throw Error('Профиль изменился. Откройте лавку заново.');
       const oneAd = form.elements.oneAd?.checked ?? commerce.limits?.oneAd ?? false;
-      const weekly = form.elements.weekly?.checked ?? commerce.limits?.weekly ?? false;
+      const days = Number(form.elements.autoDays?.value ?? autoDays());
       if (!player) {
-        localStorage.setItem(guestWeek, weekly ? '1' : '0');
+        localStorage.setItem(guestWeek, days === 7 ? '1' : String(days));
         localStorage.setItem(guestAdCap, oneAd ? '1' : '0');
       } else {
         const order = form.elements.perOrder?.value;
@@ -402,7 +438,12 @@
             player,
             revision: Number(form.dataset.revision),
             oneAd,
-            weekly,
+            autoDays: days,
+            rolling: form.elements.rolling
+              ? form.elements.rolling.value === ''
+                ? null
+                : Number(form.elements.rolling.value)
+              : undefined,
             perOrder,
             lockDays: Number(form.elements.lockDays?.value || 0),
             budget,
@@ -825,7 +866,12 @@
     const other = commerce.products.find((row) => parts.includes(row[0]) && row[0] !== sku);
     if (
       checkoutPaused() ||
-      bundle[3] > Math.min(commerce.limits?.available ?? Infinity, commerce.limits?.perOrder ?? Infinity)
+      bundle[3] >
+        Math.min(
+          commerce.limits?.available ?? Infinity,
+          commerce.limits?.perOrder ?? Infinity,
+          commerce.limits?.rollingAvailable ?? Infinity,
+        )
     )
       return '';
     const extra = bundle[3] - price;
@@ -887,7 +933,10 @@
     const locked = checkoutPaused();
     const perOrder = commerce.limits?.perOrder;
     const over = perOrder != null && price > perOrder;
-    const blocked = over || (!invoice && budget != null && budget < price);
+    const recentLeft = commerce.limits?.rollingAvailable;
+    const blocked =
+      over ||
+      (!invoice && ((budget != null && budget < price) || (recentLeft != null && recentLeft < price)));
     const terms =
       sku === 'hearts'
         ? 'Сердца открываются по одному за 9, 24, 45 и 75 звёзд. До получения нужных звёзд с выбранным сердцем доступен только личный зачёт. В Арсенал и Союз стражей сердца не входят.'
@@ -987,6 +1036,15 @@
             (over ? ' · Цена выше на ' + amount(price - perOrder) + ' ₽' : '') +
             '</aside>'
           : '') +
+        (recentLeft != null
+          ? '<aside id="rollingLeft" class="next-price">За 30 дней · ' +
+            (invoice
+              ? 'этот счёт уже учтён'
+              : price > recentLeft
+                ? 'не хватает ' + amount(price - recentLeft) + ' ₽'
+                : 'после покупки останется ' + amount(recentLeft - price) + ' ₽') +
+            '</aside>'
+          : '') +
         (budget != null
           ? '<aside id="budgetLeft" class="next-price">' +
             (invoice
@@ -1071,7 +1129,16 @@
         });
       } catch (err) {
         if (
-          !['price', 'owned', 'changed', 'pending', 'budget', 'perOrder', 'checkoutLocked'].includes(err.code)
+          ![
+            'price',
+            'owned',
+            'changed',
+            'pending',
+            'budget',
+            'rolling',
+            'perOrder',
+            'checkoutLocked',
+          ].includes(err.code)
         )
           throw err;
         // A second device may have unlocked this item. Never resubmit at a changed price.
@@ -1081,7 +1148,10 @@
         offers();
         watchPayment();
         toast(
-          err.code === 'perOrder' || err.code === 'budget' || err.code === 'checkoutLocked'
+          err.code === 'rolling' ||
+            err.code === 'perOrder' ||
+            err.code === 'budget' ||
+            err.code === 'checkoutLocked'
             ? err.message
             : access(sku)
               ? 'Уже открыто. Новая оплата не нужна.'
@@ -1267,9 +1337,10 @@
     if (!cloud.player) {
       if (!World.dueAd(readAds(), Date.now(), World.starsOf(save))) return next();
       writeAds(World.adShown(readAds(), Date.now()));
-      if (autoWeek()) {
+      const days = autoDays();
+      if (days) {
         try {
-          localStorage.setItem(quietKey(), String(Date.now() + 7 * 86400000));
+          localStorage.setItem(quietKey(), String(Date.now() + days * 86400000));
         } catch {}
       }
       return showAd(commerce.ad, next);

@@ -118,7 +118,8 @@ async function test() {
           await page.click('[data-act=limits]');
           await page.fill('#limitsForm input[name=budget]', String(n));
           await page.fill('#limitsForm [name=perOrder]', n === 100 ? '125' : '');
-          await page.check('#limitsForm [name=weekly]');
+          await page.fill('#limitsForm [name=rolling]', n === 100 ? '110' : '260');
+          await page.selectOption('#limitsForm [name=autoDays]', '7');
           await page.check('#limitsForm [name=oneAd]');
           if (n === 100 && process.env.SCREENSHOTS)
             await page.screenshot({ path: process.env.SCREENSHOTS + '/limits.jpg', quality: 92 });
@@ -129,10 +130,12 @@ async function test() {
         const savedLimits = (await (await page.request.get(root + '/api/shop')).json()).limits;
         assert.equal(savedLimits.perOrder, 125);
         assert.equal(savedLimits.weekly, true);
+        assert.equal(savedLimits.rolling, 110);
         assert.match(await page.textContent('.ad-control'), /0 \/ 1/);
         await page.click('.offers [data-act=order][data-id="1"]');
         assert.match(await page.textContent('#orderLimit'), /125 ₽.*74 ₽/);
         assert.match(await page.textContent('#budgetLeft'), /99 ₽/);
+        assert.match(await page.textContent('#rollingLeft'), /89 ₽/);
         assert.equal(await page.locator('.order-choice').count(), 0);
         assert.match(await page.textContent('#withinLimit'), /79 ₽.*75/);
         assert.equal(await page.locator('#purchase').count(), 0);
@@ -194,7 +197,7 @@ async function test() {
     if (sku === 'guild')
       assert.match(
         (await page.textContent('#paper')).replace(/\s/g, ''),
-        /героидоступнысуровня3550,арсеналсуровня9350/,
+        /героидоступнысуровня3700,арсеналсуровня9750/,
       );
     const milestone = await page.textContent('.next-price');
     if (flags) assert.match(milestone, /20.*откроется бесплатно/);
