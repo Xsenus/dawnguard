@@ -2,12 +2,15 @@ package ru.xsenplay.dawn;
 
 import android.app.Activity;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.WindowInsets;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 
@@ -42,11 +45,6 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         game = new WebView(this);
         game.setBackgroundColor(0xff10171a);
-        game.setOnApplyWindowInsetsListener((view, insets) -> {
-            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
-            return insets;
-        });
         WebSettings settings = game.getSettings();
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
@@ -61,7 +59,21 @@ public final class MainActivity extends Activity {
                 return true;
             }
         });
-        setContentView(game);
+        // Resize the WebView itself. Its own padding does not change the CSS viewport.
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0xff10171a);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().setDecorFitsSystemWindows(false);
+            root.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets edges = insets.getInsets(WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                view.setPadding(edges.left, edges.top, edges.right, edges.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+        root.addView(game);
+        setContentView(root);
+        root.requestApplyInsets();
         game.loadUrl(ORIGIN + "index.html");
     }
 
