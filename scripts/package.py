@@ -30,8 +30,11 @@ def pack(kind, files):
             item.create_system = 3
             item.external_attr = 0o100644 << 16
             data = p.read_bytes()
+            if p.suffix in {'.js', '.json', '.css', '.svg', '.html', '.txt', '.md'}:
+                data = data.replace(b'\r\n', b'\n')
             if name == 'package.json':
                 manifest = json.loads(data)
+                manifest.pop('devDependencies', None)
                 manifest['scripts'] = {k: manifest['scripts'][k] for k in ['start','backup','demo','revoke']}
                 data = (json.dumps(manifest, indent=2) + '\n').encode()
             archive.writestr(item, data, compress_type=ZIP_DEFLATED, compresslevel=9)

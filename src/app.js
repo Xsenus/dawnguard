@@ -4,6 +4,9 @@
     all = (s) => [...document.querySelectorAll(s)];
   const { heroes, weapons, relics, upgrades, cost, regions, stage, clamp } = World;
   const KEY = 'dawn.guards.save.v1';
+  const portal = typeof DawnPortal === 'undefined' ? null : DawnPortal;
+  const storage = () => portal?.storage ?? window.localStorage;
+  let platformDialog = false;
   const icons = {
     volume: '<path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/>',
     mute: '<path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/>',
@@ -104,12 +107,31 @@
     save = World.fresh();
     resumeRun = null;
     try {
-      const data = localStorage.getItem(KEY);
-      save = data ? World.read(JSON.parse(data)) : World.fresh();
-      resumeRun = JSON.parse(localStorage.getItem(guestRunKey) || 'null');
-      if (resumeRun && Replay.restore(resumeRun, save).status !== 'battle') resumeRun = null;
+      const data = storage().getItem(KEY);
+      if (data) {
+        const parsed = JSON.parse(data);
+        try {
+          save = World.read(parsed, portal?.rights);
+        } catch (error) {
+          if (!portal) throw error;
+          // Unverified paid gear must neither unlock nor reset the campaign.
+          // Use free equipment in memory until the inventory can be checked.
+          save = World.read({
+            ...parsed, hero: 0, weapon: 0, engraving: 0, rune: 0, banner: 0, heart: 0,
+          }, portal.rights);
+          if (!portal.verified) throw error;
+        }
+      }
+      resumeRun = JSON.parse(storage().getItem(guestRunKey) || 'null');
+      if (resumeRun && Replay.restore(resumeRun, save, undefined, portal?.rights).status !== 'battle')
+        resumeRun = null;
     } catch {
       resumeRun = null;
+      if (portal && !portal.verified) {
+        portal.protectedSave = true;
+        toast('Запись приостановлена. Проверьте покупки в лавке или перезапустите игру.');
+        return;
+      }
       toast('Проверьте локальное сохранение в настройках.');
     }
   }
@@ -146,7 +168,7 @@
       cloud.enqueue(action || { type: 'settings', prefs: { volumes, muted, quality, tips, shake } });
     } else {
       try {
-        localStorage.setItem(KEY, JSON.stringify(save));
+        storage().setItem(KEY, JSON.stringify(save));
       } catch {
         toast('Память браузера недоступна. Экспортируйте прогресс в настройках.');
       }
@@ -159,7 +181,7 @@
     if (cloud.player) cloud.enqueue({ type: 'checkpoint', run });
     else
       try {
-        localStorage.setItem(guestRunKey, JSON.stringify(run));
+        storage().setItem(guestRunKey, JSON.stringify(run));
       } catch {
         toast('Не удалось сохранить бой.');
       }
@@ -168,10 +190,10 @@
     resumeRun = null;
     if (!cloud.player)
       try {
-        localStorage.removeItem(guestRunKey);
+        storage().removeItem(guestRunKey);
       } catch {}
   }
-  const rights = () => cloud.player?.rights || [];
+  const rights = () => cloud.player?.rights || portal?.rights || [];
   const access = (sku) => World.access(save, rights(), sku);
   const available = (hero, req) => req <= save.next || access(hero ? 'heroes' : 'arms');
   const weaponIcon = (i) =>
@@ -254,7 +276,7 @@
   function autoDays() {
     if (cloud.player) return commerce?.limits?.autoDays ?? (commerce?.limits?.weekly ? 7 : 0);
     try {
-      const opt = localStorage.getItem(guestWeek);
+      const opt = storage().getItem(guestWeek);
       return opt === '30' ? 30 : opt === '1' ? 7 : 0;
     } catch {
       return 0;
@@ -263,7 +285,7 @@
   const guestAdCap = 'dawn.ads.one.guest';
   function oneGuestAd(key = guestAdCap) {
     try {
-      return localStorage.getItem(key) === '1';
+      return storage().getItem(key) === '1';
     } catch {
       return false;
     }
@@ -416,8 +438,8 @@
       const oneAd = form.elements.oneAd?.checked ?? commerce.limits?.oneAd ?? false;
       const days = Number(form.elements.autoDays?.value ?? autoDays());
       if (!player) {
-        localStorage.setItem(guestWeek, days === 7 ? '1' : String(days));
-        localStorage.setItem(guestAdCap, oneAd ? '1' : '0');
+        storage().setItem(guestWeek, days === 7 ? '1' : String(days));
+        storage().setItem(guestAdCap, oneAd ? '1' : '0');
       } else {
         const order = form.elements.perOrder?.value;
         const perOrder = order === undefined ? commerce.limits.perOrder : order === '' ? null : Number(order);
@@ -463,7 +485,9 @@
       demo = commerce?.mode === 'demo',
       test = commerce?.mode === 'test';
     const catalog = commerce?.products || World.products;
-    const caption = !Cloud.enabled
+    const caption = portal?.restore
+      ? 'Разовые покупки привязаны к Яндекс Играм. Все награды можно получить за прохождение.'
+      : !Cloud.enabled
       ? 'В автономной игре все награды открываются за прохождение.'
       : !enabled
         ? 'Сейчас покупки отключены. Все возможности открываются за прохождение.'
@@ -543,8 +567,10 @@
         const awaiting = pendingOrder(sku);
         const flags = sku === 'banners',
           gems = sku === 'hearts';
-        const button =
-          gems && ready
+        const priceLabel = portal?.prices.get(sku);
+        const button = priceLabel && !ready
+          ? btn('platformBuy', 'Купить · ' + escapeHtml(priceLabel), 'action primary', 'data-id="' + i + '"')
+          : gems && ready
             ? btn('hearts', 'Выбрать сердце', 'action primary')
             : flags && ready
               ? btn('banners', 'Выбрать знамя', 'action primary')
@@ -647,7 +673,7 @@
       '<p class="hint">' +
         caption +
         '</p>' +
-        (commerce?.ad && !access('ads')
+        ((commerce?.ad || portal?.ads) && !access('ads')
           ? '<div class="ad-control">' +
             (quietHere()
               ? '<span>' + quietLabel() + '</span>'
@@ -679,6 +705,7 @@
         '<p class="hint">В экспедициях доступны все битвы с временным снаряжением. Золото, звёзды кампании и рейтинг за них не начисляются. С досрочным героем, оружием, гравировкой, сердцем или руной очки идут только в личный рейтинг.</p>' +
         '<div class="actions">' +
         btn('perks', 'Реклама и награды', 'link') +
+        (portal?.restore ? btn('platformRestore', 'Проверить покупки', 'link') : '') +
         (Cloud.enabled && cloud.player ? btn('restoreBuys', 'Проверить покупки', 'link') : '') +
         '</div>' +
         (commerce?.history?.some((o) => o.status === 'pending')
@@ -922,6 +949,37 @@
       },
       round === 0 ? 1800 : 5000,
     );
+  }
+  function platformOrder(index) {
+    if (!portal?.restore) return;
+    work(async () => {
+      platformDialog = true;
+      syncMusic();
+      try {
+        if (index === undefined) {
+          await portal.restore();
+          if (portal.protectedSave) {
+            portal.protectedSave = false;
+            readGuest();
+            level = resumeRun?.n || save.next;
+            Paint.quality(save.quality);
+            refresh();
+          } else save = World.read(save, rights());
+          toast('Покупки проверены.');
+        } else {
+          const sku = World.products[index]?.[0];
+          if (!sku || access(sku) || !portal.prices.has(sku)) return;
+          const confirmed = await portal.purchase(sku);
+          toast(confirmed ? 'Награда доступна.' : 'Покупка не подтверждена.');
+        }
+      } catch {
+        toast('Нет ответа от площадки. Проверьте покупки перед повторной оплатой.');
+      } finally {
+        platformDialog = false;
+        syncMusic();
+        offers();
+      }
+    });
   }
   function loadShop(refresh = false) {
     if (!Cloud.enabled) {
@@ -1318,7 +1376,7 @@
   }
   function readAds() {
     try {
-      const data = JSON.parse(localStorage.getItem(adKey()));
+      const data = JSON.parse(storage().getItem(adKey()));
       if (
         Number.isSafeInteger(data?.wins) &&
         data.wins >= 0 &&
@@ -1332,7 +1390,7 @@
   }
   function writeAds(state) {
     try {
-      localStorage.setItem(adKey(), JSON.stringify(state));
+      storage().setItem(adKey(), JSON.stringify(state));
     } catch {}
   }
   // A local fallback also prevents a second ad after a lost connection.
@@ -1340,7 +1398,7 @@
   function quietDeadline() {
     let local = 0;
     try {
-      local = Number(localStorage.getItem(quietKey())) || 0;
+      local = Number(storage().getItem(quietKey())) || 0;
     } catch {}
     return Math.max(local, commerce?.quietUntil || 0);
   }
@@ -1375,7 +1433,7 @@
     const until = Math.max(quietDeadline(), Date.now() + hours * 3600000);
     let stored = false;
     try {
-      localStorage.setItem(quietKey(), String(until));
+      storage().setItem(quietKey(), String(until));
       stored = true;
     } catch {}
     const player = cloud.player?.id;
@@ -1453,8 +1511,7 @@
       !World.adBreak(level) ||
       quietHere() ||
       match.away ||
-      !Cloud.enabled ||
-      !commerce?.ad ||
+      (!portal?.ads && (!Cloud.enabled || !commerce?.ad)) ||
       access('ads') ||
       cloud.issue ||
       !navigator.onLine
@@ -1466,8 +1523,16 @@
       const days = autoDays();
       if (days) {
         try {
-          localStorage.setItem(quietKey(), String(Date.now() + days * 86400000));
+          storage().setItem(quietKey(), String(Date.now() + days * 86400000));
         } catch {}
+      }
+      if (portal?.ads) {
+        pending = platformDialog = true;
+        syncMusic();
+        try { await portal.interstitial(); }
+        finally { pending = platformDialog = false; syncMusic(); }
+        if (screen === 'results' && !document.hidden && !portal.hidden) return next();
+        return;
       }
       return showAd(commerce.ad, next);
     }
@@ -2007,12 +2072,13 @@
   const badge =
     '<svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path fill="#f3d288" stroke="#ad712f" d="M8 3h16v3h6c0 7-3 10-9 10l-3 3v4l6 3v2H8v-2l6-3v-4l-3-3C5 16 2 13 2 6h6zM8 8H5q0 4 4 5zm16 0-1 5q4-1 4-5z" fill-rule="evenodd"/><path fill="#66411f" d="m16 5 1.5 3.2 3.5.4-2.5 2.5.6 3.5-3.1-1.7-3.1 1.7.6-3.5L11 8.6l3.5-.4z"/></svg>';
   function syncMusic() {
+    portal?.activity(screen === 'battle' && !paused && !document.hidden && !platformDialog);
     for (const e of all('[data-act="sound"]')) {
       e.innerHTML = icon(save.muted ? 'mute' : 'volume');
       e.setAttribute('aria-label', save.muted ? 'Включить звук' : 'Выключить звук');
     }
     Sound.update(
-      screen === 'ad' ? { ...save, muted: true } : save,
+      screen === 'ad' || platformDialog || portal?.hidden ? { ...save, muted: true } : save,
       paused
         ? screen === 'settings'
           ? 'mixer'
@@ -2470,12 +2536,12 @@
             ' · Врагов побеждено — ' +
             amount(save.kills) +
             '</p><p class="hint">' +
-            (cloud.player
+            (portal ? portal.status() : cloud.player
               ? escapeHtml(cloud.status()) + '. Файл можно загрузить в гостевой игре.'
               : 'Прогресс хранится в этом браузере. Скачайте копию для переноса на другое устройство.') +
             '</p><div class="actions">' +
-            btn('backup', 'Скачать копию') +
-            (cloud.player ? btn('account', 'Профиль') : btn('load', 'Загрузить')) +
+            (portal ? '' : btn('backup', 'Скачать копию') +
+              (cloud.player ? btn('account', 'Профиль') : btn('load', 'Загрузить'))) +
             '</div>'),
       true,
     );
@@ -3729,22 +3795,22 @@
     const quietMinutes = a.won
       ? World.victoryQuietMinutes(level, a.first, a.gainedStars, World.starsOf(save))
       : World.retryQuietMinutes(level, save.stars.length);
-    const earnedBreak = quietMinutes && commerce?.ad && !access('ads') && !a.away;
+    const advertising = portal?.ads || (Cloud.enabled && commerce?.ad);
+    const earnedBreak = quietMinutes && advertising && !access('ads') && !a.away;
     if (earnedBreak) {
       try {
-        localStorage.setItem(
+        storage().setItem(
           quietKey(),
           String(Math.max(quietDeadline(), Date.now() + quietMinutes * 60000)),
         );
       } catch {}
     }
     if (
-      Cloud.enabled &&
+      advertising &&
       !cloud.player &&
       (a.won || earnedBreak) &&
       !a.away &&
-      !access('ads') &&
-      commerce?.ad
+      !access('ads')
     ) {
       const stat = readAds();
       if (quietHere()) stat.wins = 0;
@@ -3863,7 +3929,7 @@
       !a.away &&
       !earnedBreak &&
       World.adBreak(level) &&
-      commerce?.ad &&
+      advertising &&
       !access('ads') &&
       !quietHere();
     const pausePossible =
@@ -3933,7 +3999,7 @@
         (canPause
           ? '<div id="nextAd"' +
             (pausePossible ? '' : ' hidden') +
-            '>Возможна реклама. Можно закрыть сразу.' +
+            (portal?.ads ? '>Возможна реклама площадки.' : '>Возможна реклама. Можно закрыть сразу.') +
             btn('bestBreak', 'Без рекламы на ' + freeBreak()[1] + ' · бесплатно', 'link') +
             '</div>'
           : '') +
@@ -4002,6 +4068,12 @@
         break;
       case 'olderOrders':
         orderBook(id, node.dataset.filter, null, currentProduct(), currentDays());
+        break;
+      case 'platformBuy':
+        platformOrder(id);
+        break;
+      case 'platformRestore':
+        platformOrder();
         break;
       case 'restoreBuys':
         loadShop(true);
@@ -4421,6 +4493,7 @@
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && screen === 'battle') pause();
+    if (document.hidden) portal?.flush();
     syncMusic();
   });
   function loop(now) {
@@ -4514,8 +4587,15 @@
   }
   Paint.quality(save.quality);
   refresh();
-  window.addEventListener('pagehide', checkpoint);
+  window.addEventListener('pagehide', () => {
+    checkpoint();
+    portal?.flush();
+  });
   paintCloud();
   initCloud();
+  portal?.ready((hidden) => {
+    if (hidden && screen === 'battle') pause();
+    syncMusic();
+  });
   requestAnimationFrame(loop);
 })();

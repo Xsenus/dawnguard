@@ -2,7 +2,7 @@
 // Package the browser game with its images, audio and fonts in a single document.
 const fs = require('node:fs');
 const path = require('node:path');
-const read = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
+const read = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8').replace(/\r\n/g, '\n');
 const memo = {};
 function embed(f) {
   const key = f.replace(/^assets\//, '');

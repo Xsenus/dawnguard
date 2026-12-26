@@ -1,6 +1,6 @@
 {
   "name": "dawnguard",
-  "version": "1.30.0",
+  "version": "1.30.2",
   "private": true,
   "scripts": {
     "art:menus": "node scripts/thumbnails.cjs",
@@ -8,11 +8,17 @@
     "start": "node server.js",
     "test": "node --test tests/*.test.js",
     "build": "node build.js",
+    "build:channels": "node scripts/channels.cjs",
+    "build:xsenplay": "node scripts/channels.cjs xsenplay",
     "test:unassisted": "node tests/unassisted.cjs",
     "balance": "node tests/balance.js",
     "backup": "node scripts/backup.js",
     "test:browser": "node tests/browser.cjs",
-    "package": "npm run build && python3 scripts/package.py",
+    "package": "npm run build && python scripts/package.py",
+    "build:android": "python scripts/android.py",
+    "build:publication": "node scripts/publication.cjs",
+    "test:channels": "node tests/channels.cjs",
+    "record": "node scripts/record.cjs --video",
     "test:replays": "node tests/replays.cjs",
     "test:routes": "node tests/routes.cjs",
     "test:reaction": "node tests/reaction.cjs",
@@ -47,5 +53,11 @@
   },
   "engines": {
     "node": ">=24"
+  },
+  "devDependencies": {
+    "@vkontakte/vk-bridge": "3.1.0",
+    "playwright": "1.58.2",
+    "sharp": "0.34.5",
+    "wawoff2": "2.0.1"
   }
 }
