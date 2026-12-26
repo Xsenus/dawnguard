@@ -702,14 +702,14 @@ const Paint = (() => {
     if (sheet === 'chronos') {
       const bounds = [0, 313, 627, 932, 1254],
         row = idx >> 2;
-      sy = bounds[row];
-      h = bounds[row + 1] - sy;
+      sy = (bounds[row] * i.height) / 1254;
+      h = ((bounds[row + 1] - bounds[row]) * i.height) / 1254;
     }
     if (sheet === 'ember') {
       const bounds = [0, 316, 626, 928, 1254],
         row = idx >> 2;
-      sy = bounds[row];
-      h = bounds[row + 1] - sy;
+      sy = (bounds[row] * i.height) / 1254;
+      h = ((bounds[row + 1] - bounds[row]) * i.height) / 1254;
     }
     if (sheet === 'tempest') {
       const bounds = [0, 310, 627, 936, 1254],
@@ -743,8 +743,9 @@ const Paint = (() => {
       h = ((bounds[row + 1] - bounds[row]) * i.height) / 1254;
     }
     if (sheet === 'guard' && idx >= 8) {
-      if (idx < 12) h = 227;
-      else ((sy = 854), (h = 395));
+      const scale = i.height / 1254;
+      if (idx < 12) h = 227 * scale;
+      else ((sy = 854 * scale), (h = 395 * scale));
     }
     // Most characters are drawn at a small fraction of the sprite sheet's size.
     // Reuse a downscaled copy to keep mobile draw calls inexpensive.

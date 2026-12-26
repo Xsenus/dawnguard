@@ -3,63 +3,70 @@ common	work	brand/developer.png	подготовить	Уточнить у из�
 common	work	sources/rights.md	проверить	README.md и assets/, требуется подтверждение издателя
 common	work	copy/ru/facts.md	есть	README.md, docs/publishing/card.md
 common	work	qa/results.md	есть	docs/publishing/qa/
-common	work	qa/links.md	проверено локально	docs/publishing/qa/README.md, домена пока нет
+common	work	qa/links.md	адрес игры	https://dawn.xsenplay.ru/
 common	if	sources/art/*	проверить	README.md и assets/, требуется подтверждение издателя
-common	if	sources/gameplay/ru/*	есть	docs/publishing/qa/
+common	if	sources/gameplay/ru/*	есть	docs/publishing/media/
 common	if	commerce/products.tsv	есть	docs/publishing/commerce.md и src/world.js
 common	if	commerce/icons/*	есть для сайта	assets/mythic.webp, нижний ряд
 common	if	commerce/tests.md	проверено локально	tests/shop.test.js и docs/publishing/qa/README.md, кабинет не проверен
 common	if	qa/review.md	отложено	Нет подачи на модерацию
 common	optional	qa/evidence/*	есть	docs/publishing/qa/
-yandex	required	yandex/build/game.zip	подготовить	Сверить с кабинетом и добавить SDK
-yandex	required	yandex/ru/card.md	черновик	docs/publishing/card.md, адаптировать к площадке
-yandex	required	yandex/common/icon.png	подготовить	Сверить с кабинетом и добавить SDK
-yandex	required	yandex/common/cover.png	подготовить	Сверить с кабинетом и добавить SDK
-yandex	if	yandex/ru/desktop/*.{jpg,jpeg,png}	подготовить	Сверить с кабинетом и добавить SDK
-yandex	if	yandex/ru/mobile/*.{jpg,jpeg,png}	подготовить	Сверить с кабинетом и добавить SDK
-yandex	required	yandex/ru/gameplay-16x9.mp4	подготовить	Сверить с кабинетом и добавить SDK
+yandex	required	yandex/build/game.zip	локальный комплект	dist/publication/yandex/build/game.zip
+yandex	required	yandex/ru/card.md	локальный комплект	dist/publication/yandex/ru/card.md
+yandex	required	yandex/common/icon.png	локальный комплект	dist/publication/yandex/common/icon.png
+yandex	required	yandex/common/cover.png	локальный комплект	dist/publication/yandex/common/cover.png
+yandex	if	yandex/ru/desktop/*.{jpg,jpeg,png}	локальный комплект	dist/publication/yandex/ru/desktop/*.{jpg,jpeg,png}
+yandex	if	yandex/ru/mobile/*.{jpg,jpeg,png}	локальный комплект	dist/publication/yandex/ru/mobile/*.{jpg,jpeg,png}
+yandex	required	yandex/ru/gameplay-16x9.mp4	локальный комплект	dist/publication/yandex/ru/gameplay-16x9.mp4
 yandex	optional	yandex/ru/gameplay-9x16.mp4	отложено	В эту версию не включено
 yandex	optional	yandex/ru/ad-16x9.mp4	отложено	В эту версию не включено
 yandex	optional	yandex/ru/ad-9x16.mp4	отложено	В эту версию не включено
 yandex	optional	yandex/common/hero-desktop.{jpg,png}	отложено	В эту версию не включено
 yandex	optional	yandex/common/hero-mobile.{jpg,png}	отложено	В эту версию не включено
 yandex	optional	yandex/common/maskable.png	отложено	В эту версию не включено
-yandex	if	yandex/products/*	исключено	Интеграции сайта на этой площадке отключены, условия нужно сверить отдельно
+yandex	if	yandex/products/*	выключено	src/channels.js, пять постоянных товаров, тестовый SDK
 yandex	if	yandex/events/*	исключено	Интеграции сайта на этой площадке отключены, условия нужно сверить отдельно
-vk	required	vk/card.md	черновик	docs/publishing/card.md, адаптировать к площадке
-vk	work	vk/launch.md	подготовить	Нужны приложение ВК и проверка запуска
-vk	required	vk/icons/universal-576.png	подготовить	Нужны приложение ВК и проверка запуска
-vk	required	vk/icons/catalog-278.png	подготовить	Нужны приложение ВК и проверка запуска
-vk	required	vk/icons/small-150.png	подготовить	Нужны приложение ВК и проверка запуска
-vk	optional	vk/icons/favicon-32.png	отложено	В эту версию не включено
-vk	required	vk/images/snippet-1120.png	подготовить	Нужны приложение ВК и проверка запуска
-vk	required	vk/screenshots/*.{jpg,jpeg,png}	подготовить	Нужны приложение ВК и проверка запуска
+vk	required	vk/card.md	локальный комплект	dist/publication/vk/card.md
+vk	work	vk/launch.md	локальный комплект	dist/publication/vk/launch.md
+vk	required	vk/icons/universal-576.png	локальный комплект	dist/publication/vk/icons/universal-576.png
+vk	required	vk/icons/catalog-278.png	локальный комплект	dist/publication/vk/icons/catalog-278.png
+vk	required	vk/icons/small-150.png	локальный комплект	dist/publication/vk/icons/small-150.png
+vk	optional	vk/icons/favicon-32.png	есть	dist/publication/vk/icons/favicon-32.png
+vk	required	vk/images/snippet-1120.png	локальный комплект	dist/publication/vk/images/snippet-1120.png
+vk	required	vk/screenshots/*.{jpg,jpeg,png}	локальный комплект	dist/publication/vk/screenshots/*.{jpg,jpeg,png}
 vk	optional	vk/launch/animated.json	отложено	В эту версию не включено
-vk	optional	vk/video/promo.mp4	отложено	В эту версию не включено
+vk	optional	vk/video/promo.mp4	есть	dist/publication/vk/video/promo.mp4
 vk	optional	vk/video/highlight.mp4	отложено	В эту версию не включено
-vk	if	vk/attachments/*.{jpg,png,mp4,pdf}	подготовить	Нужны приложение ВК и проверка запуска
-ok	work	ok/launch.md	подготовить	Нужна привязка ОК и отдельный запуск
-ok	work	ok/card.md	черновик	docs/publishing/card.md, адаптировать к площадке
-ok	if	ok/media/*	подготовить	Нужна привязка ОК и отдельный запуск
+vk	if	vk/attachments/*.{jpg,png,mp4,pdf}	по запросу	dist/publication/vk/screenshots/ и video/
+ok	work	ok/launch.md	локальный комплект	dist/publication/ok/launch.md
+ok	work	ok/card.md	локальный комплект	dist/publication/ok/card.md
+ok	if	ok/media/*	локальный комплект	dist/publication/ok/media/*
 ok	if	ok/payments.md	исключено	Интеграции сайта на этой площадке отключены, условия нужно сверить отдельно
 web	work	web/deploy.md	есть	docs/publishing/web.md
-web	work	web/preview/*.{png,jpg,webp,ico,svg}	частично	assets/star.svg, assets/cover.webp, проверить карточку на домене
-web	if	web/build/*	есть	dist/dawn-web-1.30.0.zip, отдельная закрытая часть dist/dawn-server-1.30.0.zip
+web	work	web/preview/*.{png,jpg,webp,ico,svg}	есть	dist/publication/web/preview/
+web	if	web/build/*	есть	dist/dawn-web-1.30.1.zip, отдельная закрытая часть dist/dawn-server-1.30.1.zip
 web	if	web/legal/terms.*	черновик	docs/publishing/data.md, нужны сведения оператора, условия и согласование
 web	if	web/legal/privacy.*	черновик	docs/publishing/data.md, нужны сведения оператора, условия и согласование
 web	if	web/offline/*.html	есть	dist/Dawn.html, только гость
-rustore	required	rustore/build/*.{apk,aab}	подготовить	Нужны проект Android и подпись издателя
-rustore	required	rustore/card.md	черновик	docs/publishing/card.md, адаптировать к площадке
-rustore	work	rustore/technical.md	подготовить	Нужны проект Android и подпись издателя
-rustore	required	rustore/icon.{jpg,png}	подготовить	Нужны проект Android и подпись издателя
-rustore	required	rustore/phone/*.{jpg,png}	подготовить	Нужны проект Android и подпись издателя
+rustore	required	rustore/build/*.{apk,aab}	без подписи	dist/publication/rustore/build/dawn-rustore-1.30.1-unsigned.apk
+rustore	required	rustore/card.md	локальный комплект	dist/publication/rustore/card.md
+rustore	work	rustore/technical.md	локальный комплект	dist/publication/rustore/technical.md
+rustore	required	rustore/icon.{jpg,png}	локальный комплект	dist/publication/rustore/icon.{jpg,png}
+rustore	required	rustore/phone/*.{jpg,png}	локальный комплект	dist/publication/rustore/phone/*.{jpg,png}
 rustore	if	rustore/tablet/*.{jpg,png}	исключено	Поддержка Android для этого типа устройств не заявлена
 rustore	if	rustore/tv/screens/*.{jpg,png}	исключено	Поддержка Android для этого типа устройств не заявлена
 rustore	if	rustore/tv/banner.*	исключено	Поддержка Android для этого типа устройств не заявлена
-rustore	optional	rustore/videos.md	отложено	В эту версию не включено
+rustore	optional	rustore/videos.md	не размещено	docs/publishing/media/gameplay-16x9.mp4, нужна ссылка на VK Видео
 rustore	optional	rustore/faq.md	отложено	В эту версию не включено
-rustore	if	rustore/legal/privacy.*	подготовить	Нужны проект Android и подпись издателя
-rustore	if	rustore/legal/terms.*	подготовить	Нужны проект Android и подпись издателя
+rustore	if	rustore/legal/privacy.*	подготовить	Нужны данные издателя и правила для автономного приложения
+rustore	if	rustore/legal/terms.*	подготовить	Нужны данные издателя и правила для автономного приложения
 rustore	if	rustore/legal/return.*	исключено	Интеграции сайта на этой площадке отключены, условия нужно сверить отдельно
 rustore	if	rustore/ads/verification.md	исключено	Интеграции сайта на этой площадке отключены, условия нужно сверить отдельно
 rustore	if	rustore/ads/app-ads.txt	исключено	Интеграции сайта на этой площадке отключены, условия нужно сверить отдельно
+vk	work	vk/build/game.zip	есть	dist/publication/vk/build/game.zip
+ok	work	ok/build/game.zip	есть	dist/publication/ok/build/game.zip
+xsenplay	work	xsenplay/build/game.zip	есть	dist/publication/xsenplay/build/game.zip
+xsenplay	work	xsenplay/dawn.webp	есть	dist/publication/xsenplay/dawn.webp
+xsenplay	work	xsenplay/gameplay-16x9.mp4	есть	dist/publication/xsenplay/gameplay-16x9.mp4
+xsenplay	work	xsenplay/screenshots/*	есть	dist/publication/xsenplay/screenshots/*
+xsenplay	work	xsenplay/card.md	есть	dist/publication/xsenplay/card.md

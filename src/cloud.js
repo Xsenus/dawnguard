@@ -2,7 +2,9 @@
 // Anonymous progress always stays under the original local key. Authenticated
 // mutations use a per-account outbox so a dropped response can be retried.
 const Cloud = (() => {
-  const enabled = !window.embedded && /^https?:$/.test(location.protocol) && window.top === window;
+  // Managed builds use their own identity, including XsenPlay's sync.js.
+  const enabled = typeof dawnChannel === 'undefined' && !window.embedded &&
+    /^https?:$/.test(location.protocol) && window.top === window;
   const errors = {
     price: 'Цена изменилась. Откройте лавку заново, чтобы проверить сумму.',
     unavailable: 'Сейчас покупка недоступна.',
