@@ -410,6 +410,17 @@ async function main() {
     await b.snap('signup');
     await b.click('close');
     await b.auth('login');
+    const weekly = process.argv.includes('--weekly');
+    if (weekly) {
+      await b.click('shop');
+      await b.wait('.offers');
+      await b.click('limits');
+      await b.p.check('#limitsForm [name=weekly]');
+      await b.p.click('#limitsForm button[type=submit]');
+      await b.wait('.offers');
+      assert.match(await b.p.textContent('.ad-control'), /7 дней/);
+      await b.click('close');
+    }
     assert.equal(await b.p.textContent('.fight span'), 'Продолжить');
     await b.p.waitForTimeout(3100);
     await b.snap('resume');
@@ -465,11 +476,20 @@ async function main() {
     await b.wait('[data-act=skipAd]');
     assert.equal((await a.me()).adDue, false);
     await b.snap('ad');
-    const quiet = b.p.waitForResponse((response) => response.url().endsWith('/api/ad/quiet'));
-    await b.click('bestBreak');
-    const quietResult = await quiet;
-    assert.equal(quietResult.status(), 200);
-    assert.ok((await quietResult.json()).until > Date.now());
+    if (weekly) {
+      const otherTab = await (await a.p.request.get(root + '/api/shop')).json();
+      assert.ok(otherTab.quietUntil > Date.now() + 7 * 86400000 - 30000);
+      assert.match(await b.p.textContent('#paper'), /Реклама отключена до/);
+      assert.equal(await b.p.locator('[data-act=bestBreak]').count(), 0);
+      await b.snap('auto-week');
+      await b.click('skipAd');
+    } else {
+      const quiet = b.p.waitForResponse((response) => response.url().endsWith('/api/ad/quiet'));
+      await b.click('bestBreak');
+      const quietResult = await quiet;
+      assert.equal(quietResult.status(), 200);
+      assert.ok((await quietResult.json()).until > Date.now());
+    }
     await b.wait('#arena:not([hidden])');
     await b.wait('#modal[hidden]');
     assert.match(await b.p.textContent('#titleLevel'), /Уровень 2/);
