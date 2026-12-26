@@ -121,6 +121,7 @@ async function test() {
           await page.fill('#limitsForm [name=rolling]', n === 100 ? '110' : '260');
           await page.selectOption('#limitsForm [name=autoDays]', '7');
           await page.check('#limitsForm [name=oneAd]');
+          await page.check('#limitsForm [name=oneInvoice]');
           if (n === 100 && process.env.SCREENSHOTS)
             await page.screenshot({ path: process.env.SCREENSHOTS + '/limits.jpg', quality: 92 });
           await page.click('#limitsForm button[type=submit]');
@@ -128,6 +129,8 @@ async function test() {
         };
         await setLimit(100);
         const savedLimits = (await (await page.request.get(root + '/api/shop')).json()).limits;
+        assert.equal(savedLimits.oneInvoice, true);
+        assert.equal(savedLimits.newOrderAfter, 0);
         assert.equal(savedLimits.perOrder, 125);
         assert.equal(savedLimits.weekly, true);
         assert.equal(savedLimits.rolling, 110);
@@ -197,7 +200,7 @@ async function test() {
     if (sku === 'guild')
       assert.match(
         (await page.textContent('#paper')).replace(/\s/g, ''),
-        /героидоступнысуровня3700,арсеналсуровня9750/,
+        /героидоступнысуровня3850,арсеналсуровня10150/,
       );
     const milestone = await page.textContent('.next-price');
     if (flags) assert.match(milestone, /20.*откроется бесплатно/);
@@ -237,7 +240,17 @@ async function test() {
     await page.getByText('Ожидает оплаты', { exact: false }).first().waitFor({ state: 'attached' });
     const { OutSum, InvId, Shp_order } = fields;
     if (sku === 'map' && !progress) {
-      assert.equal((await (await page.request.get(root + '/api/shop')).json()).limits.available, 40);
+      const activeLimits = (await (await page.request.get(root + '/api/shop')).json()).limits;
+      assert.equal(activeLimits.available, 40);
+      assert.ok(activeLimits.newOrderAfter > Date.now() + 86300000);
+      await page.waitForSelector('#invoiceDay');
+      await page.click('.offers [data-act=order][data-id="2"]');
+      await page.waitForSelector('#invoiceDay');
+      assert.equal(await page.locator('#purchase').count(), 0);
+      if (process.env.SCREENSHOTS)
+        await page.screenshot({ path: process.env.SCREENSHOTS + '/daily-invoice.jpg', quality: 92 });
+      await page.click('#paper [data-act=shop]:visible');
+      await page.waitForSelector('.offers');
       const player = (await (await page.request.get(root + '/api/me')).json()).profile.id;
       for (const data of [
         { player, sku, email: 'qa@example.org' },
@@ -329,6 +342,12 @@ async function test() {
         await page.screenshot({ path: process.env.SCREENSHOTS + '/orders.jpg', quality: 90 });
       await page.click('#paper [data-act=restoreBuys]');
       await page.waitForSelector('.offers');
+      await page.click('[data-act=limits]');
+      assert.equal(await page.isChecked('[name=oneInvoice]'), true);
+      await page.uncheck('[name=oneInvoice]');
+      await page.click('#limitsForm button[type=submit]');
+      await page.waitForSelector('.offers');
+      assert.equal(await page.locator('#invoiceDay').count(), 0);
       await page.setViewportSize(size);
     }
     if (sku === 'map') {

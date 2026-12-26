@@ -138,7 +138,8 @@ function api(store, origin) {
       if (url === '/api/ad') {
         if (!id || data.player !== id) fail(401, 'login');
         limit('ad:' + id, 15);
-        const ad = Number.isInteger(data.level) && World.adBreak(data.level) ? store.shop.claim(id) : null;
+        const ad =
+          Number.isInteger(data.level) && World.adBreak(data.level) ? store.shop.claim(id, data.level) : null;
         const quietUntil = ad && store.shop.quietUntil(id);
         return send(200, quietUntil > Date.now() ? { ad, quietUntil } : { ad });
       }

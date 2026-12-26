@@ -300,6 +300,22 @@
       return false;
     }
   }
+  function invoiceCooling() {
+    return !!cloud.player && commerce?.limits?.newOrderAfter > Date.now();
+  }
+  function invoiceMessage() {
+    const until = new Date(commerce.limits.newOrderAfter).toLocaleString('ru-RU', {
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    return (
+      '<p id="invoiceDay" class="notice" role="status">Новый счёт можно открыть с ' +
+      until +
+      ' по местному времени. Существующие счета доступны в истории покупок.</p>'
+    );
+  }
   function checkoutPaused() {
     return !!cloud.player && commerce?.limits?.lockedUntil > Date.now();
   }
@@ -327,7 +343,7 @@
         ? 'Расходы и реклама'
         : 'Частота рекламы';
     return (
-      (checkoutPaused() ? pauseMessage() : '') +
+      (checkoutPaused() ? pauseMessage() : invoiceCooling() ? invoiceMessage() : '') +
       '<div class="actions">' +
       btn('limits', label, 'action trial') +
       '</div>'
@@ -352,6 +368,10 @@
             ' ₽</b></div><div>В ожидании<b>' +
             amount(p.reserved) +
             ' ₽</b></div></div>' +
+            '<label class="one-ad"><input type="checkbox" name="oneInvoice" ' +
+            (p.oneInvoice ? 'checked' : '') +
+            '> Один новый счёт за 24 часа</label>' +
+            '<p class="hint">Срок идёт с момента создания последнего счёта на любом устройстве профиля. Повторное открытие, оплата и возврат срок не меняют.</p>' +
             '<label>На одну покупку, ₽<input name="perOrder" type="number" inputmode="numeric" min="0" max="9999" step="1" value="' +
             (p.perOrder ?? '') +
             '" placeholder="Без лимита"></label>' +
@@ -441,6 +461,7 @@
             revision: Number(form.dataset.revision),
             oneAd,
             autoDays: days,
+            oneInvoice: form.elements.oneInvoice?.checked,
             rolling: form.elements.rolling
               ? form.elements.rolling.value === ''
                 ? null
@@ -527,7 +548,7 @@
             (cloud.player
               ? btn(
                   'order',
-                  (checkoutPaused()
+                  (checkoutPaused() || (invoiceCooling() && !pendingOrder(sku))
                     ? 'Условия'
                     : demo
                       ? 'Проба'
@@ -576,7 +597,7 @@
                       ? btn('account', 'Войти для покупки')
                       : btn(
                           'order',
-                          (checkoutPaused()
+                          (checkoutPaused() || (invoiceCooling() && !awaiting)
                             ? 'Условия · '
                             : demo
                               ? 'Проба · '
@@ -663,7 +684,7 @@
             (quietHere()
               ? '<span>' + quietLabel() + '</span>'
               : adSchedule() + btn('quietToday', 'Без рекламы на 24 часа · бесплатно', 'action trial')) +
-            '<small>Первая победа на уровнях 5, 15, 25 и далее даёт 15 минут без рекламы. На каждом 10-м уровне — час, на каждом 100-м — сутки. Улучшите результат пройденного уровня и получите 10 минут без рекламы за каждую новую звезду.</small>' +
+            '<small>Повторные бои проходят без рекламных пауз. Первая победа на уровнях 5, 15, 25 и далее даёт 15 минут без рекламы. На каждом 10-м уровне — час, на каждом 100-м — сутки. Улучшите результат пройденного уровня и получите 10 минут без рекламы за каждую новую звезду.</small>' +
             (stars < World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
               ? '<small>До бесплатной паузы на неделю · ещё ' + (World.adWeekStars - stars) + ' ★</small>'
               : stars >= World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
@@ -868,6 +889,7 @@
     const other = commerce.products.find((row) => parts.includes(row[0]) && row[0] !== sku);
     if (
       checkoutPaused() ||
+      invoiceCooling() ||
       bundle[3] >
         Math.min(
           commerce.limits?.available ?? Infinity,
@@ -932,11 +954,13 @@
       invoice = commerce.history.find((o) => o.status === 'pending' && o.sku === sku);
     const currentPrice = invoice && credit?.currentPrice;
     const budget = commerce.limits?.available;
-    const locked = checkoutPaused();
+    const locked = checkoutPaused(),
+      waiting = !invoice && invoiceCooling();
     const perOrder = commerce.limits?.perOrder;
     const over = perOrder != null && price > perOrder;
     const recentLeft = commerce.limits?.rollingAvailable;
     const blocked =
+      waiting ||
       over ||
       (!invoice && ((budget != null && budget < price) || (recentLeft != null && recentLeft < price)));
     const terms =
@@ -1056,7 +1080,7 @@
                 : 'После покупки останется ' + amount(budget - price) + ' ₽ по лимиту') +
             '</aside>'
           : '') +
-        (locked ? pauseMessage() : '') +
+        (locked ? pauseMessage() : waiting ? invoiceMessage() : '') +
         (blocked || locked ? btn('limits', 'Мои ограничения', 'action trial') : '') +
         (commerce.ad && !access('ads') && !['ads', 'journey'].includes(sku)
           ? '<p class="hint">После подтверждения покупки реклама отключится минимум на 7 дней. Более долгую паузу сохраним.</p>'
@@ -1139,6 +1163,7 @@
             'budget',
             'rolling',
             'perOrder',
+            'invoiceDay',
             'checkoutLocked',
           ].includes(err.code)
         )
@@ -1153,6 +1178,7 @@
           err.code === 'rolling' ||
             err.code === 'perOrder' ||
             err.code === 'budget' ||
+            err.code === 'invoiceDay' ||
             err.code === 'checkoutLocked'
             ? err.message
             : access(sku)
@@ -3497,7 +3523,8 @@
     if (Cloud.enabled && !cloud.player && a.won && !a.away && !access('ads') && commerce?.ad) {
       const stat = readAds();
       if (quietHere()) stat.wins = 0;
-      else stat.wins++;
+      else if (a.first) stat.wins++;
+      else if (stat.wins >= World.adWins(World.starsOf(save))) stat.wins = 0;
       writeAds(stat);
     }
     const earnedStars = World.starsOf(save);
@@ -3602,6 +3629,7 @@
           '</strong></p>'
         : '';
     const canPause =
+      a.first &&
       a.won &&
       !a.away &&
       !earnedBreak &&

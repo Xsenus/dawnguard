@@ -107,7 +107,10 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   ) STRICT;
   CREATE INDEX IF NOT EXISTS orders_by_recency ON orders(player,mode,(status='pending') DESC,invoice DESC);
   CREATE INDEX IF NOT EXISTS orders_by_status ON orders(player,mode,status,invoice);
-  PRAGMA user_version=9;
+  CREATE TABLE IF NOT EXISTS daily_checkout(
+    player TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE
+  ) STRICT;
+  PRAGMA user_version=10;
   COMMIT;`);
   // Statements contain only static SQL. Bind values on each call, and keep each
   // cache local to its database handle (all reads finish before returning).
@@ -163,12 +166,24 @@ function setup(db, atomic, fail, { env = {}, origin }) {
         if (!nextRelease || expires < nextRelease) nextRelease = expires;
       }
     }
+    // Opt-in follows the account. The last invoice belongs to this provider
+    // mode even after settlement or refund. Resuming never moves its timestamp.
+    const oneInvoice = !!prefs && !!query('SELECT 1 FROM daily_checkout WHERE player=?').get(id);
+    const latest =
+      oneInvoice &&
+      query('SELECT created FROM orders WHERE player=? AND mode=? ORDER BY invoice DESC LIMIT 1').get(
+        id,
+        ledger,
+      );
+    const newOrderAfter = latest && latest.created + 86400000 > now ? latest.created + 86400000 : 0;
     const budget = prefs?.budget ?? null,
       rolling = prefs?.rolling ?? null;
     const autoDays = prefs?.monthly ? 30 : prefs?.weekly ? 7 : 0;
     return {
       budget,
       perOrder: prefs?.per_order ?? null,
+      oneInvoice,
+      newOrderAfter,
       weekly: autoDays === 7,
       autoDays,
       rolling,
@@ -184,12 +199,24 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   }
   function configure(
     id,
-    { revision, budget, oneAd, lockDay = false, lockDays = 0, perOrder, weekly, rolling, autoDays },
+    {
+      revision,
+      budget,
+      oneAd,
+      lockDay = false,
+      lockDays = 0,
+      perOrder,
+      weekly,
+      rolling,
+      autoDays,
+      oneInvoice,
+    },
   ) {
     if (
       !Number.isSafeInteger(revision) ||
       revision < 0 ||
       typeof oneAd !== 'boolean' ||
+      (oneInvoice !== undefined && typeof oneInvoice !== 'boolean') ||
       (weekly !== undefined && typeof weekly !== 'boolean') ||
       (autoDays !== undefined && ![0, 7, 30].includes(autoDays)) ||
       (rolling != null && (!Number.isSafeInteger(rolling) || rolling < 0 || rolling > 9999)) ||
@@ -203,6 +230,8 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     atomic(() => {
       const current = limits(id);
       if (current.revision !== revision) fail(409, 'preferences');
+      if (oneInvoice === true) query('INSERT OR IGNORE INTO daily_checkout(player) VALUES(?)').run(id);
+      if (oneInvoice === false) query('DELETE FROM daily_checkout WHERE player=?').run(id);
       // Preserve a longer opt-out when a legacy client submits its weekly checkbox.
       const duration =
         autoDays ?? (weekly === undefined || current.autoDays === 30 ? current.autoDays : weekly ? 7 : 0);
@@ -243,6 +272,15 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     if (!ad || World.access(state, rights(id), 'ads')) return;
     const minutes = World.victoryQuietMinutes(level, first, gainedStars);
     if (minutes) return extendQuiet(id, Date.now() + minutes * 60000);
+    // Replays never count towards a sponsor break. If a previous offer went
+    // unclaimed, retire it on a replay before an older client can request it.
+    if (level > 0 && !first) {
+      query('UPDATE ad_pacing SET wins=0 WHERE player=? AND wins>=?').run(
+        id,
+        World.adWins(World.starsOf(state)),
+      );
+      return;
+    }
     if (quietUntil(id) > Date.now()) return;
     query('INSERT INTO ad_pacing VALUES(?,1,0) ON CONFLICT(player) DO UPDATE SET wins=min(wins+1,?)').run(
       id,
@@ -302,9 +340,10 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     const paid = orders ? orders.filter((o) => o.status === 'paid').map((o) => o.sku) : rights(id);
     return !World.access(state || savedState(id), paid, 'ads');
   }
-  function claim(id) {
+  function claim(id, level) {
     if (!ad) return null;
     return atomic(() => {
+      if (level !== undefined && savedState(id).completed !== level) return null;
       const previous = pacing(id);
       if (!due(id, undefined, previous) || !canShow(id)) return null;
       const stat = World.adShown(previous, Date.now());
@@ -562,7 +601,8 @@ function setup(db, atomic, fail, { env = {}, origin }) {
         (!previous || resumeInvoice !== previous.invoice || reviewedPrice !== item[5].currentPrice)
       )
         fail(409, 'price');
-      const { available, perOrder, rollingAvailable } = limits(profile.id);
+      const { available, perOrder, rollingAvailable, newOrderAfter } = limits(profile.id);
+      if (!previous && newOrderAfter > Date.now()) fail(409, 'invoiceDay');
       if (perOrder !== null && item[3] > perOrder) fail(409, 'perOrder');
       if (!previous && available !== null && item[3] > available) fail(409, 'budget');
       if (!previous && rollingAvailable !== null && item[3] > rollingAvailable) fail(409, 'rolling');

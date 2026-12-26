@@ -635,10 +635,27 @@ async function main() {
     assert.ok(win.score > 0);
     assert.equal(win.victories, 1);
     assert.equal(win.adDue, false);
+    await b.click('retry');
+    await b.wait('#modal[hidden]');
+    await b.tick(470);
+    await b.wait('[data-act=advance]');
+    await b.state('online');
+    assert.equal(await b.p.locator('#nextAd').count(), 0);
+    assert.equal((await (await b.p.request.get(root + '/api/shop')).json()).adStats.wins, 1);
     for (let i = 2; i <= 4; i++) {
-      await b.click('retry');
+      await b.click('advance');
       await b.wait('#modal[hidden]');
-      await b.tick(470);
+      // Alternate lanes and activate both skills using normal keyboard input.
+      for (let j = 0; j < 16; j++) {
+        const key = j % 2 ? 'ArrowRight' : 'ArrowLeft';
+        await b.p.keyboard.down(key);
+        await b.tick(18);
+        await b.p.keyboard.press('e');
+        await b.p.keyboard.press('Space');
+        await b.tick(6);
+        await b.p.keyboard.up(key);
+      }
+      await b.tick(100);
       await b.wait('[data-act=advance]');
       await b.state('online');
       assert.equal((await b.me()).adDue, i === 4);
@@ -666,7 +683,7 @@ async function main() {
     }
     await b.wait('#arena:not([hidden])');
     await b.wait('#modal[hidden]');
-    assert.match(await b.p.textContent('#titleLevel'), /Уровень 2/);
+    assert.match(await b.p.textContent('#titleLevel'), /Уровень 5/);
     await b.click('pause');
     await b.click('home');
     console.log('Dismissible sponsor card after fourth campaign win passed');
@@ -683,7 +700,7 @@ async function main() {
     await a.wait('#paper:not([aria-busy])');
     await a.snap('account');
     await a.click('close');
-    assert.match(await a.p.textContent('#stageName'), /Уровень 2 /);
+    assert.match(await a.p.textContent('#stageName'), /Уровень 5 /);
     await a.click('forge');
     await a.click('buy');
     await a.state('online');
@@ -708,7 +725,7 @@ async function main() {
     await b.p.reload();
     await b.p.waitForLoadState('networkidle');
     await b.state('online');
-    assert.match(await b.p.textContent('#stageName'), /Уровень 2 /);
+    assert.match(await b.p.textContent('#stageName'), /Уровень 5 /);
     await b.click('shop');
     await b.wait('.offers');
     assert.match(await b.p.textContent('.ad-control'), /отключена/);
@@ -818,7 +835,7 @@ async function main() {
     await b.state('online');
     const trial = await b.me();
     assert.equal(trial.checkpoint.n, 10600);
-    assert.equal(trial.state.next, 2);
+    assert.equal(trial.state.next, 5);
     assert.equal(trial.score, best);
     await b.click('home');
     console.log('All demo purchases, cross-device ownership and level 10600 expedition passed');

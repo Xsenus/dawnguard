@@ -51,7 +51,7 @@ test('schema 7 preserves mature profiles and resumable battles without rewriting
   assert.deepEqual(db.profile(player), before);
   assert.deepEqual(db.profile(guest), other);
   assert.equal(db.profile(player).state.stars.length, 7800);
-  assert.equal(raw.prepare('PRAGMA user_version').get().user_version, 9);
+  assert.equal(raw.prepare('PRAGMA user_version').get().user_version, 10);
   raw.exec(
     "CREATE TRIGGER detect_write BEFORE UPDATE ON campaigns BEGIN SELECT RAISE(FAIL,'unexpected rewrite'); END;",
   );

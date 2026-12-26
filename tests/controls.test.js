@@ -331,3 +331,46 @@ test('legacy settings preserve a month after each sponsor, charging only actual 
   now++;
   assert.equal(shop.claim(id), null);
 });
+test('daily checkout follows invoice creation across tabs and midnight, including after refunds', (t) => {
+  let now = Date.UTC(2026, 1, 1, 23, 59);
+  t.mock.method(Date, 'now', () => now);
+  const db = openProfiles(':memory:', { env: { DAWN_PAY_MODE: 'demo' } });
+  t.after(() => db.close());
+  const id = db.register('One', 'one', 'x', 'y'),
+    profile = () => db.profile(id),
+    { shop } = db;
+  assert.throws(() => shop.configure(id, { ...settings, oneInvoice: '1' }), { code: 'command' });
+  const open = shop.checkout(profile(), 'heroes');
+  const end = now + 86400000;
+  now += 120000;
+  const opts = { ...settings, oneInvoice: true, budget: null, perOrder: null };
+  assert.equal(shop.configure(id, opts).limits.newOrderAfter, end);
+  assert.throws(() => shop.checkout(profile(), 'banners'), { code: 'invoiceDay' });
+  assert.equal(shop.checkout(profile(), 'heroes', null, 129, open.invoice).invoice, open.invoice);
+  assert.equal(shop.options(id).history.length, 1);
+  assert.equal(shop.configure(id, { revision: 1, oneAd: false, budget: null }).limits.oneInvoice, true);
+  shop.demoConfirm(id, open.ref);
+  assert.equal(shop.options(id).limits.newOrderAfter, end);
+  shop.revoke(open.invoice);
+  now = end - 1;
+  assert.throws(() => shop.checkout(profile(), 'hearts'), { code: 'invoiceDay' });
+  now++;
+  assert.equal(shop.options(id).limits.newOrderAfter, 0);
+  assert.ok(shop.checkout(profile(), 'banners').invoice > open.invoice);
+  shop.configure(id, { ...opts, revision: 2, oneInvoice: false });
+  assert.ok(shop.checkout(profile(), 'map'));
+});
+test('replays never accrue sponsor wins or show an old pending card, even when the profile is due', (t) => {
+  const W = require('../src/world'),
+    { id, shop } = ledger(t);
+  const s = W.fresh();
+  for (let i = 0; i < 8; i++) shop.victory(id, s, 1, false, 0);
+  assert.equal(shop.due(id), false);
+  for (let n = 1; n < 5; n++) shop.victory(id, s, n, true, 1);
+  assert.equal(shop.due(id), true);
+  assert.equal(shop.claim(id, 1), null);
+  shop.victory(id, s, 2, false, 0);
+  assert.equal(shop.claim(id), null);
+  assert.equal(shop.options(id).adStats.wins, 0);
+  assert.equal(shop.quietUntil(id), 0);
+});
