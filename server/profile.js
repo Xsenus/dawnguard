@@ -186,6 +186,17 @@ function openProfiles(file, options = {}) {
       stars: state.stars.length > starCap ? state.stars.slice(0, starCap) : state.stars,
     };
   }
+  // Only the active level can change its personal record or medal. Keep
+  // the complete star array for first-clear rewards and expedition access.
+  // Promotion is displayed locally. The server ranks by verified score.
+  function battleState(state, n) {
+    if (!Number.isInteger(n) || n < 1 || n > World.limit) fail(422, 'replay');
+    const records = {},
+      expeditions = {};
+    if (state.records[n]) records[n] = state.records[n];
+    if (state.expeditions[n]) expeditions[n] = state.expeditions[n];
+    return { ...state, records, expeditions };
+  }
   async function apply(id, op) {
     if (op.player !== id) fail(409, 'account');
     if (typeof op.id !== 'string' || !/^[a-z0-9-]{16,64}$/.test(op.id) || !Number.isSafeInteger(op.revision))
@@ -209,11 +220,12 @@ function openProfiles(file, options = {}) {
       if (snapshot.duplicate) return snapshot;
       if (!run || typeof run.id !== 'string' || (kind === 'fight' && run.id !== op.id)) fail(400, 'replay');
       if (sql('SELECT id FROM commands WHERE player=? AND id=?').get(id, run.id)) fail(409, 'finished');
-      // Personal records and expedition medals are only needed to settle a completed run.
       state =
-        kind === 'checkpoint' && snapshot !== resumeStates.get(id)
-          ? checkpointState(snapshot.state)
-          : snapshot.state;
+        kind === 'fight'
+          ? battleState(snapshot.state, run.n)
+          : snapshot === resumeStates.get(id)
+            ? snapshot.state
+            : checkpointState(snapshot.state);
       result = await pool.run({
         player: id,
         run,
@@ -256,9 +268,8 @@ function openProfiles(file, options = {}) {
         }
         return { ...snapshot, checkpoint, ...result };
       }
-      // Fight verification runs in a worker on a structured clone. Reuse its
-      // full input profile only while the matching revision is locked, just
-      // as for a checkpoint. Otherwise recheck duplicate IDs and conflicts.
+      // Merge the worker's single-level result only while the matching
+      // revision is locked. Otherwise recheck duplicate IDs and conflicts.
       const p = kind === 'fight' && revision(id)?.revision === snapshot.revision ? snapshot : inspect();
       if (p.duplicate) return p;
       const s = result?.state ?? p.state;
@@ -313,17 +324,17 @@ function openProfiles(file, options = {}) {
       } else fail(400, 'command');
       let canonical;
       try {
-        // Only a fight can change records or expedition medals. Other commands
-        // have a fresh, validated profile from inspect() in this transaction.
-        // Recheck the new inventory and settings, then attach those two books
-        // without allocating another array for each completed stage.
-        if (kind === 'fight') canonical = World.read(s, p.rights);
-        else {
-          const { records, expeditions, ...current } = s;
-          canonical = World.read(current, p.rights);
-          canonical.records = records;
-          canonical.expeditions = expeditions;
-        }
+        // Validate changes before reattaching untouched, already validated
+        // books. These belong to a fresh profile, never a cached checkpoint.
+        const { records, expeditions } = p.state;
+        if (kind === 'fight') {
+          canonical = World.read(s, p.rights);
+          const n = run.n;
+          if (canonical.records[n]) records[n] = canonical.records[n];
+          if (canonical.expeditions[n]) expeditions[n] = canonical.expeditions[n];
+        } else canonical = World.read({ ...s, records: undefined, expeditions: undefined }, p.rights);
+        canonical.records = records;
+        canonical.expeditions = expeditions;
       } catch {
         fail(400, 'save');
       }

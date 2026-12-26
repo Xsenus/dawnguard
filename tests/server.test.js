@@ -234,3 +234,26 @@ test('compact checkpoint acknowledges late campaign without repeating the record
   await a('sync', op(next.profile, { type: 'checkpoint', ack: true, run: { ...run, steps: 360 } }), 409);
   assert.equal((await a('me')).profile.checkpoint, null);
 });
+test('worker settlement preserves personal bests and unrelated expedition medals on both routes', async (t) => {
+  const { device } = await launch(t),
+    a = device();
+  const guest = {
+    ...World.fresh(),
+    stars: [3, ...Array(109).fill(2)],
+    levels: World.upgrades.map((u) => u[3]),
+    records: { 1: [500, 0, 0, 1, 1], 2: [300, 0, 0, 123, 3] },
+    expeditions: { 190: 2, 220: 1 },
+  };
+  let { profile: p } = await a('register', { name: 'Клён', password: randomUUID(), guest });
+  for (const n of [1, 2, 111, 190, 224]) {
+    const expected = structuredClone(p.state);
+    const { b, r } = play(expected, n);
+    assert.equal(b.status, 'won');
+    b.finish(expected);
+    ({ profile: p } = await a('sync', op(p, { id: r.id, type: 'fight', run: r })));
+    assert.deepEqual(p.state, World.read(expected));
+    assert.deepEqual((await a('me')).profile.state, p.state);
+    assert.equal(p.state.records[1][3], 1);
+    assert.equal(p.state.expeditions[220], 1);
+  }
+});

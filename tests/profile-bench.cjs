@@ -95,6 +95,30 @@ async function batch(index) {
   }
 }
 // Include a whole-profile write and reply, not just small autosave acknowledgements.
+async function settle(api) {
+  const db = api.openProfiles(':memory:');
+  try {
+    const player = db.register('Test', 'test', 'x', 'y', data),
+      samples = [];
+    const { simulate } = require('./balance');
+    const run = Replay.create(1, data, randomUUID());
+    const expected = structuredClone(data);
+    const local = simulate(1, expected, true, 1 / 60, (b, cast) => Replay.step(b, run, cast && !b.skill));
+    assert.equal(local.status, 'won');
+    for (let i = 0; i < 11; i++) {
+      const id = randomUUID(),
+        start = performance.now();
+      const p = await db.apply(player, { player, id, revision: i, type: 'fight', run: { ...run, id } });
+      if (i > 1) samples.push(performance.now() - start);
+      const replay = Replay.restore({ ...run, id }, expected);
+      replay.finish(expected);
+      assert.deepEqual(p.state, W.read(expected));
+    }
+    return samples.sort((a, b) => a - b)[4];
+  } finally {
+    db.close();
+  }
+}
 async function equip(api) {
   const db = api.openProfiles(':memory:');
   try {
@@ -161,6 +185,11 @@ function shopRead(api) {
     'Equipment save with complete records ms, v1.28.0 and current',
     await equip(loaded.exports),
     await equip(require('../server/profile')),
+  );
+  console.log(
+    'Verified settlement on mature profile ms, v1.28.0 and current',
+    await settle(loaded.exports),
+    await settle(require('../server/profile')),
   );
 })().catch((err) => {
   console.error(err);
