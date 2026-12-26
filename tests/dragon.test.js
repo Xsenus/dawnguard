@@ -30,7 +30,7 @@ test('a completed 1.13 profile unlocks 5401, v11 loans and gate choices remain r
   const s = W.fresh(),
     run = Replay.create(5400, s, randomUUID());
   const restore = (r) => Replay.restore(r, s, undefined, ['map']);
-  assert.equal(run.v, 15);
+  assert.equal(run.v, 16);
   const old = restore({ ...run, v: 11 });
   assert.equal(old.startWeapon, 55);
   assert.ok(old.choices.every((g) => !g.paired));

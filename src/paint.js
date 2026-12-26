@@ -41,12 +41,13 @@ const Paint = (() => {
     'aurora',
     'tempest',
     'jade',
+    'meridian',
   ];
   const heroSheet = (id) => editions[id >> 2];
   const heroCell = (id) => (id >= 8 ? 4 + (id % 4) : id >= 4 ? id - 4 : id + 12);
   const weaponSheet = (id) => (id >= 12 ? editions[(id - 8) >> 2] : 'relics');
   // Match the exact loan, hero and gate rolls for this battle, including older checkpoints.
-  function sheets(level, save = {}, version = 15, practice = false) {
+  function sheets(level, save = {}, version = 16, practice = false) {
     const l = World.stage(level);
     const weapon = level > save.next ? World.expedition(level, version).weapon : save.weapon;
     const requested = new Set([
@@ -62,7 +63,7 @@ const Paint = (() => {
       }
     return requested;
   }
-  async function prepare(level, save = {}, version = 15, practice = false) {
+  async function prepare(level, save = {}, version = 16, practice = false) {
     const request = ++generation;
     const requested = sheets(level, save, version, practice);
     await Promise.all([...requested].map(load));
@@ -186,57 +187,11 @@ const Paint = (() => {
   const half = (y) => Math.min((0.087 + y * 0.337) * W * zoom, W * 0.491);
   const screenX = (x, y) => W / 2 + x * half(y);
   const scale = (y) => 0.48 + 0.65 * y;
-  function background(b) {
-    const l = b.level;
-    if (cached !== l.n) {
-      const ctx = bg.getContext('2d', { alpha: false });
-      bg.width = field.width;
-      bg.height = field.height;
-      ctx.scale(ratio, ratio);
-      const key = l.region[2],
-        i = images[key],
-        v = l.region[3];
-      const tiles = key.startsWith('regions') ? 2 : 1;
-      const sw = i.width / tiles,
-        sh = i.height / tiles;
-      const trim =
-        l.chapter >= 50
-          ? sh * 0.177
-          : l.chapter >= 46
-            ? sh * 0.132
-            : l.chapter >= 42
-              ? sh * 0.119
-              : l.chapter >= 22
-                ? sh * 0.112
-                : l.chapter >= 18
-                  ? sh * 0.15
-                  : 0;
-      ctx.drawImage(
-        i,
-        sw * (v % tiles) + 1,
-        sh * Math.floor(v / tiles) + 1 + trim,
-        sw - 2,
-        sh - 2 - trim,
-        (W * (1 - zoom)) / 2,
-        0,
-        W * zoom,
-        H,
-      );
-      const tint = ctx.createLinearGradient(0, 0, 0, H);
-      tint.addColorStop(0, '#000d1d60');
-      tint.addColorStop(0.42, '#110e0d10');
-      tint.addColorStop(1, '#0c0b1336');
-      ctx.fillStyle = tint;
-      ctx.fillRect(0, 0, W, H);
-      if (Math.floor((l.n - 1) / 10) % 2) {
-        ctx.fillStyle = ['#3549a02f', '#cb521624', '#331c6b3b'][l.n % 3];
-        ctx.fillRect(0, 0, W, H);
-      }
-      cached = l.n;
-    }
-
-    c.fillStyle =
-      l.chapter >= 10
+  const decorCache = [];
+  function scenery(ch) {
+    if (decorCache[ch]) return decorCache[ch];
+    const color =
+      ch >= 10
         ? [
             '#7dfffb',
             '#f1feff',
@@ -298,18 +253,91 @@ const Paint = (() => {
             '#ffdc7f',
             '#d3acff',
             '#98ffda',
-          ][l.chapter - 10]
-        : l.chapter === 4
+            '#ffdc7f',
+            '#b7f9ff',
+            '#ff8952',
+            '#ddaeff',
+          ][ch - 10]
+        : ch === 4
           ? '#e1faff'
-          : l.chapter === 3
+          : ch === 3
             ? '#aeff82'
             : '#ffd788';
-    if (reduced.matches) return;
-    const starlight = [45, 46, 48, 49, 53, 58, 60, 61, 62, 65, 67, 68].includes(l.chapter);
+
+    const starlight = [45, 46, 48, 49, 53, 58, 60, 61, 62, 65, 67, 68, 73].includes(ch);
     const falling = [
       1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33, 34, 35, 37, 40, 41, 43, 45, 47, 48, 51, 52, 54, 56,
-      58, 59, 64, 65, 66, 69,
-    ].includes(l.chapter);
+      58, 59, 64, 65, 66, 69, 70, 71,
+    ].includes(ch);
+    const diamond =
+      ch === 70 ||
+      ch === 72 ||
+      ch === 66 ||
+      ch === 69 ||
+      ch === 64 ||
+      ch === 59 ||
+      ch === 54 ||
+      ch === 34 ||
+      ch === 35 ||
+      ch === 41 ||
+      ch === 43 ||
+      ch === 51 ||
+      ch === 47;
+    return (decorCache[ch] = { color, falling, starlight, diamond });
+  }
+  function background(b) {
+    const l = b.level;
+    if (cached !== l.n) {
+      const ctx = bg.getContext('2d', { alpha: false });
+      bg.width = field.width;
+      bg.height = field.height;
+      ctx.scale(ratio, ratio);
+      const key = l.region[2],
+        i = images[key],
+        v = l.region[3];
+      const tiles = key.startsWith('regions') ? 2 : 1;
+      const sw = i.width / tiles,
+        sh = i.height / tiles;
+      const trim =
+        l.chapter >= 50
+          ? sh * 0.177
+          : l.chapter >= 46
+            ? sh * 0.132
+            : l.chapter >= 42
+              ? sh * 0.119
+              : l.chapter >= 22
+                ? sh * 0.112
+                : l.chapter >= 18
+                  ? sh * 0.15
+                  : 0;
+      ctx.drawImage(
+        i,
+        sw * (v % tiles) + 1,
+        sh * Math.floor(v / tiles) + 1 + trim,
+        sw - 2,
+        sh - 2 - trim,
+        (W * (1 - zoom)) / 2,
+        0,
+        W * zoom,
+        H,
+      );
+      const tint = ctx.createLinearGradient(0, 0, 0, H);
+      tint.addColorStop(0, '#000d1d60');
+      tint.addColorStop(0.42, '#110e0d10');
+      tint.addColorStop(1, '#0c0b1336');
+      ctx.fillStyle = tint;
+      ctx.fillRect(0, 0, W, H);
+      if (Math.floor((l.n - 1) / 10) % 2) {
+        ctx.fillStyle = ['#3549a02f', '#cb521624', '#331c6b3b'][l.n % 3];
+        ctx.fillRect(0, 0, W, H);
+      }
+      cached = l.n;
+    }
+
+    if (reduced.matches) return;
+    const decor = scenery(l.chapter);
+    c.fillStyle = decor.color;
+    const { starlight, falling, diamond } = decor;
     // Stagger the twinkle of four groups. One fill per group instead of per spark.
     for (let phase = 0; phase < 4; phase++) {
       c.globalAlpha = 0.35 + 0.26 * Math.sin((phase * Math.PI) / 2 + b.time * 2);
@@ -318,19 +346,7 @@ const Paint = (() => {
         const [x, y, r] = motes[i];
         const cx = x * W + 14 * Math.sin(b.time * 0.81 + r * 3);
         const cy = H * ((y + b.time * 0.034 * r) % 1) * (falling ? 1 : -1) + (falling ? 0 : H);
-        if (
-          l.chapter === 66 ||
-          l.chapter === 69 ||
-          l.chapter === 64 ||
-          l.chapter === 59 ||
-          l.chapter === 54 ||
-          l.chapter === 34 ||
-          l.chapter === 35 ||
-          l.chapter === 41 ||
-          l.chapter === 43 ||
-          l.chapter === 51 ||
-          l.chapter === 47
-        ) {
+        if (diamond) {
           const dx = Math.cos(i + b.time) * r * 1.9;
           c.moveTo(cx + dx, cy);
           c.lineTo(cx, cy + r * 2);
@@ -385,6 +401,7 @@ const Paint = (() => {
     aurora: 240,
     tempest: 256,
     jade: 272,
+    meridian: 288,
   };
   // Most soldiers occupy a small number of physical pixels. Cache one
   // antialiased raster per size band and draw it at native scale on the hot path.
@@ -696,6 +713,7 @@ const Paint = (() => {
     }
     c.drawImage(stamp, (-284 * w) / 512, (-168 * h) / 144, (568 * w) / 512, (192 * h) / 144);
   }
+  const gateArt = new WeakMap();
   function gate(g, b) {
     // Keep both choices readable below the HUD from the moment the gate appears.
     const start = Math.min(0.35, Math.max(0.22, 145 / H));
@@ -716,15 +734,23 @@ const Paint = (() => {
       }
     g.options.forEach((o, i) => {
       const x = W / 2 + (i === 0 ? -1 : 1) * r * 0.49;
-      const [a, t] = Battle.label(o);
-      const [lightCol, base] =
-        o.kind === 'drain'
-          ? ['#ff7154', '#921824']
-          : o.kind === 'mage' || o.kind === 'weapon'
-            ? ['#e3acff', '#6032bb']
-            : ['eagle', 'dwarf', 'rain', 'power'].includes(o.kind) || o.v === 100
-              ? ['#ffdf78', '#91551b']
-              : ['#7ffbff', '#046686'];
+      // Labels and palette stay fixed throughout a crossing. Cache them on the
+      // rendering side only so serialised commands and battle state stay small.
+      let art = gateArt.get(o);
+      if (!art) {
+        const [a, t] = Battle.label(o);
+        const [lightCol, base] =
+          o.kind === 'drain'
+            ? ['#ff7154', '#921824']
+            : o.kind === 'mage' || o.kind === 'weapon'
+              ? ['#e3acff', '#6032bb']
+              : ['eagle', 'dwarf', 'rain', 'power'].includes(o.kind) || o.v === 100
+                ? ['#ffdf78', '#91551b']
+                : ['#7ffbff', '#046686'];
+        art = { a, t, base, lightCol };
+        gateArt.set(o, art);
+      }
+      const { a, t, base, lightCol } = art;
       const lit = (g.paired && b.atUnion()) || (b.x >= 0 ? 1 : 0) === i;
       c.save();
       c.translate(x, y);
@@ -765,6 +791,11 @@ const Paint = (() => {
       }
       c.restore();
     });
+    if (g.perch) {
+      const size = Math.max(11, Math.min(unit * 0.32, h * 0.3));
+      light(W / 2, y - h + 5, size * 1.6, '#ffb145', 0.66);
+      falcon(W / 2, y - h + 5, size, 0);
+    }
     if (g.paired) {
       // A third, clearly bounded route with the exact pickup width at contact.
       const mid = W / 2,
@@ -802,6 +833,7 @@ const Paint = (() => {
   }
   function bossSheet(l) {
     if (l.tier !== 3 || l.chapter === 9) return 'horde';
+    if (l.chapter >= 70) return 'meridian';
     if (l.chapter >= 66) return 'jade';
     if (l.chapter >= 62) return 'tempest';
     if (l.chapter >= 58) return 'aurora';
@@ -902,6 +934,10 @@ const Paint = (() => {
               '#ffbc29',
               '#bc62ff',
               '#31ffc2',
+              '#ffda7d',
+              '#55dfff',
+              '#ff4218',
+              '#9854ff',
             ][l.chapter - 14] || '#ff7300';
       light(x, y - s * 0.48, s * 0.78, aura, 0.52);
     }
@@ -1239,6 +1275,10 @@ const Paint = (() => {
     ankh: 61,
     moth: 62,
     wyrm: 63,
+    falcon: 64,
+    icefall: 65,
+    cinder: 66,
+    orrery: 67,
   };
   // Hide duplicate icons only when a volley converges. Keep individual trails on
   // approach. A fixed grid bounds the cost of the closest volleys on narrow screens.
@@ -1326,6 +1366,18 @@ const Paint = (() => {
       c.lineTo(x + dx * k, y + dy * k);
     }
     if (ink) c.stroke();
+    if (n && !economy) {
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < n; i++) {
+        const v = trails[i],
+          p = v.p;
+        if (p.origin === 'hero' && specials[p.kind]) {
+          light(v.x, v.y, length * 0.8, p.color, p.u.boss ? 0.16 : 0.34);
+        }
+      }
+      c.restore();
+    }
     for (let i = 0; i < n; i++) {
       const v = trails[i];
       projectile(v.p, b, v.x, v.y, v.dx, v.dy, true);
@@ -1352,6 +1404,8 @@ const Paint = (() => {
     const special = specials[p.kind];
     if (special && p.origin === 'hero') {
       const spinning =
+        p.kind === 'icefall' ||
+        p.kind === 'cinder' ||
         p.kind === 'moth' ||
         p.kind === 'crane' ||
         p.kind === 'halo' ||
@@ -1376,7 +1430,7 @@ const Paint = (() => {
         p.kind === 'corona' ||
         p.kind === 'khopesh';
       const turn = spinning ? b.time * (p.kind === 'halo' ? 12 : 16) : Math.atan2(-dy, -dx) + Math.PI / 4;
-      if (!dense || !economy) light(x, y, size * 0.8, p.color, p.u.boss ? 0.16 : dense ? 0.34 : 0.62);
+      if (!dense) light(x, y, size * 0.8, p.color, p.u.boss ? 0.16 : 0.62);
       if (dense && size * ratio <= 72 && weaponStamp(special, turn, size, x, y)) return;
       c.save();
       c.translate(x, y);
@@ -1541,6 +1595,10 @@ const Paint = (() => {
         spark.life = spark.max = t;
         particles.push(spark);
       }
+    }
+    if (event === 'soar') {
+      ring(0, 0.813, '#82fff3', 2.2);
+      burst(0, 0.77, '#ffcb74', 22);
     }
     if (event === 'precision' || event === 'rally' || event === 'engrave') {
       ring(b.x, 0.82, '#ffc752', 2.45);
@@ -2599,6 +2657,197 @@ const Paint = (() => {
       for (let j = 0; j < 2; j++)
         oval((j - 0.5) * 0.49, -1.58, 0.135, 0.135, j < a.pulse ? '#fff5b0' : '#464d59');
       c.restore();
+    }
+    c.restore();
+  }
+  // Wing roots stay on the body while the three primary feathers fan on the upstroke.
+  function falcon(x, y, r, beat) {
+    c.save();
+    c.translate(x, y);
+    c.scale(r, r);
+    for (const side of [-1, 1]) {
+      c.save();
+      c.scale(side, 1);
+      c.rotate(-0.27 + beat * 0.31);
+      for (let i = 0; i < 3; i++) {
+        c.beginPath();
+        c.moveTo(0.04, 0.1);
+        c.quadraticCurveTo(0.49, -0.41, 1.08 - i * 0.18, -0.34 + i * 0.19);
+        c.quadraticCurveTo(0.78 - i * 0.14, -0.11 + i * 0.25, 0.09, 0.26);
+        c.closePath();
+        c.fillStyle = ['#fff6ca', '#ffbf48', '#5fe3ce'][i];
+        c.fill();
+        c.lineWidth = 0.043;
+        c.strokeStyle = '#80441a';
+        c.stroke();
+        c.rotate(0.095);
+      }
+      c.restore();
+    }
+    c.beginPath();
+    c.moveTo(0, -0.37);
+    c.lineTo(0.18, 0.09);
+    c.lineTo(0, 0.62);
+    c.lineTo(-0.18, 0.09);
+    c.closePath();
+    c.fillStyle = '#fffdcd';
+    c.fill();
+    c.strokeStyle = '#b76732';
+    c.lineWidth = 0.043;
+    c.stroke();
+    c.restore();
+  }
+  function falconWatch(b) {
+    const t = reduced.matches ? 0 : b.time,
+      x = W / 2,
+      y = H * 0.813,
+      w = half(0.813) * b.perchWidth;
+    c.save();
+    if (b.perch) {
+      const danger = b.threats.some((q) => q.life < 1.1 && Math.abs(q.x) <= q.radius + b.perchWidth);
+      const ink = danger ? '#ff785f' : b.perch.held ? '#65ffdc' : '#ffe681';
+      const d = Math.min(unit * 0.38, w * 0.55);
+      oval(x, y, w, d, ink + '30');
+      c.lineWidth = 2;
+      oval(x, y, w, d, ink, true);
+      if (b.perch.held) {
+        c.beginPath();
+        c.ellipse(x, y, w, d, 0, -Math.PI / 2, Math.PI * ((2 * b.perch.held) / b.perchHold - 0.5));
+        c.strokeStyle = '#ffffc9';
+        c.lineWidth = 5;
+        c.stroke();
+      }
+      const top = y - unit * 1.53;
+      oval(x, top, unit * 0.38, unit * 0.38, '#0b1725dc');
+      c.lineWidth = 2;
+      oval(x, top, unit * 0.38, unit * 0.38, ink, true);
+      if (danger) caption('!', x, top, unit * 0.5, unit * 0.5);
+      else falcon(x, top, unit * 0.33, Math.sin(t * 7));
+    } else {
+      const k = 1 - b.soarFlash / 0.82;
+      c.globalAlpha = Math.min(1, b.soarFlash * 4);
+      const f = reduced.matches ? 0.52 : 0.76 - k * 0.62,
+        side = reduced.matches ? 0 : Math.sin(k * 5) * 0.24;
+      const p = screenX(side, f),
+        q = screenY(f);
+      light(p, q, unit * 1.7, '#ffc549', 0.46);
+      falcon(p, q, unit * (0.65 + f), Math.sin(t * 14));
+    }
+    c.restore();
+  }
+  function meridianField(b) {
+    if (b.spellLife <= 0 && b.spellFlash <= 0) return;
+    const h = b.hero,
+      ink = World.heroes[h][7],
+      t = reduced.matches ? 0 : b.time,
+      r = unit * 0.62;
+    c.save();
+    if (h === 64) {
+      const x = screenX(b.sigilX, 0.49),
+        y = 0.49 * H;
+      const k = Math.max(0, 1 - b.spellFlash / 0.39);
+      const px = screenX(b.previousX, 0.49);
+      line(x, y, screenX(b.x, 0.79), H * 0.79, ink + 'aa', 1.8);
+      c.lineWidth = 1.6;
+      oval(x, y, r * 0.76, r * 0.29, ink, true);
+      const f = x * k + px * (1 - k),
+        v = y - Math.sin(Math.PI * k) * r * 1.2;
+      if (b.spellFlash > 0) {
+        c.beginPath();
+        c.moveTo(px, y);
+        c.quadraticCurveTo((px + x) / 2, y - 2.4 * r, x, y);
+        c.lineWidth = 3;
+        c.strokeStyle = '#ffdc78';
+        c.stroke();
+      }
+      light(f, v, r * 1.8, ink, 0.56);
+      falcon(f, v, r * 0.98, Math.sin(12 * t));
+    } else if (h === 65) {
+      for (const side of [-1, 1]) {
+        const x = screenX(side * 0.55, 0.78),
+          y = 0.78 * H,
+          d = half(0.78) * 0.21;
+        const lit = Math.abs(b.x - side * 0.55) <= 0.21;
+        oval(x, y, d, r * 0.39, ink + '50');
+        c.lineWidth = 2;
+        oval(x, y, d, r * 0.39, lit ? '#fff9ab' : ink, true);
+        const tip = screenX(side * 0.55, 0.28);
+        line(tip, 0.28 * H, x, y, ink + '77', 3);
+        for (let i = 0; i < 5; i++) {
+          const depth = 0.28 + i * 0.084,
+            a = screenX(side * 0.55, depth),
+            v = H * depth;
+          const size = (0.61 + scale(depth)) * r * (0.78 + 0.38 * b.spellFlash);
+          light(a, v, size, ink, lit ? 0.7 : 0.35);
+          c.beginPath();
+          c.moveTo(a - 0.25 * size, v);
+          c.lineTo(a + 0.08 * size, v - size);
+          c.lineTo(a + 0.29 * size, v - 0.11 * size);
+          c.lineTo(a, v + 0.05 * size);
+          c.closePath();
+          c.fillStyle = '#51cbffae';
+          c.fill();
+          c.strokeStyle = '#c9faff';
+          c.lineWidth = 1.3;
+          c.stroke();
+          line(a, v, a + 0.08 * size, v - size, '#f3ffff', 1.5);
+        }
+      }
+    } else if (h === 66) {
+      for (const sign of [-1, 1]) {
+        const a = screenX(0.46 * sign, 0.785),
+          v = H * 0.785;
+        c.lineWidth = 2;
+        oval(a, v, r, r * 0.35, b.danceSide === sign ? '#ff7432' : '#ffeba0', true);
+        starGem(a, v, r * 0.23, ink);
+      }
+      if (b.vortex > 0) {
+        c.globalAlpha = Math.min(1, b.vortex * 2);
+        for (let i = 0; i < (economy ? 2 : 4); i++) {
+          const angle = t * 5 + i * Math.PI * 0.5;
+          c.beginPath();
+          for (let j = 0; j <= 32; j++) {
+            const z = j / 32,
+              y = 0.72 - z * 0.48;
+            c.lineTo(screenX(Math.sin(angle + z * 6.28) * (0.32 + z * 0.65), y), H * y);
+          }
+          c.strokeStyle = i % 2 ? '#ffb636c9' : '#ff4400b2';
+          c.lineWidth = unit * 0.13;
+          c.stroke();
+          c.strokeStyle = '#fff0c3';
+          c.lineWidth = 1.4;
+          c.stroke();
+          const x = screenX(Math.sin(angle) * 0.92, 0.24);
+          light(x, H * 0.24, r, ink, 0.68);
+          starGem(x, H * 0.24, r * 0.23, ink);
+        }
+      }
+    } else {
+      const hit = b.spellFlash > 0;
+      const lane = hit ? b.previousX : b.sigilX;
+      const d = half(0.79) * 0.23,
+        x = screenX(lane, 0.79),
+        y = H * 0.79;
+      const py = hit ? 0.79 : 0.26 + 0.53 * (1 - b.spellTick / 1.5);
+      const px = screenX(lane, py);
+      const lit = Math.abs(b.x - lane) <= 0.23;
+      const col = lit ? '#ffe89a' : ink;
+      if (hit || b.spellHits < 5) {
+        c.lineWidth = 2;
+        oval(x, y, d, r * 0.43, col + '45');
+        oval(x, y, d, r * 0.43, col, true);
+        line(x, y, px, py * H, col + '97', 2);
+        light(px, py * H, r * 2, col, 0.52);
+        c.translate(px, py * H);
+        for (let j = 0; j < 3; j++) {
+          c.rotate(Math.PI / 3);
+          c.lineWidth = 1.7;
+          oval(0, 0, r * 1.48, r * 0.61, col, true);
+          const angle = t * 3 + j * 2;
+          starGem(Math.cos(angle) * r * 1.48, Math.sin(angle) * r * 0.61, r * 0.14, col);
+        }
+        starGem(0, 0, r * 0.5, col);
+      }
     }
     c.restore();
   }
@@ -3802,7 +4051,24 @@ const Paint = (() => {
     const sx = screenX(cast.x, 0.83),
       sy = screenY(0.83);
     c.globalAlpha = Math.min(1, (1.06 - t) * 3);
-    if (cast.hero >= 60) jadeCast(cast, t);
+    if (cast.hero >= 64) {
+      const radius = unit * (0.62 + 0.42 * t),
+        ink = cast.col;
+      c.translate(screenX(cast.x, 0.39), H * (0.49 - 0.16 * t));
+      light(0, 0, radius * 2, ink, 0.47);
+      c.rotate(t * 1.8);
+      for (let j = 0; j < 6; j++) {
+        c.rotate(Math.PI / 3);
+        c.beginPath();
+        c.arc(0, 0, radius, 0.1, 0.84);
+        c.strokeStyle = ink;
+        c.lineWidth = 2;
+        c.stroke();
+        starGem(radius, 0, radius * 0.076, ink);
+      }
+      c.rotate(-t * 1.8);
+      tile('meridian', cast.hero - 56, 0, radius * 0.72, radius * 1.44);
+    } else if (cast.hero >= 60) jadeCast(cast, t);
     else if (cast.hero >= 56) tempestCast(cast, t);
     else if (cast.hero >= 52) auroraCast(cast, t);
     else if (cast.hero >= 48) dragonCast(cast, t);
@@ -4119,7 +4385,8 @@ const Paint = (() => {
     background(b);
     if (b.iceTime > 0) frostTrail(b);
     if (b.eddy > 0 || b.reflection > 0 || b.thunder > 0) currents(b);
-    if (b.hero >= 60) jadeField(b);
+    if (b.hero >= 64) meridianField(b);
+    else if (b.hero >= 60) jadeField(b);
     else if (b.hero >= 56) tempestField(b);
     else if (b.hero >= 52) auroraField(b);
     else if (b.hero >= 48) dragonField(b);
@@ -4180,6 +4447,7 @@ const Paint = (() => {
     if (b.beacon) signal(b);
     if (b.crystal) heartDrop(b);
     if (b.lantern || b.lanternFlash > 0) lanterns(b);
+    if (b.perch || b.soarFlash > 0) falconWatch(b);
     if (b.pearl || b.pearlFlash > 0) pearlPair(b);
     if (b.star || b.starFlash > 0) shootingStar(b);
     if (b.shatter > 0 && cast) cast.age += dt * 2;

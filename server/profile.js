@@ -47,7 +47,17 @@ function openProfiles(file, options = {}) {
     db.close();
     throw err;
   }
-  const sql = (q) => db.prepare(q);
+  // Statements contain only static SQL. Bind values on each call, and keep each
+  // cache local to its database handle (all reads finish before returning).
+  const statements = new Map();
+  function sql(q) {
+    let statement = statements.get(q);
+    if (!statement) {
+      statement = db.prepare(q);
+      statements.set(q, statement);
+    }
+    return statement;
+  }
   function atomic(fn) {
     db.exec('BEGIN IMMEDIATE');
     try {

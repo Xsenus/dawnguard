@@ -27,9 +27,9 @@ const equipped = {
   ...W.fresh(),
   weapon: W.weapons.length - 1,
   rune: W.runes.length - 1,
-  engraving: 28,
+  engraving: 30,
   heart: 4,
-  hero: 63,
+  hero: 67,
 };
 const { spend } = require('./balance');
 for (let n = 1; n <= W.limit; n++) {
@@ -39,4 +39,4 @@ for (let n = 1; n <= W.limit; n++) {
   assert.equal(b.finish(equipped).first, true);
 }
 assert.equal(equipped.stars.length, W.limit);
-console.log('Full Arsenal route cleared with Jin, Sky Halberd, Discharge, Two Lights and Life from level 1.');
+console.log('Full Arsenal route cleared with Ennar, Orrery, Discharge, Solar Feather and Life from level 1.');

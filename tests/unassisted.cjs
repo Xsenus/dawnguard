@@ -6,6 +6,9 @@ const W = require('../src/world'),
   { spend, simulate } = require('./balance');
 const s = W.fresh(),
   losses = [];
+Battle.prototype.holdPerch = function () {
+  this.perch = null;
+};
 Battle.prototype.followLantern = function () {
   this.nextLantern = Infinity;
 };
@@ -24,7 +27,7 @@ for (let n = 1; n <= W.limit; n++) {
   spend(s);
   s.weapon = W.weapons.findLastIndex((w) => w[1] <= n);
   const b = simulate(n, s, true, 1 / 60);
-  assert.equal(b.unions + b.precision + b.walls + b.beacons + b.catches + b.pearls + b.lit, 0);
+  assert.equal(b.unions + b.precision + b.walls + b.beacons + b.catches + b.pearls + b.lit + b.summons, 0);
   if (b.status !== 'won') {
     losses.push(n);
     s.stars.push(1);
@@ -33,4 +36,7 @@ for (let n = 1; n <= W.limit; n++) {
   } else b.finish(s);
 }
 assert.deepEqual(losses, []);
-console.log(s.stars.length, 'campaign wins without precise gates, wall beacons, stars pearls or lanterns');
+console.log(
+  s.stars.length,
+  'campaign wins without precise gates, wall beacons, stars pearls lanterns or falcons',
+);

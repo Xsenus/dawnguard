@@ -30,7 +30,7 @@ test('version 12 logs keep original gates, loan, stars and a completed 1.14 prof
   assert.ok(W.ranked(past));
   const s = W.fresh(),
     run = Replay.create(5800, s, randomUUID());
-  assert.equal(run.v, 15);
+  assert.equal(run.v, 16);
   const old = Replay.restore({ ...run, v: 12 }, s, undefined, ['map']);
   assert.equal(old.startWeapon, 59);
   assert.equal(old.nextStar, Infinity);

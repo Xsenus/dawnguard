@@ -67,6 +67,10 @@ const Sound = (() => {
     ankh: [9.948, 0.59],
     moth: [15.377, 0.5],
     wyrm: [16.11, 0.67],
+    falcon: [12.59, 0.48],
+    icefall: [9.948, 0.64],
+    cinder: [15.377, 0.59],
+    orrery: [16.11, 0.67],
     fan: [18.25, 0.78],
     trident: [9.96, 0.97],
     glaive: [12.59, 0.66],
@@ -165,6 +169,10 @@ const Sound = (() => {
     'ankh',
     'moth',
     'wyrm',
+    'falcon',
+    'icefall',
+    'cinder',
+    'orrery',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -378,6 +386,10 @@ const Sound = (() => {
         ankh: 0.83,
         moth: 1.48,
         wyrm: 0.71,
+        falcon: 1.26,
+        icefall: 0.68,
+        cinder: 1.13,
+        orrery: 1.52,
         fan: 1.41,
         trident: 0.64,
         glaive: 1.43,
@@ -488,6 +500,10 @@ const Sound = (() => {
     ankh: 0.16,
     moth: 0.115,
     wyrm: 0.17,
+    falcon: 0.14,
+    icefall: 0.17,
+    cinder: 0.14,
+    orrery: 0.15,
     fan: 0.13,
     trident: 0.17,
     glaive: 0.15,
@@ -546,6 +562,13 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'perch':
+        play('pick', 0.3, x, 0.25, 'perch', 1.33);
+        break;
+      case 'soar':
+        play('falcon', 0.42, x, 0.12, 'soar', 0.86);
+        play('halo', 0.34, x, 0.1, 'wings', 1.22);
         break;
       case 'lantern':
         play(v < 0 ? 'pick' : 'halo', 0.34, x, 0.1, 'lantern', v < 0 ? 0.93 : 1.24);

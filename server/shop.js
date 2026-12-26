@@ -79,7 +79,17 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   ) STRICT;
   PRAGMA user_version=6;
   COMMIT;`);
-  const query = (q) => db.prepare(q);
+  // Statements contain only static SQL. Bind values on each call, and keep each
+  // cache local to its database handle (all reads finish before returning).
+  const statements = new Map();
+  function query(q) {
+    let statement = statements.get(q);
+    if (!statement) {
+      statement = db.prepare(q);
+      statements.set(q, statement);
+    }
+    return statement;
+  }
   const ledger = demo || test ? mode : 'live';
   if (query('SELECT 1 FROM orders WHERE mode<>? LIMIT 1').get(ledger))
     throw Error('Use separate DAWN_DB files for demo, test and live orders.');
