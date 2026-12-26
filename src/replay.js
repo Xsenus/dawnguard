@@ -14,10 +14,14 @@ const Replay = (({ Battle, World }) => {
     ];
   }
   function create(n, s, id) {
-    return { v: 16, n, id, setup: setup(s), steps: 0, moves: [] };
+    return { v: 17, n, id, setup: setup(s), steps: 0, moves: [] };
   }
-  function step(b, run, cast, wall = false, dawn = false) {
-    const actions = (cast ? 1 : 0) | (wall && b.canWall() ? 2 : 0) | (dawn && b.canDawn() ? 4 : 0);
+  function step(b, run, cast, wall = false, dawn = false, tide = false) {
+    const actions =
+      (cast ? 1 : 0) |
+      (wall && b.canWall() ? 2 : 0) |
+      (dawn && b.canDawn() ? 4 : 0) |
+      (tide && b.canTide() ? 8 : 0);
     const target = Math.round(b.target * 1000000);
     const prev = run.moves.at(-1);
     if (actions || target !== (prev?.[1] ?? 0)) run.moves.push([run.steps, target, actions]);
@@ -25,6 +29,7 @@ const Replay = (({ Battle, World }) => {
     if (actions & 2) b.raiseWall();
     if (cast) b.skillCast();
     if (actions & 4) b.dawnShot();
+    if (actions & 8) b.tideShot();
     b.tick(1 / 60);
     run.steps++;
   }
@@ -34,7 +39,9 @@ const Replay = (({ Battle, World }) => {
     };
     if (
       !r ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].includes(r.v) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].includes(r.v) ||
+      (r.v < 17 &&
+        (r.n > 7400 || save.hero >= 68 || save.weapon >= 76 || save.engraving > 30 || save.relic >= 74)) ||
       (r.v < 16 &&
         (r.n > 7000 || save.hero >= 64 || save.weapon >= 72 || save.engraving > 28 || save.relic >= 70)) ||
       (r.v < 15 &&
@@ -115,13 +122,14 @@ const Replay = (({ Battle, World }) => {
           Math.abs(m[1]) > 860000 ||
           !Number.isInteger(m[2]) ||
           m[2] < 0 ||
-          m[2] > (r.v < 5 ? 1 : r.v < 7 ? 3 : 7)
+          m[2] > (r.v < 5 ? 1 : r.v < 7 ? 3 : r.v < 17 ? 7 : 15)
         )
           bad();
         b.move(m[1] / 1000000);
         if (m[2] & 2 && !b.raiseWall()) bad();
         if (m[2] & 1) b.skillCast();
         if (m[2] & 4 && !b.dawnShot()) bad();
+        if (m[2] & 8 && !b.tideShot()) bad();
         at++;
       }
       b.tick(1 / 60);

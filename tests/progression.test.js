@@ -55,18 +55,18 @@ test('one best run per level, no double reward, tiebreaker favours the faster cl
 });
 test('full roster of personal records fits export limit and rejects invalid imports', () => {
   const save = World.fresh();
-  save.stars = Array(7400).fill(3);
-  save.next = 7400;
-  for (let n = 1; n <= 7400; n++)
-    save.records[n] = [World.baseScore(n, 3) + 100, 67, 75, 1000000000, 10000000];
+  save.stars = Array(7800).fill(3);
+  save.next = 7800;
+  for (let n = 1; n <= 7800; n++)
+    save.records[n] = [World.baseScore(n, 3) + 100, 71, 79, 1000000000, 10000000];
   for (let n = 2; n <= World.limit; n++) save.expeditions[n] = 3;
   const text = JSON.stringify(save);
   assert.ok(Buffer.byteLength(text) < World.saveBytes);
   assert.deepEqual(World.read(JSON.parse(text)), save);
-  assert.equal(World.rating(save).score, 3788800);
+  assert.equal(World.rating(save).score, 3993600);
   assert.equal(World.rating(save).next, undefined);
   for (const records of [
-    { 7401: [1, 1, 1, 1, 1] },
+    { 7801: [1, 1, 1, 1, 1] },
     { 3: [501, 0, 1, 2, 3] },
     { 1: [500, 0, World.weapons.length, 100, 100] },
     { 1: [500, World.heroes.length, 0, 100, 100] },
@@ -132,39 +132,41 @@ test('out-of-order background decoding cannot evict the latest battlefield', asy
   assert.ok(trial.has('ascendants'));
   assert.ok(!trial.has('mythic') && !trial.has('sentinels'));
   const weaponAtlas = (id) =>
-    id >= 72
-      ? 'meridian'
-      : id >= 68
-        ? 'jade'
-        : id >= 64
-          ? 'tempest'
-          : id >= 60
-            ? 'aurora'
-            : id >= 56
-              ? 'dragon'
-              : id >= 52
-                ? 'celestial'
-                : id >= 48
-                  ? 'solstice'
-                  : id >= 44
-                    ? 'astral'
-                    : id >= 40
-                      ? 'grove'
-                      : id >= 36
-                        ? 'verdant'
-                        : id >= 32
-                          ? 'storm'
-                          : id >= 28
-                            ? 'zenith'
-                            : id >= 24
-                              ? 'eclipse'
-                              : id >= 20
-                                ? 'ascendants'
-                                : id >= 16
-                                  ? 'sentinels'
-                                  : id >= 12
-                                    ? 'mythic'
-                                    : 'relics';
+    id >= 76
+      ? 'tides'
+      : id >= 72
+        ? 'meridian'
+        : id >= 68
+          ? 'jade'
+          : id >= 64
+            ? 'tempest'
+            : id >= 60
+              ? 'aurora'
+              : id >= 56
+                ? 'dragon'
+                : id >= 52
+                  ? 'celestial'
+                  : id >= 48
+                    ? 'solstice'
+                    : id >= 44
+                      ? 'astral'
+                      : id >= 40
+                        ? 'grove'
+                        : id >= 36
+                          ? 'verdant'
+                          : id >= 32
+                            ? 'storm'
+                            : id >= 28
+                              ? 'zenith'
+                              : id >= 24
+                                ? 'eclipse'
+                                : id >= 20
+                                  ? 'ascendants'
+                                  : id >= 16
+                                    ? 'sentinels'
+                                    : id >= 12
+                                      ? 'mythic'
+                                      : 'relics';
   const guest = World.fresh();
   for (let n = 1; n <= World.limit; n++) {
     const l = World.stage(n);
@@ -177,7 +179,7 @@ test('out-of-order background decoding cannot evict the latest battlefield', asy
       }
   }
 });
-test('sound bank covers all 76 weapons, prevents overlapping bursts and stops marching when paused', async () => {
+test('sound bank covers all 80 weapons, prevents overlapping bursts and stops marching when paused', async () => {
   const sources = [];
   const param = () => ({ setTargetAtTime() {} });
   const node = () => ({ connect() {}, disconnect() {}, gain: param(), pan: param() });

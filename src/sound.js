@@ -71,6 +71,10 @@ const Sound = (() => {
     icefall: [9.948, 0.64],
     cinder: [15.377, 0.59],
     orrery: [16.11, 0.67],
+    cutlass: [12.59, 0.48],
+    brass: [9.948, 0.64],
+    madrepore: [15.377, 0.59],
+    moonwake: [16.11, 0.67],
     fan: [18.25, 0.78],
     trident: [9.96, 0.97],
     glaive: [12.59, 0.66],
@@ -173,6 +177,10 @@ const Sound = (() => {
     'icefall',
     'cinder',
     'orrery',
+    'cutlass',
+    'brass',
+    'madrepore',
+    'moonwake',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -390,6 +398,10 @@ const Sound = (() => {
         icefall: 0.68,
         cinder: 1.13,
         orrery: 1.52,
+        cutlass: 0.83,
+        brass: 1.04,
+        madrepore: 1.42,
+        moonwake: 0.94,
         fan: 1.41,
         trident: 0.64,
         glaive: 1.43,
@@ -504,6 +516,10 @@ const Sound = (() => {
     icefall: 0.17,
     cinder: 0.14,
     orrery: 0.15,
+    cutlass: 0.13,
+    brass: 0.19,
+    madrepore: 0.14,
+    moonwake: 0.14,
     fan: 0.13,
     trident: 0.17,
     glaive: 0.15,
@@ -562,6 +578,16 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'tideReady':
+        play('pick', 0.3, x, 0.25, 'tideReady', 0.76);
+        break;
+      case 'tide':
+        play('moonwake', 0.54, x, 0.12, 'surf', 0.69);
+        play('halo', 0.4, x, 0.1, 'crests', 1.42);
+        break;
+      case 'ebb':
+        play('cutlass', 0.46, x, 0.12, 'ebb', 0.68);
         break;
       case 'perch':
         play('pick', 0.3, x, 0.25, 'perch', 1.33);

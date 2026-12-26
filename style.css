@@ -3209,6 +3209,11 @@ body.low #modal {
 @media (max-height: 490px) {
   #arena.gate-message:not(.duel) #loot { top: 54%; }
 }
+.sprite.tides, .face.tides {
+  background-image: url('assets/tides.webp');
+  background-size: 400% 400%;
+}
+.face.tides { border:0;box-shadow:none;border-radius:50%; }
 .sprite.meridian, .face.meridian {
   background-image: url('assets/meridian.webp');
   background-size: 400% 400%;
@@ -3287,3 +3292,36 @@ body.low #modal {
 .order-row span { grid-column: 1 / -1; color: #d3cebc; font-size: 14px; }
 .order-row .order-paid { color: #9de9ba; }
 .order-row .order-pending { color: #ffd688; }
+#tide {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: clamp(110px, 22vh, 185px);
+  z-index: 4;
+  width: clamp(74px, 9.5vh, 98px);
+  aspect-ratio: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1px;
+  color: #b7fcff;
+  font: 600 clamp(12px, 1.65vh, 16px)/1.08 system-ui, sans-serif;
+  border: 1px solid #a8eddc;
+  border-radius: 50%;
+  background: radial-gradient(circle, #126277 2%, #02262f 62%, transparent 64%),
+    conic-gradient(currentColor var(--remaining), #0c2123 0);
+  text-shadow: 0 1px 3px #001821;
+  box-shadow: 0 3px 14px #000b, 0 0 18px #25e3ef43;
+  touch-action: manipulation;
+}
+#tide svg { width: 40%; }
+#tide span { font-size: .9em; font-variant-numeric: tabular-nums; }
+#tide.crest {
+  border-color: #fff3b7;
+  color: #ffe599;
+  box-shadow: 0 3px 14px #000b, 0 0 22px #55fafaab;
+}
+#tide:active { transform: scale(.96); }
+#tide[hidden] { display: none; }
+@media (max-height: 480px) {
+  #tide { bottom: 86px; width: 65px; font-size: 11px; }
+}

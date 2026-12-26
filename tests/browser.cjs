@@ -89,7 +89,7 @@ async function main() {
     assert.equal(await a.p.locator('.weapons button').count(), 1);
     await a.p.click('[data-act=kitFilter][data-id="2"]');
     assert.equal(await a.p.locator('.weapons button').count(), 4);
-    await a.p.click('[data-act=inspect][data-id="75"]');
+    await a.p.click('[data-act=inspect][data-id="79"]');
     await a.snap('latest');
     await a.click('train');
     await a.wait('#arena:not([hidden])');
@@ -109,7 +109,7 @@ async function main() {
     await a.wait('[data-act=returnKit]');
     assert.equal(await a.p.textContent('#modalTitle'), 'Тренировка завершена');
     await a.click('returnKit');
-    assert.match(await a.p.textContent('#paper .details'), /Скипетр планет/);
+    assert.match(await a.p.textContent('#paper .details'), /Серп новолуния/);
     await a.click('close');
     assert.deepEqual(await guest(), baseline);
     console.log('Locked weapon trial left guest progress and checkpoint intact');
@@ -341,7 +341,7 @@ async function main() {
     // Training a locked hero must not replace the real cloud checkpoint.
     await b.click('heroes');
     await b.p.tap('[data-act=kitFilter][data-id="2"]');
-    await b.p.tap('[data-act=inspect][data-id="67"]');
+    await b.p.tap('[data-act=inspect][data-id="71"]');
     await b.snap('heroes');
     await b.click('train');
     await b.wait('#arena:not([hidden])');
@@ -513,13 +513,13 @@ async function main() {
     assert.equal((await a.me()).state.banner, 3);
     await b.click('heroes');
     await b.p.tap('[data-act=kitFilter][data-id="2"]');
-    await b.p.tap('[data-act=inspect][data-id="67"]');
+    await b.p.tap('[data-act=inspect][data-id="71"]');
     b.p.once('dialog', (d) => d.accept());
     await b.click('equip');
     await b.state('online');
     await b.click('weapons');
     await b.click('seals');
-    await b.p.locator('[data-act=inspectSeal][data-id="30"]').evaluate((n) => n.click());
+    await b.p.locator('[data-act=inspectSeal][data-id="32"]').evaluate((n) => n.click());
     await b.click('engraving');
     await b.state('online');
     await b.click('hearts');
@@ -529,8 +529,8 @@ async function main() {
     await b.state('online');
     const equipped = (await a.me()).state;
     assert.equal(equipped.heart, 4);
-    assert.equal(equipped.hero, 67);
-    assert.equal(equipped.engraving, 30);
+    assert.equal(equipped.hero, 71);
+    assert.equal(equipped.engraving, 32);
     await b.click('rankedKit');
     await b.state('online');
     assert.equal((await a.me()).state.banner, 3);
@@ -539,8 +539,8 @@ async function main() {
     assert.equal((await a.me()).state.engraving, 0);
     console.log('Early hero and engraving sync, return to ranked equipment passed');
     await b.click('map');
-    await b.p.selectOption('#regionJump', '73');
-    await b.p.locator('[data-act=pickLevel][data-id="7400"]').evaluate((n) => n.click());
+    await b.p.selectOption('#regionJump', '77');
+    await b.p.locator('[data-act=pickLevel][data-id="7800"]').evaluate((n) => n.click());
     await b.p.waitForTimeout(2800);
     await b.snap('expedition');
     await b.start();
@@ -548,11 +548,11 @@ async function main() {
     await b.click('pause');
     await b.state('online');
     const trial = await b.me();
-    assert.equal(trial.checkpoint.n, 7400);
+    assert.equal(trial.checkpoint.n, 7800);
     assert.equal(trial.state.next, 2);
     assert.equal(trial.score, best);
     await b.click('home');
-    console.log('All demo purchases, cross-device ownership and level 7400 expedition passed');
+    console.log('All demo purchases, cross-device ownership and level 7800 expedition passed');
     await b.click('account');
     await b.click('logout');
     await b.state('guest');

@@ -42,12 +42,13 @@ const Paint = (() => {
     'tempest',
     'jade',
     'meridian',
+    'tides',
   ];
   const heroSheet = (id) => editions[id >> 2];
   const heroCell = (id) => (id >= 8 ? 4 + (id % 4) : id >= 4 ? id - 4 : id + 12);
   const weaponSheet = (id) => (id >= 12 ? editions[(id - 8) >> 2] : 'relics');
   // Match the exact loan, hero and gate rolls for this battle, including older checkpoints.
-  function sheets(level, save = {}, version = 16, practice = false) {
+  function sheets(level, save = {}, version = 17, practice = false) {
     const l = World.stage(level);
     const weapon = level > save.next ? World.expedition(level, version).weapon : save.weapon;
     const requested = new Set([
@@ -63,7 +64,7 @@ const Paint = (() => {
       }
     return requested;
   }
-  async function prepare(level, save = {}, version = 16, practice = false) {
+  async function prepare(level, save = {}, version = 17, practice = false) {
     const request = ++generation;
     const requested = sheets(level, save, version, practice);
     await Promise.all([...requested].map(load));
@@ -257,6 +258,10 @@ const Paint = (() => {
             '#b7f9ff',
             '#ff8952',
             '#ddaeff',
+            '#fcfeca',
+            '#ffbe65',
+            '#ff94e9',
+            '#b6edff',
           ][ch - 10]
         : ch === 4
           ? '#e1faff'
@@ -264,10 +269,10 @@ const Paint = (() => {
             ? '#aeff82'
             : '#ffd788';
 
-    const starlight = [45, 46, 48, 49, 53, 58, 60, 61, 62, 65, 67, 68, 73].includes(ch);
+    const starlight = [45, 46, 48, 49, 53, 58, 60, 61, 62, 65, 67, 68, 73, 77].includes(ch);
     const falling = [
       1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33, 34, 35, 37, 40, 41, 43, 45, 47, 48, 51, 52, 54, 56,
-      58, 59, 64, 65, 66, 69, 70, 71,
+      58, 59, 64, 65, 66, 69, 70, 71, 75,
     ].includes(ch);
     const diamond =
       ch === 70 ||
@@ -369,12 +374,18 @@ const Paint = (() => {
           c.lineTo(cx - r * 2, cy + r * 8);
           c.closePath();
         } else if (l.chapter === 33) c.rect(cx, cy, 1, r * 6);
-        else if (l.chapter === 30 || l.chapter === 38 || l.chapter === 50) {
+        else if (
+          l.chapter === 30 ||
+          l.chapter === 38 ||
+          l.chapter === 50 ||
+          l.chapter === 74 ||
+          l.chapter === 76
+        ) {
           c.moveTo(cx + r * 2, cy);
           c.arc(cx, cy, r * 2, 0, Math.PI * 2);
         } else c.rect(cx - r * 0.8, cy - r * 0.8, r * 1.6, r * 1.6);
       }
-      if (l.chapter === 30 || l.chapter === 38 || l.chapter === 50) {
+      if (l.chapter === 30 || l.chapter === 38 || l.chapter === 50 || l.chapter === 74 || l.chapter === 76) {
         c.strokeStyle = c.fillStyle;
         c.lineWidth = 1;
         c.stroke();
@@ -402,6 +413,7 @@ const Paint = (() => {
     tempest: 256,
     jade: 272,
     meridian: 288,
+    tides: 304,
   };
   // Most soldiers occupy a small number of physical pixels. Cache one
   // antialiased raster per size band and draw it at native scale on the hot path.
@@ -791,6 +803,26 @@ const Paint = (() => {
       }
       c.restore();
     });
+    if (g.tidal) {
+      c.save();
+      const rr = Math.min(h * 0.33, unit * 0.38);
+      c.translate(W / 2, y - h * 0.72);
+      light(0, 0, rr * 2.15, '#2bfaff', 0.65);
+      oval(0, 0, rr, rr, '#074654');
+      c.lineWidth = 1.5;
+      oval(0, 0, rr, rr, '#9bfff9', true);
+      c.scale(rr / 20, rr / 20);
+      for (let j = 0; j < 3; j++) {
+        c.beginPath();
+        c.moveTo(-14, -4);
+        c.bezierCurveTo(-3, -13, 1, 3, 14, -5);
+        c.strokeStyle = j ? '#59eadc' : '#f6fff4';
+        c.lineWidth = 3;
+        c.stroke();
+        c.translate(0, 5);
+      }
+      c.restore();
+    }
     if (g.perch) {
       const size = Math.max(11, Math.min(unit * 0.32, h * 0.3));
       light(W / 2, y - h + 5, size * 1.6, '#ffb145', 0.66);
@@ -833,6 +865,7 @@ const Paint = (() => {
   }
   function bossSheet(l) {
     if (l.tier !== 3 || l.chapter === 9) return 'horde';
+    if (l.chapter >= 74) return 'tides';
     if (l.chapter >= 70) return 'meridian';
     if (l.chapter >= 66) return 'jade';
     if (l.chapter >= 62) return 'tempest';
@@ -938,6 +971,10 @@ const Paint = (() => {
               '#55dfff',
               '#ff4218',
               '#9854ff',
+              '#38ffd2',
+              '#ffb42c',
+              '#ff308d',
+              '#399fff',
             ][l.chapter - 14] || '#ff7300';
       light(x, y - s * 0.48, s * 0.78, aura, 0.52);
     }
@@ -1279,6 +1316,10 @@ const Paint = (() => {
     icefall: 65,
     cinder: 66,
     orrery: 67,
+    cutlass: 68,
+    brass: 69,
+    madrepore: 70,
+    moonwake: 71,
   };
   // Hide duplicate icons only when a volley converges. Keep individual trails on
   // approach. A fixed grid bounds the cost of the closest volleys on narrow screens.
@@ -1404,6 +1445,8 @@ const Paint = (() => {
     const special = specials[p.kind];
     if (special && p.origin === 'hero') {
       const spinning =
+        p.kind === 'moonwake' ||
+        p.kind === 'brass' ||
         p.kind === 'icefall' ||
         p.kind === 'cinder' ||
         p.kind === 'moth' ||
@@ -2695,6 +2738,169 @@ const Paint = (() => {
     c.strokeStyle = '#b76732';
     c.lineWidth = 0.043;
     c.stroke();
+    c.restore();
+  }
+  function tidalWave(b) {
+    const t = 1 - b.tideFlash / 0.78;
+    const depth = reduced.matches ? 0.68 : 0.83 - 0.68 * (1 - (1 - t) ** 2);
+    const y = screenY(depth),
+      w = half(depth) * 1.12,
+      h = unit * (b.crest ? 1.13 : 0.64);
+    c.save();
+    c.translate(W / 2, y);
+    c.globalAlpha = Math.min(1, (1 - t) * 2.5);
+    const surf = c.createLinearGradient(0, -h, 0, h * 0.95);
+    surf.addColorStop(0, '#eaffff');
+    surf.addColorStop(0.24, '#47faffce');
+    surf.addColorStop(0.56, b.crest ? '#009bf9bc' : '#00e7c37a');
+    surf.addColorStop(1, '#06459500');
+    for (let j = 0; j < 3; j++) {
+      c.beginPath();
+      for (let i = 0; i <= 42; i++) {
+        const f = i / 21 - 1;
+        const dy =
+          h * (0.18 * Math.sin(f * 11 + j - t * 12) + 0.07 * Math.sin(f * 33 + t * 17) + 0.47 * f * f - 0.64);
+        c.lineTo(w * f, dy);
+      }
+      c.lineWidth = j ? 1.4 : 3;
+      c.strokeStyle = j ? '#a1faffaf' : '#eaffff';
+      c.stroke();
+      if (!j) {
+        c.lineTo(w, h);
+        c.lineTo(-w, h);
+        c.closePath();
+        c.fillStyle = surf;
+        c.fill();
+      }
+      c.translate(0, h * 0.24);
+    }
+    if (!economy && !reduced.matches) {
+      c.fillStyle = '#edffff';
+      c.beginPath();
+      for (let j = 0; j < 52; j++) {
+        const x = Math.sin(j * 1.6) * w;
+        c.rect(x, -h * (1.04 + 0.9 * Math.abs(Math.sin(j * 376.2 + t * 5))), 2 + (j % 3), 2 + (j % 3));
+      }
+      c.fill();
+    }
+    c.restore();
+  }
+  function seaField(b) {
+    if (b.spellLife <= 0) return;
+    const ink = World.heroes[b.hero][7],
+      x = screenX(b.x, 0.81),
+      y = H * 0.81;
+    const pulse = b.spellFlash / 0.32,
+      t = reduced.matches ? 0 : b.time;
+    const r = unit;
+    c.save();
+    if (b.hero === 68) {
+      const end = screenX(b.sigilX, 0.31),
+        top = H * 0.31;
+      const stretched = Math.abs(b.x - b.sigilX) >= 0.48,
+        hue = stretched ? '#faffc4' : ink;
+      c.beginPath();
+      c.moveTo(screenX(b.x, 0.21), H * 0.21);
+      c.lineTo(screenX(b.sigilX, 0.21), H * 0.21);
+      c.lineTo(screenX(b.sigilX, 0.81), y);
+      c.lineTo(x, y);
+      c.fillStyle = hue + '28';
+      c.fill();
+      c.translate(x, y);
+      c.rotate(Math.atan2(top - y, end - x));
+      const d = Math.hypot(end - x, top - y);
+      line(0, 0, d, 0, '#12343f', 5);
+      c.lineWidth = 2;
+      c.strokeStyle = hue;
+      c.beginPath();
+      for (let i = 0; i < d; i += 12) {
+        c.moveTo(i + 8, 0);
+        c.ellipse(i, 0, 8, 3, 0, 0, Math.PI * 2);
+      }
+      c.stroke();
+      c.translate(d, 0);
+      c.rotate(Math.PI * 0.5);
+      c.scale(r / 46, r / 46);
+      light(0, 0, 55, ink, 0.68);
+      c.lineCap = 'round';
+      line(0, -19, 0, 21, hue, 4);
+      line(-12, -7, 12, -7, hue, 4);
+      oval(0, -24, 5, 5, hue, true);
+      c.beginPath();
+      c.arc(0, 0, 21, 0.22, Math.PI - 0.22);
+      c.stroke();
+      for (const q of [-1, 1]) line(q * 21, 5, q * 11, 12, hue, 4);
+    } else if (b.hero === 69) {
+      const hue = b.bellEcho ? '#fffbd1' : ink;
+      c.lineWidth = 2;
+      for (let i = 0; i < 4; i++) {
+        const f = (Math.max(0, 1 - b.spellTick) + i * 0.25) % 1;
+        c.globalAlpha = 0.88 * (1 - f);
+        oval(x, y - f * H * 0.62, r * (0.83 + f * 3), r * (0.3 + f * 0.42), hue, true);
+      }
+      c.globalAlpha = 1;
+      light(x, y - r * 0.94, r * 1.86, hue, 0.24 + pulse * 0.54);
+      c.translate(x, y - r * 0.9);
+      const n = 10;
+      for (let i = 0; i < n; i++) {
+        c.rotate((Math.PI * 2) / n);
+        c.beginPath();
+        c.arc(0, 0, r * (1.28 + 0.18 * pulse), 0, 0.46);
+        c.strokeStyle = hue;
+        c.lineWidth = b.bellEcho ? 4 : 2;
+        c.stroke();
+        starGem(r * (1.28 + 0.18 * pulse), 0, r * 0.075, hue);
+      }
+    } else if (b.hero === 70) {
+      for (const center of b.coral) {
+        const w = half(0.76) * 0.29;
+        const base = screenX(center, 0.76);
+        c.lineWidth = 2;
+        oval(base, H * 0.76, w, r * 0.19, '#ff497b47');
+        oval(base, H * 0.76, w, r * 0.19, '#ffabde', true);
+        for (let i = 0; i < (economy ? 4 : 7); i++) {
+          const depth = 0.72 - i * 0.068;
+          const dx = screenX(center + (i % 2 ? 0.18 : -0.18), depth),
+            dy = screenY(depth);
+          const len = r * scale(depth) * (0.74 + 0.28 * Math.sin(i + center * 4) + 0.18 * pulse);
+          c.save();
+          c.translate(dx, dy);
+          c.scale(len / 30, len / 30);
+          c.rotate(Math.sin(i + t * 2) * 0.12);
+          c.lineCap = 'round';
+          line(0, 0, 0, -28, '#ff3e86', 5);
+          for (const j of [-1, 1]) {
+            const yy = -10 - ((i + j + 3) % 3) * 4;
+            line(0, yy, j * 9, yy - 5, '#ff72bc', 4);
+            line(j * 9, yy - 5, j * 11, yy - 14, '#ffc1f1', 3);
+          }
+          starGem(0, -29, 4, '#fffada');
+          c.restore();
+        }
+      }
+    } else {
+      const k = Math.max(0, b.spellTick) / 1.4;
+      const align = Math.abs(b.x) <= 0.2;
+      const tint = align ? '#fff2b0' : ink;
+      c.lineWidth = 2;
+      oval(W / 2, y, half(0.81) * 0.2, r * 0.22, tint + '49');
+      oval(W / 2, y, half(0.81) * 0.2, r * 0.22, tint, true);
+      const top = H * 0.37;
+      for (const q of [-1, 1]) {
+        const dx = W / 2 + q * half(0.54) * k * 0.84,
+          dy = top + Math.sin(k * Math.PI) * r * 0.38 * q;
+        line(dx, dy, W / 2 + q * half(0.81) * 0.2, y, tint + '85', 1.8);
+        light(dx, dy, r * 1.27, tint, 0.68);
+        oval(dx, dy, r * 0.5, r * 0.5, tint);
+        oval(dx + q * r * 0.14, dy - r * 0.064, r * 0.45, r * 0.45, '#1b2461');
+        for (let i = 0; i < 6; i++)
+          starGem(dx + r * 0.75 * Math.sin(t + i), dy + r * 0.75 * Math.cos(t + i), r * 0.045, tint);
+      }
+      if (pulse > 0) {
+        light(W / 2, top, r * 2.5, tint, pulse * 0.8);
+        starGem(W / 2, top, pulse * r * 0.64, tint);
+      }
+    }
     c.restore();
   }
   function falconWatch(b) {
@@ -4067,7 +4273,7 @@ const Paint = (() => {
         starGem(radius, 0, radius * 0.076, ink);
       }
       c.rotate(-t * 1.8);
-      tile('meridian', cast.hero - 56, 0, radius * 0.72, radius * 1.44);
+      tile(cast.hero >= 68 ? 'tides' : 'meridian', 8 + (cast.hero % 4), 0, radius * 0.72, radius * 1.44);
     } else if (cast.hero >= 60) jadeCast(cast, t);
     else if (cast.hero >= 56) tempestCast(cast, t);
     else if (cast.hero >= 52) auroraCast(cast, t);
@@ -4385,13 +4591,15 @@ const Paint = (() => {
     background(b);
     if (b.iceTime > 0) frostTrail(b);
     if (b.eddy > 0 || b.reflection > 0 || b.thunder > 0) currents(b);
-    if (b.hero >= 64) meridianField(b);
+    if (b.hero >= 68) seaField(b);
+    else if (b.hero >= 64) meridianField(b);
     else if (b.hero >= 60) jadeField(b);
     else if (b.hero >= 56) tempestField(b);
     else if (b.hero >= 52) auroraField(b);
     else if (b.hero >= 48) dragonField(b);
     else if (b.hero >= 44) celestialField(b);
     else if (b.hero >= 40) solsticeField(b);
+    if (b.tideFlash > 0) tidalWave(b);
     for (const a of b.threats) threat(a, b);
     aftermath(dt);
     const still = reduced.matches;

@@ -27,7 +27,10 @@ for (let n = 1; n <= W.limit; n++) {
   spend(s);
   s.weapon = W.weapons.findLastIndex((w) => w[1] <= n);
   const b = simulate(n, s, true, 1 / 60);
-  assert.equal(b.unions + b.precision + b.walls + b.beacons + b.catches + b.pearls + b.lit + b.summons, 0);
+  assert.equal(
+    b.unions + b.precision + b.walls + b.beacons + b.catches + b.pearls + b.lit + b.summons + b.surges,
+    0,
+  );
   if (b.status !== 'won') {
     losses.push(n);
     s.stars.push(1);
@@ -38,5 +41,5 @@ for (let n = 1; n <= W.limit; n++) {
 assert.deepEqual(losses, []);
 console.log(
   s.stars.length,
-  'campaign wins without precise gates, wall beacons, stars pearls lanterns or falcons',
+  'campaign wins without precise gates, wall beacons, stars pearls lanterns falcons or tides',
 );
