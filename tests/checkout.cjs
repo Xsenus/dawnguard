@@ -82,6 +82,8 @@ async function test() {
         await page.click('.offers [data-act=order][data-id="1"]');
         assert.match(await page.textContent('#orderLimit'), /125 ₽.*74 ₽/);
         assert.match(await page.textContent('#budgetLeft'), /99 ₽/);
+        assert.equal(await page.locator('.order-choice').count(), 0);
+        assert.match(await page.textContent('#withinLimit'), /79 ₽.*75/);
         assert.equal(await page.locator('#purchase').count(), 0);
         if (process.env.SCREENSHOTS)
           await page.screenshot({ path: process.env.SCREENSHOTS + '/blocked.jpg', quality: 92 });

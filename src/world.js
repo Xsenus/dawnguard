@@ -2345,6 +2345,9 @@ const World = (() => {
     stats.wins >= adWins(stars) &&
     now - stats.last >= adInterval(stars) &&
     (adDay(stats.last) !== adDay(now) || (stats.shown || 0) < dailyAds(stars, stats.oneAd));
+  // The campaign awards a break once, at the same time as the first-clear reward.
+  const bossQuietHours = (level, first) =>
+    first && level > 0 && level % 10 === 0 ? (level % 100 === 0 ? 24 : 1) : 0;
   const adBreak = (n) => n > 0 && n < limit && n % 10 !== 0 && (n + 1) % 10 !== 0;
   const products = [
     ['ads', 'Тихий поход', 'Отключить рекламные паузы', 99, 150],
@@ -2854,6 +2857,7 @@ const World = (() => {
     dailyAds,
     adDay,
     adBreak,
+    bossQuietHours,
     engravings,
     dueAd,
     adShown,

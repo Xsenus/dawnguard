@@ -52,3 +52,89 @@ test('a sponsor card starts a full week of quiet across devices with no stored w
   assert.ok(shop.claim(id));
   assert.equal(shop.quietUntil(id), deadline);
 });
+test('a spending ceiling shows a later affordable tier or free gear without repricing a pending order', (t) => {
+  const { id, shop, profile } = ledger(t);
+  const quote = shop.configure(id, { ...settings, perOrder: 100 }).upcoming;
+  assert.equal(quote.map.price, 159);
+  assert.deepEqual(quote.map.withinLimit, { goal: 75, remaining: 75, byLevel: false, price: 79 });
+  assert.equal(quote.guild.withinLimit.price, 79);
+  assert.equal(quote.arms.withinLimit.goal, 1000);
+  assert.equal(quote.heroes.withinLimit.price, 89);
+  assert.equal(quote.ads.withinLimit, undefined);
+  const pending = shop.checkout(profile, 'hearts');
+  const limited = shop.configure(id, { ...settings, revision: 1, perOrder: null, budget: 89 }).upcoming;
+  assert.equal(limited.hearts, undefined);
+  assert.equal(limited.arms.withinLimit.free, 'arms');
+  assert.equal(limited.guild.withinLimit.free, 'heroes');
+  assert.equal(limited.map.withinLimit.goal, 100);
+  assert.equal(limited.ads.withinLimit.goal, 150);
+  assert.equal(shop.checkout(profile, 'hearts', null, 89, pending.invoice).invoice, pending.invoice);
+});
+test('a verified first boss win removes ad pressure for an hour, repeats cannot extend it', async (t) => {
+  const W = require('../src/world'),
+    Battle = require('../src/battle'),
+    Replay = require('../src/replay');
+  const { randomUUID } = require('node:crypto');
+  let now = Date.UTC(2026, 1, 7);
+  t.mock.method(Date, 'now', () => now);
+  const db = openProfiles(':memory:', { env: { DAWN_PAY_MODE: 'demo' } });
+  t.after(() => db.close());
+  const s = { ...W.fresh(), stars: Array(9).fill(1), levels: W.upgrades.map((u) => u[3]) };
+  const player = db.register('Hero', 'hero', 'x', 'y', s);
+  const win = async () => {
+    const { revision, state } = db.profile(player);
+    const b = new Battle(10, state),
+      run = Replay.create(10, state, randomUUID());
+    while (b.status === 'battle' && run.steps < 7200) Replay.step(b, run, b.skill <= 0);
+    assert.equal(b.status, 'won');
+    return db.apply(player, { player, revision, id: run.id, type: 'fight', run });
+  };
+  for (let i = 0; i < 4; i++) db.shop.victory(player, s);
+  assert.ok(db.shop.due(player));
+  const p = await win();
+  assert.equal(p.adDue, false);
+  assert.equal(db.shop.claim(player), null);
+  const until = now + 3600000;
+  assert.equal(db.shop.options(player).quietUntil, until);
+  now += 60000;
+  await win();
+  assert.equal(db.shop.quietUntil(player), until);
+  assert.equal(db.shop.options(player).adStats.wins, 0);
+  assert.equal(W.bossQuietHours(99, true), 0);
+  assert.equal(W.bossQuietHours(100, false), 0);
+  db.shop.victory(player, p.state, 100, true);
+  assert.equal(db.shop.quietUntil(player), now + 86400000);
+  db.shop.victory(player, p.state, 110, true);
+  assert.equal(db.shop.quietUntil(player), now + 86400000);
+});
+test('cached quotes follow a second server after a campaign victory', async (t) => {
+  const W = require('../src/world'),
+    Battle = require('../src/battle'),
+    Replay = require('../src/replay');
+  const { randomUUID } = require('node:crypto'),
+    fs = require('node:fs'),
+    path = require('node:path');
+  const folder = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'dawn-tier-'));
+  const open = () => openProfiles(path.join(folder, 'db.sqlite'), { env: { DAWN_PAY_MODE: 'demo' } });
+  const a = open(),
+    b = open();
+  t.after(() => {
+    a.close();
+    b.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+  });
+  const player = a.register('Player', 'player', 'x', 'y', {
+    ...W.fresh(),
+    stars: Array(24).fill(1),
+    levels: W.upgrades.map((u) => u[3]),
+  });
+  assert.equal(a.shop.options(player).products[1][3], 199);
+  const { state, revision } = b.profile(player);
+  const battle = new Battle(25, state),
+    run = Replay.create(25, state, randomUUID());
+  while (battle.status === 'battle' && run.steps < 7200) Replay.step(battle, run, battle.skill <= 0);
+  assert.equal(battle.status, 'won');
+  await b.apply(player, { player, revision, id: run.id, type: 'fight', run });
+  assert.equal(a.shop.options(player).products[1][3], 159);
+  assert.throws(() => a.shop.checkout(a.profile(player), 'map', null, 199, null), { code: 'price' });
+});

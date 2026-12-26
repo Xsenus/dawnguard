@@ -184,8 +184,10 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     return options(id);
   }
   // Count only verified campaign wins, in the same transaction as the reward.
-  function victory(id, state) {
+  function victory(id, state, level = 0, first = false) {
     if (!ad || World.access(state, rights(id), 'ads')) return;
+    const hours = World.bossQuietHours(level, first);
+    if (hours) return extendQuiet(id, Date.now() + hours * 3600000);
     if (quietUntil(id) > Date.now()) return;
     query('INSERT INTO ad_pacing VALUES(?,1,0) ON CONFLICT(player) DO UPDATE SET wins=min(wins+1,?)').run(
       id,
@@ -213,7 +215,24 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     query(
       'SELECT wins,last,COALESCE(shown,0) as shown, COALESCE(until_ms,0) AS until_ms,COALESCE(one_ad,0) AS oneAd FROM ad_pacing LEFT JOIN ad_daily USING(player) LEFT JOIN ad_quiet USING(player) LEFT JOIN shop_settings USING(player) WHERE player=?',
     ).get(id);
-  const savedState = (id) => JSON.parse(query('SELECT state FROM campaigns WHERE player=?').get(id).state);
+  // A shop visit needs only milestones. Do not retain records, credentials, rights
+  // or settings. Recheck the revision even for changes committed by other processes.
+  const milestones = new Map();
+  function savedState(id) {
+    const row = query('SELECT revision FROM players WHERE id=?').get(id);
+    if (!row) fail(401, 'login');
+    const hit = milestones.get(id);
+    if (hit?.revision === row.revision) return hit.progress;
+    const full = query('SELECT revision,c.state FROM players JOIN campaigns c ON c.player=id WHERE id=?').get(
+      id,
+    );
+    if (!full) fail(401, 'login');
+    const { next, stars } = JSON.parse(full.state);
+    const progress = { next, stars };
+    if (milestones.size >= 32) milestones.delete(milestones.keys().next().value);
+    milestones.set(id, { revision: full.revision, progress });
+    return progress;
+  }
   function due(id, state) {
     if (!ad || !id) return false;
     const stat = pacing(id);
@@ -226,8 +245,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   function canShow(id, state) {
     if (!ad) return false;
     if (!id) return true;
-    const profile = state || query('SELECT state FROM campaigns WHERE player=?').get(id);
-    return !!profile && !World.access(state || JSON.parse(profile.state), rights(id), 'ads');
+    return !World.access(state || savedState(id), rights(id), 'ads');
   }
   function claim(id) {
     if (!ad) return null;
@@ -339,10 +357,12 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   }
   // Show the next strictly cheaper milestone, including partner credit. A pending
   // invoice is fixed. Never advertise that it can be repriced by playing another round.
-  function upcoming(id, state, products, orders) {
+  function upcoming(id, state, products, orders, limits) {
     if (!id || !enabled) return {};
     const paid = orders.filter((o) => o.status === 'paid').map((o) => o.sku);
     const offers = {};
+    // Project the same catalogue used by checkout. Pending prices stay fixed.
+    const cap = Math.min(limits.available ?? Infinity, limits.perOrder ?? Infinity);
     const stars = World.starsOf(state),
       completed = state.stars.length;
     const gear = [
@@ -370,15 +390,23 @@ function setup(db, atomic, fail, { env = {}, origin }) {
         const future = { next: byLevel ? goal + 1 : state.next, stars: Array(goal).fill(1) };
         const free = parts.filter((key) => World.access(future, paid, key));
         if (free.length) {
-          offers[sku] = { goal, remaining: goal - have, byLevel, free: free[0] };
+          const offer = { goal, remaining: goal - have, byLevel, free: free[0] };
+          if (!offers[sku]) offers[sku] = offer;
+          else offers[sku].withinLimit = offer;
           break;
         }
         const key = Number(byLevel) + ':' + goal;
         if (!prices.has(key)) prices.set(key, catalog(id, future, orders));
         const price = prices.get(key)[i][3];
         if (price < current) {
-          offers[sku] = { goal, remaining: goal - have, byLevel, price };
-          break;
+          const offer = { goal, remaining: goal - have, byLevel, price };
+          if (!offers[sku]) {
+            offers[sku] = offer;
+            if (price <= cap) break;
+          } else if (price <= cap) {
+            offers[sku].withinLimit = offer;
+            break;
+          }
         }
       }
     }
@@ -392,7 +420,8 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       : [];
     const state = id ? savedState(id) : null,
       orders = id ? activeOrders(id) : [],
-      products = catalog(id, state, orders);
+      products = catalog(id, state, orders),
+      prefs = id ? limits(id) : null;
     return {
       mode,
       enabled,
@@ -401,10 +430,10 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       terms,
       privacy,
       history,
-      limits: id ? limits(id) : null,
+      limits: prefs,
       ad: canShow(id, state) ? ad : null,
       products,
-      upcoming: upcoming(id, state, products, orders),
+      upcoming: upcoming(id, state, products, orders, prefs),
       adStats: id && ad ? pacing(id) || { wins: 0, last: 0, shown: 0 } : null,
       quietUntil: id && ad ? quietUntil(id) : 0,
     };

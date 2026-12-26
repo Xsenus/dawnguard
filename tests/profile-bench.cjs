@@ -92,6 +92,24 @@ async function batch(index) {
     db.close();
   }
 }
+function shopRead(api) {
+  const db = api.openProfiles(':memory:', { env: { DAWN_PAY_MODE: 'demo' } });
+  try {
+    const player = db.register('Test', 'test', 'x', 'y', data);
+    const reference = db.shop.options(player);
+    const samples = [];
+    for (let i = 0; i < 17; i++) {
+      const start = performance.now();
+      const options = db.shop.options(player);
+      const elapsed = performance.now() - start;
+      assert.deepEqual(options, reference);
+      if (i > 1) samples.push(elapsed);
+    }
+    return samples.sort((a, b) => a - b)[7];
+  } finally {
+    db.close();
+  }
+}
 (async () => {
   console.log(
     'SQLite WAL bytes for ten checkpoints, v1.20.0 and current',
@@ -105,6 +123,11 @@ async function batch(index) {
       list.sort((a, b) => a - b);
       return (list[8] + list[9]) / 2;
     }),
+  );
+  console.log(
+    'Repeated shop read on mature profile ms, v1.20.0 and current',
+    shopRead(loaded.exports),
+    shopRead(require('../server/profile')),
   );
 })().catch((err) => {
   console.error(err);

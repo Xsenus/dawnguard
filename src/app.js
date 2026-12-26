@@ -667,6 +667,7 @@
             (quietHere()
               ? '<span>' + quietLabel() + '</span>'
               : adSchedule() + btn('quietToday', 'Без рекламы на 24 часа · бесплатно', 'action trial')) +
+            '<small>Первая победа на каждом 10-м уровне даёт час без рекламы, на каждом 100-м — сутки.</small>' +
             (stars < World.adWeekStars
               ? '<small>До бесплатной паузы на неделю · ещё ' + (World.adWeekStars - stars) + ' ★</small>'
               : quietDeadline() < Date.now() + 86400000 * 6
@@ -839,6 +840,11 @@
     if (i < 0) return '';
     const bundle = commerce.products[i];
     const other = commerce.products.find((row) => parts.includes(row[0]) && row[0] !== sku);
+    if (
+      checkoutPaused() ||
+      bundle[3] > Math.min(commerce.limits?.available ?? Infinity, commerce.limits?.perOrder ?? Infinity)
+    )
+      return '';
     const extra = bundle[3] - price;
     if (!other || extra <= 0 || extra >= other[3]) return '';
     return (
@@ -860,12 +866,30 @@
     const next = commerce?.upcoming?.[sku];
     if (!next) return '';
     const label = next.byLevel ? 'До цели осталось пройти уровней · ' : 'Осталось набрать звёзд · ';
+    const target = next.withinLimit;
+    const freePart = target?.free && World.products.find((p) => p[0] === target.free);
+    const plan = target
+      ? '<aside id="withinLimit" class="next-price">' +
+        (freePart
+          ? '«' + escapeHtml(freePart[1]) + '» откроется бесплатно'
+          : 'В пределах вашего лимита · ' + amount(target.price) + ' ₽') +
+        '<br>' +
+        label +
+        amount(target.remaining) +
+        '</aside>'
+      : '';
     const unlock = next.free && World.products.find((p) => p[0] === next.free);
     const reward = unlock
       ? '«' + unlock[1] + '» откроется бесплатно'
       : 'Цена снизится до ' + next.price + ' ₽';
     return (
-      '<aside class="next-price">' + label + amount(next.remaining) + '<br><b>' + reward + '</b></aside>'
+      '<aside class="next-price">' +
+      label +
+      amount(next.remaining) +
+      '<br><b>' +
+      reward +
+      '</b></aside>' +
+      plan
     );
   }
   function confirmOrder(id) {
@@ -3185,6 +3209,16 @@
       return;
     }
     const final = level === World.limit && a.won && !a.away;
+    const quietHours = World.bossQuietHours(level, a.first);
+    const bossBreak = quietHours && commerce?.ad && !access('ads') && !a.away;
+    if (bossBreak && !cloud.player) {
+      try {
+        localStorage.setItem(
+          quietKey(),
+          String(Math.max(quietDeadline(), Date.now() + quietHours * 3600000)),
+        );
+      } catch {}
+    }
     if (Cloud.enabled && !cloud.player && a.won && !a.away && !access('ads') && commerce?.ad) {
       const stat = readAds();
       if (quietHere()) stat.wins = 0;
@@ -3313,6 +3347,11 @@
             '</div>'
           : '') +
         prize +
+        (bossBreak
+          ? '<p class="hint">Первая победа над боссом · без рекламы ' +
+            (quietHours === 24 ? '24 часа' : '1 час') +
+            '. Более долгая пауза сохраняется.</p>'
+          : '') +
         (newHeart > 0
           ? '<p>Сердце «' +
             World.hearts[newHeart][0] +

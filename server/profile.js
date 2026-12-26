@@ -256,7 +256,7 @@ function openProfiles(file, options = {}) {
       const s = result?.state ?? p.state;
       let checkpoint = p.checkpoint;
       if (kind === 'fight') {
-        if (result.won) shop.victory(id, s);
+        if (result.won) shop.victory(id, s, run.n, run.n > p.state.stars.length);
         if (result.won && World.ranked(p.state)) {
           const best = sql('SELECT score FROM results WHERE player=? AND level=?').get(id, run.n);
           if (!best || best.score < result.score) {
