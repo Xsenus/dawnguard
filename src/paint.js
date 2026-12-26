@@ -45,12 +45,13 @@ const Paint = (() => {
     'tides',
     'dream',
     'spire',
+    'ember',
   ];
   const heroSheet = (id) => editions[id >> 2];
   const heroCell = (id) => (id >= 8 ? 4 + (id % 4) : id >= 4 ? id - 4 : id + 12);
   const weaponSheet = (id) => (id >= 12 ? editions[(id - 8) >> 2] : 'relics');
   // Match the exact loan, hero and gate rolls for this battle, including older checkpoints.
-  function sheets(level, save = {}, version = 19, practice = false) {
+  function sheets(level, save = {}, version = 20, practice = false) {
     const l = World.stage(level);
     const weapon = level > save.next ? World.expedition(level, version).weapon : save.weapon;
     const requested = new Set([
@@ -66,7 +67,7 @@ const Paint = (() => {
       }
     return requested;
   }
-  async function prepare(level, save = {}, version = 19, practice = false) {
+  async function prepare(level, save = {}, version = 20, practice = false) {
     const request = ++generation;
     const requested = sheets(level, save, version, practice);
     await Promise.all([...requested].map(load));
@@ -272,6 +273,10 @@ const Paint = (() => {
             '#ff993c',
             '#a0eaff',
             '#db9fff',
+            '#c8ff6a',
+            '#ffbdcd',
+            '#c692ff',
+            '#ffe093',
           ][ch - 10]
         : ch === 4
           ? '#e1faff'
@@ -279,12 +284,16 @@ const Paint = (() => {
             ? '#aeff82'
             : '#ffd788';
 
-    const starlight = [45, 46, 48, 49, 53, 58, 60, 61, 62, 65, 67, 68, 73, 77, 80, 81, 82, 85].includes(ch);
+    const starlight = [
+      45, 46, 48, 49, 53, 58, 60, 61, 62, 65, 67, 68, 73, 77, 80, 81, 82, 85, 87, 88,
+    ].includes(ch);
     const falling = [
       1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33, 34, 35, 37, 40, 41, 43, 45, 47, 48, 51, 52, 54, 56,
-      58, 59, 64, 65, 66, 69, 70, 71, 75, 78, 79, 83, 84,
+      58, 59, 64, 65, 66, 69, 70, 71, 75, 78, 79, 83, 84, 86, 89,
     ].includes(ch);
     const diamond =
+      ch === 87 ||
+      ch === 88 ||
       ch === 84 ||
       ch === 85 ||
       ch === 79 ||
@@ -430,6 +439,7 @@ const Paint = (() => {
     tides: 304,
     dream: 320,
     spire: 336,
+    ember: 352,
   };
   // Most soldiers occupy a small number of physical pixels. Cache one
   // antialiased raster per size band and draw it at native scale on the hot path.
@@ -573,6 +583,12 @@ const Paint = (() => {
               : [0, 0.236, 0.502, 0.732, 1];
       sy = bounds[row] * i.height;
       h = (bounds[row + 1] - bounds[row]) * i.height;
+    }
+    if (sheet === 'ember') {
+      const bounds = [0, 316, 626, 928, 1254],
+        row = idx >> 2;
+      sy = bounds[row];
+      h = bounds[row + 1] - sy;
     }
     if (sheet === 'tempest') {
       const bounds = [0, 310, 627, 936, 1254],
@@ -837,6 +853,7 @@ const Paint = (() => {
       }
       c.restore();
     });
+    if (g.drum) drumIcon(W / 2, y - h * 0.72, Math.min(h * 0.35, unit * 0.38), false);
     if (g.pact)
       for (const side of [-1, 1])
         pactIcon(W / 2 + side * h * 0.31, y - h * 0.78, Math.min(h * 0.28, unit * 0.33), side);
@@ -903,6 +920,7 @@ const Paint = (() => {
   }
   function bossSheet(l) {
     if (l.tier !== 3 || l.chapter === 9) return 'horde';
+    if (l.chapter >= 86) return 'ember';
     if (l.chapter >= 82) return 'spire';
     if (l.chapter >= 78) return 'dream';
     if (l.chapter >= 74) return 'tides';
@@ -1024,6 +1042,10 @@ const Paint = (() => {
               '#ff6c24',
               '#92eaff',
               '#d788ff',
+              '#bdff50',
+              '#ff7a66',
+              '#aa70ff',
+              '#ffbf22',
             ][l.chapter - 14] || '#ff7300';
       light(x, y - s * 0.48, s * 0.78, aura, 0.52);
     }
@@ -1377,6 +1399,10 @@ const Paint = (() => {
     caldera: 77,
     daybreak: 78,
     volta: 79,
+    oakbow: 80,
+    nacre: 81,
+    crescent: 82,
+    sunfire: 83,
   };
   // Hide duplicate icons only when a volley converges. Keep individual trails on
   // approach. A fixed grid bounds the cost of the closest volleys on narrow screens.
@@ -1748,6 +1774,7 @@ const Paint = (() => {
       burst(0, 0.41, '#ffe294', 30);
       ring(0, 0.43, '#ffb83c', 3.65);
     }
+    if (event === 'downbeat') burst(b.x, 0.76, '#ffff91', 23);
     if (event === 'assault' || event === 'refuge')
       burst(b.x, 0.76, event === 'assault' ? '#ffca65' : '#83ffef', 18);
     if (event === 'discharge') ring(b.sigilX, 0.58, '#edc3ff', 2.4);
@@ -3031,6 +3058,218 @@ const Paint = (() => {
         line(x, y + r * 0.32, x, py - r * 0.23, ink, 1.4);
       }
       pactIcon(x, y, r * (active ? 0.395 : 0.34), side, active ? t.held / b.sealHold : 0);
+    }
+    c.restore();
+  }
+  // This ring contracts in simulation time. The solid disc and caption stay
+  // usable without motion, with the same timing window for both control modes.
+  function drumIcon(x, y, r, ready) {
+    c.save();
+    c.translate(x, y);
+    c.scale(r / 24, r / 24);
+    oval(0, 0, 24, 24, ready ? '#0c5438' : '#511c17');
+    c.lineWidth = 2;
+    oval(0, 0, 23, 23, ready ? '#afff94' : '#ffd489', true);
+    oval(0, 9, 14, 5, '#b7602e');
+    c.fillStyle = '#ab4a20';
+    c.fillRect(-14, -3, 28, 12);
+    for (let i = -14; i < 14; i += 7) line(i, 0, i + 3, 10, '#ffc460', 1.8);
+    oval(0, -3, 14, 5, '#f8d379');
+    oval(0, -3, 14, 5, '#fffed3', true);
+    for (const side of [-1, 1]) {
+      line(side * 13, -15, side * 3, -5, '#fff5b3', 2.2);
+      oval(side * 3, -5, 2.7, 2.7, '#8e2714');
+    }
+    c.restore();
+  }
+  function drumField(b) {
+    const active = b.drumLife > 0,
+      exact = active ? b.inTime() : b.onBeat;
+    const r = unit,
+      x = screenX(b.x, 0.81),
+      y = H * 0.81;
+    const danger = b.threats.some((q) => q.life < 1.1);
+    c.save();
+    c.globalAlpha = danger ? 0.32 : 1;
+    const ink = exact ? '#adff8d' : '#ffd28d';
+    if (active) {
+      const size = reduced.matches ? 1.33 : 0.35 + 0.65 * b.drumLife;
+      c.lineWidth = 4;
+      oval(x, y, r, r * 0.44, '#341728c0', true);
+      c.lineWidth = 1.6;
+      oval(x, y, r, r * 0.44, ink, true);
+      if (!reduced.matches) {
+        c.lineWidth = exact ? 4 : 2.5;
+        oval(x, y, r * size, r * 0.44 * size, '#fffdf1', true);
+      }
+      if (!danger) {
+        light(x, y - 1.6 * r, 0.79 * r, ink, exact ? 0.85 : 0.22);
+        drumIcon(x, y - 1.6 * r, r * 0.365, exact);
+      }
+    } else {
+      const k = b.drumFlash * 2;
+      c.globalAlpha *= k;
+      const radius = r * (1 + (reduced.matches ? 0 : (1 - k) * 2.65));
+      c.lineWidth = 3;
+      oval(x, y, radius, radius * 0.45, ink, true);
+      if (exact) oval(x, y, radius * 0.84, radius * 0.38, '#fff3af', true);
+    }
+    c.restore();
+  }
+
+  // Draw the spell under units, gates and threat markers. Only the visual
+  // oscillation is tied to elapsed time. The hit pulse comes from the battle.
+  function emberField(b) {
+    if (!b.spellLife && !b.spellFlash) return;
+    const still = reduced.matches,
+      t = still ? 0 : b.time,
+      f = still ? 0 : b.spellFlash / 0.42,
+      r = unit,
+      y = H * 0.72,
+      x = screenX(b.x, 0.72),
+      h = b.hero,
+      ox = screenX(b.sigilX, 0.72);
+    c.save();
+    c.globalAlpha = Math.min(1, Math.max(b.spellLife, b.spellFlash) * 4);
+    if (h === 80) {
+      // A living arch follows the perspective of the entangling lane.
+      const base = screenX(b.sigilX, 0.8);
+      for (const side of [-1, 1]) {
+        c.beginPath();
+        c.moveTo(base, H * 0.81);
+        const steps = economy ? 11 : 20;
+        for (let i = 0; i <= steps; i++) {
+          const d = i / steps,
+            z = 0.8 - 0.61 * d;
+          const vx = screenX(b.sigilX + side * (0.29 + 0.045 * Math.sin(16 * d - 3 * t) - f * 0.08), z);
+          c.lineTo(vx, H * z);
+        }
+        c.strokeStyle = '#174627ed';
+        c.lineWidth = r * 0.099;
+        c.stroke();
+        c.strokeStyle = '#9afa57';
+        c.lineWidth = r * 0.044;
+        c.stroke();
+        c.strokeStyle = '#fcffa4';
+        c.lineWidth = r * 0.016;
+        c.stroke();
+        for (let j = 0; j < (economy ? 5 : 10); j++) {
+          const d = (j + 0.5) / (economy ? 5 : 10),
+            z = 0.8 - 0.61 * d;
+          const vx = screenX(b.sigilX + side * (0.29 + 0.045 * Math.sin(16 * d - 3 * t) - f * 0.08), z);
+          const size = r * scale(z) * (0.44 + 0.15 * f);
+          c.save();
+          c.translate(vx, H * z);
+          c.rotate(side * (j % 2 ? 1 : -1) * (0.78 + 0.14 * Math.sin(t * 5 + j)));
+          c.scale(size, size);
+          c.beginPath();
+          c.moveTo(0, 0);
+          c.bezierCurveTo(-0.5, -0.4, -0.23, -0.76, 0, -1);
+          c.bezierCurveTo(0.18, -0.56, 0.52, -0.4, 0, 0);
+          c.fillStyle = j % 2 ? '#79ee49' : '#cafd62';
+          c.fill();
+          line(0, 0, 0, -0.8, '#2f8040', 0.045);
+          c.restore();
+        }
+      }
+      light(ox, y, r * 1.6, '#a8ff63', 0.31 + 0.46 * f);
+    } else if (h === 81) {
+      // Pearls travel from the shell to the next shore.
+      const goal = screenX(b.spellDir * 0.62, 0.69),
+        wave = still ? 0.5 : 1 - b.spellTick / 1.5;
+      for (let i = 0; i < (economy ? 6 : 11); i++) {
+        const d = (wave + i / (economy ? 6 : 11)) % 1;
+        const px = x + (goal - x) * d,
+          py = y - r * (0.58 + Math.sin(d * Math.PI) * 1.62);
+        const s = r * (0.067 + 0.064 * d);
+        light(px, py, s * 2.35, '#ffa0de', 0.57);
+        oval(px, py, s, s, '#75e4f9');
+        oval(px, py - s * 0.24, s * 0.85, s * 0.72, '#ffb9ec');
+        oval(px - s * 0.24, py - s * 0.42, s * 0.38, s * 0.34, '#fffffa');
+      }
+      light(goal, y - r * 0.56, 1.3 * r, '#ff87bf', 0.7);
+      c.save();
+      c.translate(goal, y);
+      c.scale(r, r);
+      for (let i = -5; i <= 5; i++) {
+        c.save();
+        c.rotate(i * 0.188);
+        oval(0, -0.53, 0.145, 0.57, i % 2 ? '#ed679b' : '#ffb59e');
+        line(0, -0.11, 0, -1, '#fff3b6', 0.024);
+        c.restore();
+      }
+      oval(0, -0.38, 0.26, 0.26, '#86ddfd');
+      oval(0, -0.45, 0.21, 0.17, '#eefcff');
+      c.restore();
+      if (f) {
+        c.lineWidth = 2.5;
+        oval(goal, y - r * 0.45, r * (2 - f), r * (1 - f * 0.5), '#ffdfec', true);
+      }
+    } else if (h === 82) {
+      const split = Math.abs(b.x - b.sigilX) >= 0.84;
+      const ghost = screenX(b.sigilX, 0.81);
+      light(ghost, H * 0.75, r * 1.2, '#bb5eff', 0.72);
+      c.save();
+      c.globalAlpha *= 0.64;
+      tile('ember', 6, ghost, H * 0.81, r * 1.34);
+      c.restore();
+      for (let j = 0; j < (split ? 3 : 2); j++) {
+        const lane = j === 0 ? b.x : j === 1 ? b.sigilX : (b.x + b.sigilX) / 2;
+        const v = screenX(lane, 0.76),
+          u = screenX(lane, 0.19);
+        const color = j === 2 ? '#f2ceff' : '#ac76ff';
+        line(v, H * 0.76, u, H * 0.19, '#370b65a3', r * (0.32 + 0.25 * f));
+        line(v, H * 0.76, u, H * 0.19, color, r * (0.036 + 0.045 * f));
+        const z = 0.76 - 0.56 * (still ? 0.5 : 1 - b.spellTick);
+        const cx = screenX(lane, z),
+          cy = H * z;
+        light(cx, cy, r * 0.91, color, 0.51);
+        c.beginPath();
+        c.arc(cx, cy, r * 0.61, Math.PI * 1.05, Math.PI * 1.95);
+        c.quadraticCurveTo(cx, cy - r * 0.78, cx - r * 0.61, cy - 0.1 * r);
+        c.fillStyle = '#fff4ff';
+        c.fill();
+      }
+    } else {
+      // Phoenix pinions unfold on each pulse. Three embers mirror stored plumes.
+      const count = b.plumes();
+      const wings = economy ? 6 : 10;
+      const strength = still ? 0.45 : f * (0.6 + b.emberPower * 0.14);
+      light(x, y, r * 1.8, '#ff8536', 0.43 + 0.4 * strength);
+      for (const side of [-1, 1]) {
+        c.save();
+        c.translate(x, y);
+        c.scale(side * r, r);
+        c.rotate(-strength * 0.24 + (still ? 0 : 0.09 * Math.sin(t * 4)));
+        const span = Math.min((W * 0.39) / r, 3.8);
+        for (let j = 0; j < wings; j++) {
+          const k = j / wings,
+            dx = (1 - k * 0.68) * span * (0.88 + 0.12 * strength),
+            dy = -1.87 + k * 2.32 + 0.14 * Math.sin(k * 4 + t * 3);
+          c.beginPath();
+          c.moveTo(0, 0.15);
+          c.quadraticCurveTo(dx * 0.52, dy * 0.31 - 0.65, dx, dy);
+          c.quadraticCurveTo(dx * 0.78, dy * 0.82 + 0.64, 0, 0.15);
+          c.fillStyle = j % 2 ? '#ff8b23df' : '#cc3615e0';
+          c.fill();
+          c.strokeStyle = '#ffde63';
+          c.lineWidth = 0.024;
+          c.stroke();
+          c.beginPath();
+          c.moveTo(0.13, 0.12);
+          c.quadraticCurveTo(dx * 0.6, dy * 0.35 - 0.3, dx * 0.95, dy * 0.99);
+          c.strokeStyle = '#fff1ab';
+          c.lineWidth = 0.031;
+          c.stroke();
+        }
+        c.restore();
+      }
+      for (let i = -1; i <= 1; i++) {
+        const px = x + i * r * 0.35,
+          py = y - r * (1.17 - 0.14 * Math.abs(i));
+        oval(px, py, r * 0.121, r * 0.15, '#63211c');
+        oval(px, py, r * 0.09, r * 0.12, i + 1 < count ? '#fff39a' : '#ae6239');
+      }
     }
     c.restore();
   }
@@ -5207,7 +5446,8 @@ const Paint = (() => {
     background(b);
     if (b.iceTime > 0) frostTrail(b);
     if (b.eddy > 0 || b.reflection > 0 || b.thunder > 0) currents(b);
-    if (b.hero >= 76) spireField(b);
+    if (b.hero >= 80) emberField(b);
+    else if (b.hero >= 76) spireField(b);
     else if (b.hero >= 72) dreamField(b);
     else if (b.hero >= 68) seaField(b);
     else if (b.hero >= 64) meridianField(b);
@@ -5272,6 +5512,7 @@ const Paint = (() => {
     friends(b);
     if (b.thread || b.loopFlash > 0) dreamThread(b);
     if (b.pact || b.sealFlash > 0) pactField(b);
+    if (b.drumLife > 0 || b.drumFlash > 0) drumField(b);
     if (b.beacon) signal(b);
     if (b.crystal) heartDrop(b);
     if (b.lantern || b.lanternFlash > 0) lanterns(b);

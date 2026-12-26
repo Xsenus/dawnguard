@@ -71,6 +71,10 @@ const Sound = (() => {
     icefall: [9.948, 0.64],
     cinder: [15.377, 0.59],
     orrery: [16.11, 0.67],
+    oakbow: [12.59, 0.48],
+    nacre: [9.948, 0.64],
+    crescent: [15.377, 0.59],
+    sunfire: [16.11, 0.67],
     zephyr: [12.59, 0.48],
     caldera: [9.948, 0.64],
     daybreak: [15.377, 0.59],
@@ -189,14 +193,18 @@ const Sound = (() => {
     'brass',
     'madrepore',
     'moonwake',
-    'zephyr',
-    'caldera',
-    'daybreak',
-    'volta',
     'wingbow',
     'cog',
     'lotus',
     'dreamblade',
+    'zephyr',
+    'caldera',
+    'daybreak',
+    'volta',
+    'oakbow',
+    'nacre',
+    'crescent',
+    'sunfire',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -417,6 +425,10 @@ const Sound = (() => {
         cutlass: 0.83,
         wingbow: 1.55,
         zephyr: 1.28,
+        oakbow: 0.91,
+        nacre: 1.47,
+        crescent: 0.95,
+        sunfire: 1.23,
         caldera: 0.84,
         daybreak: 1.31,
         volta: 0.96,
@@ -543,6 +555,10 @@ const Sound = (() => {
     cutlass: 0.13,
     wingbow: 0.14,
     zephyr: 0.14,
+    oakbow: 0.15,
+    nacre: 0.17,
+    crescent: 0.16,
+    sunfire: 0.18,
     caldera: 0.18,
     daybreak: 0.15,
     volta: 0.17,
@@ -610,6 +626,16 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'drumReady':
+        play('stun', 0.28, x, 0.14, 'drum', 0.72);
+        break;
+      case 'downbeat':
+        play('caldera', 0.5, x, 0.14, 'drum', 0.72);
+        play('halo', 0.34, x, 0.14, 'accent', 1.42);
+        break;
+      case 'drum':
+        play('stun', 0.41, x, 0.14, 'drum', 0.87);
         break;
       case 'assault':
         play('zephyr', 0.43, x, 0.14, 'seal', 0.94);

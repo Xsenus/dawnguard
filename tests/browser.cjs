@@ -89,7 +89,7 @@ async function main() {
     assert.equal(await a.p.locator('.weapons button').count(), 1);
     await a.p.click('[data-act=kitFilter][data-id="2"]');
     assert.equal(await a.p.locator('.weapons button').count(), 4);
-    await a.p.click('[data-act=inspect][data-id="87"]');
+    await a.p.click('[data-act=inspect][data-id="91"]');
     await a.snap('latest');
     await a.click('train');
     await a.wait('#arena:not([hidden])');
@@ -109,7 +109,7 @@ async function main() {
     await a.wait('[data-act=returnKit]');
     assert.equal(await a.p.textContent('#modalTitle'), 'Тренировка завершена');
     await a.click('returnKit');
-    assert.match(await a.p.textContent('#paper .details'), /Скипетр грозы/);
+    assert.match(await a.p.textContent('#paper .details'), /Меч заката/);
     await a.click('close');
     assert.deepEqual(await guest(), baseline);
     console.log('Locked weapon trial left guest progress and checkpoint intact');
@@ -357,7 +357,9 @@ async function main() {
     // A real resize clears the canvases. Run the synthetic frames only after
     // the browser has delivered this event, as the animation loop is paused.
     await a.p.evaluate(() => {
-      window.resized = new Promise((resolve) => addEventListener('resize', () => resolve(true), { once: true }));
+      window.resized = new Promise((resolve) =>
+        addEventListener('resize', () => resolve(true), { once: true }),
+      );
     });
     await a.p.setViewportSize({ width: 375, height: 812 });
     await a.p.evaluate(() => window.resized);
@@ -382,6 +384,42 @@ async function main() {
     await a.click('close');
     assert.deepEqual(await guest(), baseline);
     console.log('Both sides of the pact and guest isolation passed');
+
+    await a.click('weapons');
+    await a.click('seals');
+    await a.p.locator('[data-act=inspectSeal][data-id="37"]').click();
+    await a.click('train');
+    await a.wait('#arena:not([hidden])');
+    await a.tick(18);
+    await a.snap('drum-gate');
+    await a.tick(15);
+    assert.equal(await a.p.textContent('#tideName'), 'Барабан');
+    await a.p.keyboard.press('r');
+    await a.tick(2);
+    assert.match(await a.p.textContent('#loot'), /12 стрел/);
+    await a.p.evaluate(() => {
+      window.resized = new Promise((resolve) =>
+        addEventListener('resize', () => resolve(true), { once: true }),
+      );
+    });
+    await a.p.setViewportSize({ width: 375, height: 812 });
+    await a.p.evaluate(() => window.resized);
+    await a.tick(54);
+    await a.wait('#tide.drum.crest:not([hidden])');
+    assert.equal(await a.p.textContent('#tideName'), 'Бейте!');
+    assert.match(await a.p.textContent('#hint'), /Нажмите на барабан/);
+    await a.snap('drum-mobile');
+    await a.p.click('#tide');
+    await a.tick(2);
+    assert.match(await a.p.textContent('#loot'), /В такт/);
+    assert.equal(await a.p.locator('#tide').isVisible(), false);
+    await a.snap('drum-hit');
+    await a.p.setViewportSize({ width: 1280, height: 720 });
+    await a.click('pause');
+    await a.click('returnKit');
+    await a.click('close');
+    assert.deepEqual(await guest(), baseline);
+    console.log('Off-beat, perfect drum timing, keyboard and phone button passed');
     await a.auth('register');
     assert.equal((await a.p.textContent('#recoveryCode')).length, 43);
     await a.click('close');
@@ -462,7 +500,7 @@ async function main() {
     // Training a locked hero must not replace the real cloud checkpoint.
     await b.click('heroes');
     await b.p.tap('[data-act=kitFilter][data-id="2"]');
-    await b.p.tap('[data-act=inspect][data-id="79"]');
+    await b.p.tap('[data-act=inspect][data-id="83"]');
     await b.snap('heroes');
     await b.click('train');
     await b.wait('#arena:not([hidden])');
@@ -643,13 +681,13 @@ async function main() {
     assert.equal((await a.me()).state.banner, 3);
     await b.click('heroes');
     await b.p.tap('[data-act=kitFilter][data-id="2"]');
-    await b.p.tap('[data-act=inspect][data-id="79"]');
+    await b.p.tap('[data-act=inspect][data-id="83"]');
     b.p.once('dialog', (d) => d.accept());
     await b.click('equip');
     await b.state('online');
     await b.click('weapons');
     await b.click('seals');
-    await b.p.locator('[data-act=inspectSeal][data-id="36"]').evaluate((n) => n.click());
+    await b.p.locator('[data-act=inspectSeal][data-id="38"]').evaluate((n) => n.click());
     await b.click('engraving');
     await b.state('online');
     await b.click('hearts');
@@ -659,8 +697,8 @@ async function main() {
     await b.state('online');
     const equipped = (await a.me()).state;
     assert.equal(equipped.heart, 4);
-    assert.equal(equipped.hero, 79);
-    assert.equal(equipped.engraving, 36);
+    assert.equal(equipped.hero, 83);
+    assert.equal(equipped.engraving, 38);
     await b.click('rankedKit');
     await b.state('online');
     assert.equal((await a.me()).state.banner, 3);
@@ -669,8 +707,8 @@ async function main() {
     assert.equal((await a.me()).state.engraving, 0);
     console.log('Early hero and engraving sync, return to ranked equipment passed');
     await b.click('map');
-    await b.p.selectOption('#regionJump', '85');
-    await b.p.locator('[data-act=pickLevel][data-id="8600"]').evaluate((n) => n.click());
+    await b.p.selectOption('#regionJump', '89');
+    await b.p.locator('[data-act=pickLevel][data-id="9000"]').evaluate((n) => n.click());
     await b.p.waitForTimeout(2800);
     await b.snap('expedition');
     await b.start();
@@ -678,11 +716,11 @@ async function main() {
     await b.click('pause');
     await b.state('online');
     const trial = await b.me();
-    assert.equal(trial.checkpoint.n, 8600);
+    assert.equal(trial.checkpoint.n, 9000);
     assert.equal(trial.state.next, 2);
     assert.equal(trial.score, best);
     await b.click('home');
-    console.log('All demo purchases, cross-device ownership and level 8600 expedition passed');
+    console.log('All demo purchases, cross-device ownership and level 9000 expedition passed');
     await b.click('account');
     await b.click('logout');
     await b.state('guest');

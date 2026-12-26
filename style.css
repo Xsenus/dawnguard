@@ -3209,6 +3209,11 @@ body.low #modal {
 @media (max-height: 490px) {
   #arena.gate-message:not(.duel) #loot { top: 54%; }
 }
+.sprite.ember, .face.ember {
+  background-image: url('assets/ember.webp');
+  background-size: 400% 400%;
+}
+.face.ember { border:0;box-shadow:none;border-radius:50%; }
 .sprite.spire, .face.spire {
   background-image: url('assets/spire.webp');
   background-size: 400% 400%;
@@ -3329,6 +3334,18 @@ body.low #modal {
   border-color: #fff3b7;
   color: #ffe599;
   box-shadow: 0 3px 14px #000b, 0 0 22px #55fafaab;
+}
+#tide:not(.drum) .drum-icon, #tide.drum svg:first-child { display: none; }
+#tide.drum {
+  color: #ffe4a8;
+  border-color: #ffce73;
+  background: radial-gradient(circle,#903b29 2%,#451717 62%,transparent 64%),
+    conic-gradient(currentColor var(--remaining), #2c0f1a 0);
+}
+#tide.drum.crest {
+  color: #fffdd9;
+  background: radial-gradient(circle,#19885c,#074336 61%,#e0ff88 64%,#ffd34b);
+  box-shadow: 0 0 5px 2px #fff3a7, 0 0 23px #88ff8d;
 }
 #tide:active { transform: scale(.96); }
 #tide[hidden] { display: none; }
