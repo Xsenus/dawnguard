@@ -1758,6 +1758,28 @@ const Paint = (() => {
   // A telegraph stays on its lane while the charge animates. Rebuild only
   // if the attacking unit advances or the viewport changes.
   const markers = new WeakMap();
+  // Cache the warning head with its bright core. Avoid two canvas blend
+  // transitions plus a new ellipse for each incoming strike in each frame.
+  let warningHead;
+  function attackHead(px, py) {
+    if (!warningHead) {
+      const texture = document.createElement('canvas');
+      texture.width = texture.height = 96;
+      const ctx = texture.getContext('2d');
+      ctx.globalAlpha = 0.78;
+      ctx.drawImage(haloTexture('#ff4a00'), 0, 0, 96, 96);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#ffecac';
+      ctx.beginPath();
+      ctx.ellipse(48, 48, 7.5, 11.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fffdf6';
+      ctx.fillRect(46, 39, 4, 15);
+      warningHead = texture;
+    }
+    const r = unit * 0.48;
+    c.drawImage(warningHead, px - r, py - r, r * 2, r * 2);
+  }
   function threat(a, b) {
     const x = screenX(a.x, 0.84),
       y = screenY(0.84),
@@ -1810,8 +1832,7 @@ const Paint = (() => {
     const t = charge ** 1.8,
       px = screenX(originX, originY) * (1 - t) + x * t,
       py = top * (1 - t) + y * t;
-    light(px, py, unit * 0.48, '#ff4200');
-    oval(px, py, unit * 0.075, unit * 0.112, '#ffeaa0');
+    attackHead(px, py);
   }
   const activeArcs = new Map(),
     bolts = [];
@@ -6385,13 +6406,17 @@ const Paint = (() => {
     for (const a of b.threats) threat(a, b);
     aftermath(dt);
     const still = reduced.matches;
+    let nearest = 0,
+      farthest = 96;
     for (let i = 0; i < b.units.length; i++) {
       const u = b.units[i];
       if (u.boss) continue;
       const slot = Math.min(95, Math.max(0, (u.y * 112) | 0));
+      if (slot < farthest) farthest = slot;
+      if (slot > nearest) nearest = slot;
       layers[slot][layerSize[slot]++] = u;
     }
-    for (let i = 0; i < 96; i++) {
+    for (let i = farthest; i <= nearest; i++) {
       const n = layerSize[i];
       if (!n) continue;
       const row = layers[i];

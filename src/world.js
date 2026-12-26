@@ -3182,12 +3182,16 @@ const World = (() => {
   // Keep the waiting army in contiguous arrays. The seed fixes the order of
   // random draws. Coordinates and times stay double-precision for old replays.
   function formation(l) {
-    const rand = random(l.seed),
-      count = l.count;
-    const time = new Float64Array(count),
-      lane = new Float64Array(count);
-    const types = new Uint8Array(count),
-      order = new Uint16Array(count);
+    // Same unsigned LCG and draw order as random(). Inlining the hot
+    // stream avoids one closure call for each of the 30,000+ draws.
+    let seed = l.seed >>> 0;
+    const count = l.count;
+    // One backing store per formation. Start the narrowest view last.
+    const storage = new ArrayBuffer(count * 19),
+      time = new Float64Array(storage, 0, count),
+      lane = new Float64Array(storage, 8 * count, count),
+      order = new Uint16Array(storage, 16 * count, count),
+      types = new Uint8Array(storage, 18 * count, count);
     let sum = 0;
     const rows = Math.ceil(count / (7 + Math.floor(Math.sqrt(l.n) / 8)));
     const kinds = Math.min(8, Math.ceil(l.n / 2));
@@ -3197,7 +3201,12 @@ const World = (() => {
       const offset = shape === 0 ? Math.sin(row * 0.85) * 0.41 : row % 2 ? 0.42 : -0.42;
       const start = 0.25 + ((row - 2) / (rows - 3)) * (l.seconds - 0.25);
       for (let i = first; i < last; i++) {
-        let type = rand() < 0.48 ? 0 : 1 + Math.floor(rand() * kinds);
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        let type = 0;
+        if (seed >= 0.48 * 4294967296) {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          type = 1 + Math.floor((seed / 4294967296) * kinds);
+        }
         if (l.mode === 1 && i % 4 === 0) type = 4;
         if (l.mode === 2 && i % 5 === 0) type = 1;
         if (l.mode === 5 && i % 7 === 0) type = 7;
@@ -3206,12 +3215,21 @@ const World = (() => {
         const s = ((i - first + 0.5) / (last - first) - 0.5) * 1.8;
         let x = shape === 0 ? 0.52 * s + offset : shape === 2 ? s * 0.52 + offset : s;
         if (l.mode === 6) x = 0.35 * s + (row % 2 ? 0.54 : -0.54);
-        const t =
-          row < 2
-            ? -1.65 + row * 0.88 + rand() * 0.16
-            : start + (shape === 1 ? Math.abs(s) * 0.7 : shape === 3 ? (0.95 + s) * 0.38 : rand() * 0.28);
+        let t;
+        if (row >= 2 && (shape === 1 || shape === 3))
+          t = start + (shape === 1 ? Math.abs(s) * 0.7 : (0.95 + s) * 0.38);
+        else {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          const jitter = seed / 4294967296;
+          t = row < 2 ? -1.65 + row * 0.88 + jitter * 0.16 : start + jitter * 0.28;
+        }
         time[i] = t;
-        lane[i] = clamp((row < 2 ? s + (row === 1 ? 0.06 : 0) : x) + (rand() - 0.5) * 0.06, -0.91, 0.91);
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        lane[i] = clamp(
+          (row < 2 ? s + (row === 1 ? 0.06 : 0) : x) + (seed / 4294967296 - 0.5) * 0.06,
+          -0.91,
+          0.91,
+        );
         types[i] = type;
         sum += troops[type][1];
         // Jitter can only overtake a few neighbouring ranks. Stable insertion

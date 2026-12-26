@@ -143,9 +143,10 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     ).get(id);
   const quietUntil = (id) => query('SELECT until_ms FROM ad_quiet WHERE player=?').get(id)?.until_ms || 0;
   function limits(id, orders = activeOrders(id)) {
-    const prefs = query(`SELECT budget,one_ad,revision,per_order,weekly,rolling,monthly,until_ms
+    const prefs =
+      query(`SELECT budget,one_ad,revision,per_order,weekly,rolling,monthly,until_ms,daily_checkout.player IS NOT NULL as oneInvoice
       FROM shop_settings LEFT JOIN shop_controls USING(player)
-      LEFT JOIN shop_periods USING(player) LEFT JOIN checkout_locks USING(player)
+      LEFT JOIN shop_periods USING(player) LEFT JOIN checkout_locks USING(player) LEFT JOIN daily_checkout USING(player)
       WHERE player=?`).get(id);
     const totals = { spent: 0, reserved: 0 };
     // All open invoices reserve their face value until settlement. Paid
@@ -168,7 +169,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     }
     // Opt-in follows the account. The last invoice belongs to this provider
     // mode even after settlement or refund. Resuming never moves its timestamp.
-    const oneInvoice = !!prefs && !!query('SELECT 1 FROM daily_checkout WHERE player=?').get(id);
+    const oneInvoice = !!prefs?.oneInvoice;
     const latest =
       oneInvoice &&
       query('SELECT created FROM orders WHERE player=? AND mode=? ORDER BY invoice DESC LIMIT 1').get(
@@ -343,9 +344,10 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   function claim(id, level) {
     if (!ad) return null;
     return atomic(() => {
-      if (level !== undefined && savedState(id).completed !== level) return null;
+      const progress = savedState(id);
+      if (level !== undefined && progress.completed !== level) return null;
       const previous = pacing(id);
-      if (!due(id, undefined, previous) || !canShow(id)) return null;
+      if (!due(id, progress, previous) || !canShow(id, progress)) return null;
       const stat = World.adShown(previous, Date.now());
       query('UPDATE ad_pacing SET wins=0,last=? WHERE player=?').run(stat.last, id);
       query(
@@ -532,13 +534,17 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   function options(id) {
     const history = id
       ? query(
-          "SELECT invoice,sku,price,status,created FROM orders WHERE player=? AND mode=? ORDER BY status='pending' DESC,invoice DESC LIMIT 12",
+          "SELECT invoice,sku,price,status,created,updated FROM orders WHERE player=? AND mode=? ORDER BY status='pending' DESC,invoice DESC LIMIT 12",
         ).all(id, ledger)
       : [];
     const state = id ? savedState(id) : null,
-      orders = id ? activeOrders(id) : [],
+      // When the history fits on one page it contains every active order.
+      // Older paid items outside a full page must still count toward access.
+      orders = history.length === 12 ? activeOrders(id) : history.filter((o) => o.status !== 'revoked'),
       products = catalog(id, state, orders),
-      prefs = id ? limits(id, orders) : null;
+      prefs = id ? limits(id, orders) : null,
+      show = canShow(id, state, orders),
+      stats = id && ad ? pacing(id) : null;
     return {
       mode,
       enabled,
@@ -546,13 +552,19 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       support,
       terms,
       privacy,
-      history,
+      history: history.map(({ invoice, sku, price, status, created }) => ({
+        invoice,
+        sku,
+        price,
+        status,
+        created,
+      })),
       limits: prefs,
-      ad: canShow(id, state, orders) ? ad : null,
+      ad: show ? ad : null,
       products,
       upcoming: upcoming(id, state, products, orders, prefs),
-      adStats: id && ad ? pacing(id) || { wins: 0, last: 0, shown: 0 } : null,
-      quietUntil: id && ad ? quietUntil(id) : 0,
+      adStats: id && ad ? stats || { wins: 0, last: 0, shown: 0 } : null,
+      quietUntil: id && ad ? (stats?.until_ms ?? quietUntil(id)) : 0,
     };
   }
   // One owner may have a pending bundle OR individual orders. Reopening its own invoice is idempotent.
