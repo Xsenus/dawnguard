@@ -3017,6 +3017,10 @@ const World = (() => {
     stats.wins >= adWins(stars) &&
     now - stats.last >= adInterval(stars) &&
     (adDay(stats.last) !== adDay(now) || (stats.shown || 0) < dailyAds(stars, stats.oneAd));
+  // Only an unfinished campaign stage grants a retry break. A borrowed
+  // expedition is not a defeat, even when it pays no campaign reward.
+  const retryQuietMinutes = (level, completed) =>
+    level === completed + 1 && level > 0 && level <= limit ? 10 : 0;
   // A replay can improve an existing result by one or two stars only.
   function victoryQuietMinutes(level, first, gainedStars = 0) {
     if (level < 1 || level > limit) return 0;
@@ -3597,6 +3601,7 @@ const World = (() => {
     adBreak,
     bossQuietHours,
     victoryQuietMinutes,
+    retryQuietMinutes,
     engravings,
     dueAd,
     adShown,

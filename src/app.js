@@ -961,6 +961,16 @@
     const perOrder = commerce.limits?.perOrder;
     const over = perOrder != null && price > perOrder;
     const recentLeft = commerce.limits?.rollingAvailable;
+    const release = !invoice && commerce.rollingDates?.[sku];
+    // Round up to a full minute so the label never promises an early checkout.
+    const limitDate =
+      release &&
+      new Date(Math.ceil(release / 60000) * 60000).toLocaleString('ru-RU', {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
     const blocked =
       waiting ||
       over ||
@@ -1071,6 +1081,15 @@
               : price > recentLeft
                 ? 'не хватает ' + amount(price - recentLeft) + ' ₽'
                 : 'после покупки останется ' + amount(recentLeft - price) + ' ₽') +
+            '</aside>'
+          : '') +
+        (release
+          ? '<aside id="rollingDate" class="next-price" role="status">' +
+            (release > Date.now()
+              ? 'При текущей цене сумма впишется в лимиты с ' +
+                limitDate +
+                ' по местному времени, если расходы не изменятся.'
+              : 'Срок расчёта прошёл. Обновите лавку для проверки цены и лимитов.') +
             '</aside>'
           : '') +
         (budget != null
@@ -3538,9 +3557,11 @@
       return;
     }
     const final = level === World.limit && a.won && !a.away;
-    const quietMinutes = World.victoryQuietMinutes(level, a.first, a.gainedStars);
+    const quietMinutes = a.won
+      ? World.victoryQuietMinutes(level, a.first, a.gainedStars)
+      : World.retryQuietMinutes(level, save.stars.length);
     const earnedBreak = quietMinutes && commerce?.ad && !access('ads') && !a.away;
-    if (earnedBreak && !cloud.player) {
+    if (earnedBreak) {
       try {
         localStorage.setItem(
           quietKey(),
@@ -3548,7 +3569,14 @@
         );
       } catch {}
     }
-    if (Cloud.enabled && !cloud.player && a.won && !a.away && !access('ads') && commerce?.ad) {
+    if (
+      Cloud.enabled &&
+      !cloud.player &&
+      (a.won || earnedBreak) &&
+      !a.away &&
+      !access('ads') &&
+      commerce?.ad
+    ) {
       const stat = readAds();
       if (quietHere()) stat.wins = 0;
       else if (a.first) stat.wins++;
@@ -3692,7 +3720,11 @@
         prize +
         (earnedBreak
           ? '<p class="hint">' +
-            (a.first ? 'Первая победа' : 'Новые звёзды · +' + a.gainedStars + ' ★') +
+            (!a.won
+              ? 'Попробуйте ещё раз'
+              : a.first
+                ? 'Первая победа'
+                : 'Новые звёзды · +' + a.gainedStars + ' ★') +
             ' · без рекламы ' +
             (quietMinutes < 60 ? quietMinutes + ' минут' : quietMinutes === 1440 ? '24 часа' : '1 час') +
             '. Более долгая пауза сохраняется.</p>'

@@ -374,3 +374,86 @@ test('replays never accrue sponsor wins or show an old pending card, even when t
   assert.equal(shop.options(id).adStats.wins, 0);
   assert.equal(shop.quietUntil(id), 0);
 });
+
+test('the 30-day forecast accumulates settlements, respects unpaid reservations and removes refunded charges', (t) => {
+  const day = 86400000;
+  let now = Date.UTC(2026, 1, 1);
+  t.mock.method(Date, 'now', () => now);
+  const { id, shop, profile } = ledger(t);
+  const p = (revision) => ({ ...profile, revision, rights: shop.rights(id) });
+  shop.configure(id, { ...settings, budget: null, perOrder: null, rolling: 200 });
+  const a = shop.checkout(p(0), 'banners');
+  shop.demoConfirm(id, a.ref);
+  const first = now + 30 * day;
+  now += day;
+  const b = shop.checkout(p(1), 'hearts');
+  shop.demoConfirm(id, b.ref);
+  const second = now + 30 * day;
+  const view = () => shop.options(id);
+  assert.equal(view().limits.nextRelease, first);
+  assert.equal(view().rollingDates.map, second);
+  assert.equal(view().rollingDates.ads, first);
+  assert.equal(view().rollingDates.guild, undefined);
+  assert.equal(view().rollingDates.hearts, undefined);
+  now = first - 1;
+  assert.throws(() => shop.checkout(p(2), 'ads'), { code: 'rolling' });
+  now = first;
+  assert.equal(view().rollingDates.ads, undefined);
+  const c = shop.checkout(p(2), 'ads');
+  assert.ok(c.invoice);
+  assert.equal(view().rollingDates.map, undefined);
+  assert.equal(view().rollingDates.ads, undefined);
+  shop.revoke(b.invoice);
+  assert.equal(view().limits.recent, 0);
+  assert.deepEqual(view().rollingDates, {});
+});
+test('a budget lowered below recent spending requires the true shortfall and a later account pause takes priority', (t) => {
+  const day = 86400000;
+  let now = Date.UTC(2026, 1, 1);
+  t.mock.method(Date, 'now', () => now);
+  const { shop, id, profile } = ledger(t);
+  const a = shop.checkout(profile, 'banners');
+  shop.demoConfirm(id, a.ref);
+  now += day;
+  const b = shop.checkout({ ...profile, revision: 1, rights: ['banners'] }, 'hearts');
+  shop.demoConfirm(id, b.ref);
+  const opts = { ...settings, rolling: 110, perOrder: null, budget: null };
+  assert.equal(shop.configure(id, opts).rollingDates.ads, now + 30 * day);
+  now += 5 * day;
+  assert.equal(shop.configure(id, { ...opts, revision: 1, lockDays: 30 }).rollingDates.ads, now + 30 * day);
+  assert.equal(shop.configure(id, { ...opts, revision: 2, perOrder: 95 }).rollingDates.ads, undefined);
+  assert.equal(shop.configure(id, { ...opts, revision: 3, budget: 200 }).rollingDates.ads, undefined);
+  assert.deepEqual(shop.options(null).rollingDates, {});
+});
+test('verified defeat clears sponsor progress for ten minutes, replaying the same request grants no extension', async (t) => {
+  const W = require('../src/world'),
+    Battle = require('../src/battle'),
+    Replay = require('../src/replay');
+  const { randomUUID } = require('node:crypto');
+  let now = Date.UTC(2026, 1, 1);
+  t.mock.method(Date, 'now', () => now);
+  const db = openProfiles(':memory:', { env: { DAWN_PAY_MODE: 'demo' } });
+  t.after(() => db.close());
+  const player = db.register('Wind', 'wind', 'x', 'y', { ...W.fresh(), stars: [1, 1] });
+  const state = db.profile(player).state;
+  for (let i = 0; i < 4; i++) db.shop.victory(player, state);
+  assert.equal(db.shop.due(player), true);
+  const run = Replay.create(3, state, randomUUID()),
+    battle = new Battle(3, state);
+  while (battle.status === 'battle' && run.steps < 6000) Replay.step(battle, run, false);
+  assert.equal(battle.status, 'lost');
+  const op = { type: 'fight', player, id: run.id, run, revision: 0 };
+  assert.equal((await db.apply(player, op)).adDue, false);
+  const deadline = now + 600000;
+  assert.equal(db.shop.options(player).quietUntil, deadline);
+  assert.equal(db.shop.options(player).adStats.wins, 0);
+  now += 3000;
+  assert.equal((await db.apply(player, op)).duplicate, true);
+  assert.equal(db.shop.quietUntil(player), deadline);
+  db.shop.retry(player, state, 2);
+  db.shop.retry(player, state, 4);
+  assert.equal(db.shop.quietUntil(player), deadline);
+  const longer = db.shop.quiet(player, 24);
+  db.shop.retry(player, state, 3);
+  assert.equal(db.shop.quietUntil(player), longer);
+});

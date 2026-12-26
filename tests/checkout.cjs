@@ -345,9 +345,20 @@ async function test() {
       await page.click('[data-act=limits]');
       assert.equal(await page.isChecked('[name=oneInvoice]'), true);
       await page.uncheck('[name=oneInvoice]');
+      await page.fill('#limitsForm input[name=budget]', '');
+      await page.fill('#limitsForm input[name=rolling]', '260');
       await page.click('#limitsForm button[type=submit]');
       await page.waitForSelector('.offers');
       assert.equal(await page.locator('#invoiceDay').count(), 0);
+      await page.click('.offers [data-act=order][data-id="2"]');
+      await page.waitForSelector('#rollingDate');
+      assert.match(await page.textContent('#rollingDate'), /впишется в лимиты с/);
+      assert.equal(await page.locator('#purchase').count(), 0);
+      assert.ok(await page.locator('#paper').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+      if (process.env.SCREENSHOTS)
+        await page.screenshot({ path: process.env.SCREENSHOTS + '/rolling-date.jpg', quality: 92 });
+      await page.click('#paper [data-act=shop]:visible');
+      await page.waitForSelector('.offers');
       await page.setViewportSize(size);
     }
     if (sku === 'map') {

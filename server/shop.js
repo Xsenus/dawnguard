@@ -142,7 +142,8 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       'SELECT per_order,weekly,rolling,monthly FROM shop_controls LEFT JOIN shop_periods USING(player) WHERE player=?',
     ).get(id);
   const quietUntil = (id) => query('SELECT until_ms FROM ad_quiet WHERE player=?').get(id)?.until_ms || 0;
-  function limits(id, orders = activeOrders(id)) {
+  const rollingPeriod = 30 * 86400000;
+  function limits(id, orders = activeOrders(id), now = Date.now()) {
     const prefs =
       query(`SELECT budget,one_ad,revision,per_order,weekly,rolling,monthly,until_ms,daily_checkout.player IS NOT NULL as oneInvoice
       FROM shop_settings LEFT JOIN shop_controls USING(player)
@@ -151,8 +152,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     const totals = { spent: 0, reserved: 0 };
     // All open invoices reserve their face value until settlement. Paid
     // invoices age out exactly 30 days after confirmation, not creation.
-    const period = 30 * 86400000,
-      now = Date.now();
+
     let recent = 0,
       nextRelease = 0;
     for (const o of orders) {
@@ -161,7 +161,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
         continue;
       }
       totals.spent += o.price;
-      const expires = o.updated + period;
+      const expires = o.updated + rollingPeriod;
       if (expires > now) {
         recent += o.price;
         if (!nextRelease || expires < nextRelease) nextRelease = expires;
@@ -269,6 +269,11 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     return options(id);
   }
   // Count only verified campaign wins, in the same transaction as the reward.
+  function retry(id, state, level) {
+    const minutes = World.retryQuietMinutes(level, state.stars.length);
+    if (minutes && ad && !World.access(state, rights(id), 'ads'))
+      extendQuiet(id, Date.now() + minutes * 60000);
+  }
   function victory(id, state, level = 0, first = false, gainedStars = 0) {
     if (!ad || World.access(state, rights(id), 'ads')) return;
     const minutes = World.victoryQuietMinutes(level, first, gainedStars);
@@ -531,6 +536,37 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     }
     return offers;
   }
+  // A first expiring charge may only free part of the amount needed. Pending
+  // invoices reserve their full price indefinitely. Never guess a settlement date.
+  function rollingDates(prefs, orders, products, state, now) {
+    const dates = {};
+    if (!enabled || prefs?.rolling == null || !prefs.recent) return dates;
+    const releases = orders
+      .filter((o) => o.status === 'paid' && o.updated + rollingPeriod > now)
+      .sort((a, b) => a.updated - b.updated);
+    const held = orders.map((o) => o.sku);
+    for (const [sku, , , price] of products) {
+      if (
+        price <= prefs.rollingAvailable ||
+        price > prefs.rolling - prefs.reserved ||
+        price > (prefs.available ?? Infinity) ||
+        price > (prefs.perOrder ?? Infinity) ||
+        World.access(state, held, sku) ||
+        World.bundles[sku]?.some((k) => World.access(state, held, k)) ||
+        (!ad && (sku === 'journey' || sku === 'ads'))
+      )
+        continue;
+      let need = price + prefs.reserved + prefs.recent - prefs.rolling;
+      for (const row of releases) {
+        need -= row.price;
+        if (need <= 0) {
+          dates[sku] = Math.max(row.updated + rollingPeriod, prefs.newOrderAfter, prefs.lockedUntil);
+          break;
+        }
+      }
+    }
+    return dates;
+  }
   function options(id) {
     const history = id
       ? query(
@@ -542,7 +578,8 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       // Older paid items outside a full page must still count toward access.
       orders = history.length === 12 ? activeOrders(id) : history.filter((o) => o.status !== 'revoked'),
       products = catalog(id, state, orders),
-      prefs = id ? limits(id, orders) : null,
+      now = Date.now(),
+      prefs = id ? limits(id, orders, now) : null,
       show = canShow(id, state, orders),
       stats = id && ad ? pacing(id) : null;
     return {
@@ -560,6 +597,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
         created,
       })),
       limits: prefs,
+      rollingDates: rollingDates(prefs, orders, products, state, now),
       ad: show ? ad : null,
       products,
       upcoming: upcoming(id, state, products, orders, prefs),
@@ -755,6 +793,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   return {
     orderHistory,
     victory,
+    retry,
     due,
     quiet,
     claim,

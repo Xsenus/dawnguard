@@ -265,7 +265,7 @@ function openProfiles(file, options = {}) {
           // Only the difference between verified personal bests earns a replay break.
           const prior = p.state.stars[run.n - 1] || 0;
           shop.victory(id, s, run.n, run.n > p.state.stars.length, s.stars[run.n - 1] - prior);
-        }
+        } else if (run.n === p.state.stars.length + 1) shop.retry(id, p.state, run.n);
         if (result.won && World.ranked(p.state)) {
           const best = sql('SELECT score FROM results WHERE player=? AND level=?').get(id, run.n);
           if (!best || best.score < result.score) {
