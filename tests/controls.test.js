@@ -182,3 +182,42 @@ test('a price projection only accepts a computed star total and uses no campaign
   assert.equal(W.access(W.shopProgress(3400, 3399, 3399), [], 'heroes'), true);
   assert.equal(W.access(W.shopProgress(8949, 8948, 9999), [], 'arms'), false);
 });
+test('a first win halfway to the next commander clears queued ads for 15 minutes on the profile', async (t) => {
+  const W = require('../src/world'),
+    Battle = require('../src/battle'),
+    Replay = require('../src/replay');
+  const { randomUUID } = require('node:crypto');
+  let now = Date.UTC(2026, 1, 7);
+  t.mock.method(Date, 'now', () => now);
+  const db = openProfiles(':memory:', { env: { DAWN_PAY_MODE: 'demo' } });
+  t.after(() => db.close());
+  const s = { ...W.fresh(), stars: Array(4).fill(1), levels: W.upgrades.map((u) => u[3]) };
+  const player = db.register('Test', 'test', 'x', 'y', s);
+  const win = async () => {
+    const { revision, state } = db.profile(player);
+    const b = new Battle(5, state),
+      run = Replay.create(5, state, randomUUID());
+    while (b.status === 'battle' && run.steps < 7200) Replay.step(b, run, b.skill <= 0);
+    assert.equal(b.status, 'won');
+    return db.apply(player, { player, revision, id: run.id, type: 'fight', run });
+  };
+  for (let i = 0; i < 4; i++) db.shop.victory(player, s);
+  assert.ok(db.shop.due(player));
+  assert.equal((await win()).adDue, false);
+  const deadline = now + 900000;
+  assert.equal(db.shop.quietUntil(player), deadline);
+  now += 60000;
+  await win();
+  assert.equal(db.shop.quietUntil(player), deadline);
+  assert.equal(db.shop.claim(player), null);
+  now = deadline;
+  const stats = db.shop.options(player).adStats;
+  assert.equal(stats.wins, 0);
+  assert.equal(W.victoryQuietMinutes(15, true), 15);
+  assert.equal(W.victoryQuietMinutes(15, false), 0);
+  assert.equal(W.victoryQuietMinutes(10, true), 60);
+  assert.equal(W.victoryQuietMinutes(100, true), 1440);
+  const long = db.shop.quiet(player, 24);
+  db.shop.victory(player, s, 25, true);
+  assert.equal(db.shop.quietUntil(player), long);
+});

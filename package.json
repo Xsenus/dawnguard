@@ -33,7 +33,7 @@
     "demo": "node scripts/demo.js",
     "test:formations": "node tests/formations.cjs --all",
     "bench": "node tests/formations.cjs && node tests/render.cjs && node tests/simulation.cjs && node tests/checkpoints.cjs && node tests/profile-bench.cjs",
-    "test:checkout": "node tests/checkout.cjs && node tests/checkout.cjs --bundle && node tests/checkout.cjs --journey && node tests/checkout.cjs --banners && node tests/checkout.cjs --hearts && node tests/checkout.cjs --progress && node tests/checkout.cjs --veteran"
+    "test:checkout": "node tests/checkout.cjs && node tests/checkout.cjs --bundle && node tests/checkout.cjs --journey && node tests/checkout.cjs --banners && node tests/checkout.cjs --hearts && node tests/checkout.cjs --progress && node tests/checkout.cjs --veteran && node tests/checkout.cjs --cheaper"
   },
   "engines": {
     "node": ">=24"

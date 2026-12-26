@@ -2569,6 +2569,9 @@ const World = (() => {
     stats.wins >= adWins(stars) &&
     now - stats.last >= adInterval(stars) &&
     (adDay(stats.last) !== adDay(now) || (stats.shown || 0) < dailyAds(stars, stats.oneAd));
+  // Use minutes to support a short break at the halfway point of each march.
+  const victoryQuietMinutes = (level, first) =>
+    bossQuietHours(level, first) * 60 || (first && level > 0 && level % 10 === 5 ? 15 : 0);
   // The campaign awards a break once, at the same time as the first-clear reward.
   const bossQuietHours = (level, first) =>
     first && level > 0 && level % 10 === 0 ? (level % 100 === 0 ? 24 : 1) : 0;
@@ -3100,6 +3103,7 @@ const World = (() => {
     adDay,
     adBreak,
     bossQuietHours,
+    victoryQuietMinutes,
     engravings,
     dueAd,
     adShown,

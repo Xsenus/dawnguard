@@ -151,7 +151,14 @@ function api(store, origin) {
             fail(400, 'command');
           return send(
             200,
-            store.shop.checkout(store.profile(id), data.sku, data.email, data.price, data.invoice ?? null),
+            store.shop.checkout(
+              store.profile(id),
+              data.sku,
+              data.email,
+              data.price,
+              data.invoice ?? null,
+              data.reviewedPrice,
+            ),
           );
         }
         store.shop.demoConfirm(id, data.ref);

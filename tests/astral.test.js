@@ -218,6 +218,6 @@ test('a pending heart invoice keeps its original price while another device wins
   await db.apply(id, { id: run.id, player: id, revision: p.revision, type: 'fight', run });
   assert.equal(W.heartOffer(profile().state).price, 45);
   assert.equal(db.shop.options(id).products.at(-1)[3], 67);
-  assert.deepEqual(db.shop.checkout(profile(), 'hearts', null, 67), ticket);
+  assert.deepEqual(db.shop.checkout(profile(), 'hearts', null, 67, ticket.invoice, 45), ticket);
   assert.equal(db.shop.options(id).history.length, 1);
 });

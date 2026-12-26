@@ -49,13 +49,64 @@ async function test() {
       journey = process.argv.includes('--journey');
     const veteran = process.argv.includes('--veteran');
     const flags = process.argv.includes('--banners');
-    const stars = flags ? 40 : veteran ? 1500 : hearts ? 24 : journey ? 50 : progress ? 75 : 0;
+    const cheaper = process.argv.includes('--cheaper');
+    const stars = cheaper ? 24 : flags ? 40 : veteran ? 1500 : hearts ? 24 : journey ? 50 : progress ? 75 : 0;
     const guest = stars ? { ...require('../src/world').fresh(), stars: Array(stars).fill(1) } : undefined;
     const result = await page.request.post(root + '/api/register', {
       headers: { 'X-Dawn': '1' },
       data: { name: 'Касса', password: randomUUID(), guest },
     });
     assert.equal(result.status(), 200);
+    if (cheaper) {
+      // An existing 199 ₽ map invoice survives a verified star discount to 159 ₽.
+      const Replay = require('../src/replay'),
+        { simulate } = require('./balance');
+      const profile = (await (await page.request.get(root + '/api/me')).json()).profile;
+      const headers = { 'X-Dawn': '1' };
+      const submit = (data) => page.request.post(root + '/api/checkout', { headers, data });
+      const data = { player: profile.id, sku: 'map', price: 199, invoice: null, email: 'qa@example.org' };
+      const old = await submit(data);
+      assert.equal(old.status(), 200);
+      const oldFields = (await old.json()).fields;
+      data.invoice = Number(oldFields.InvId);
+      const run = Replay.create(1, profile.state, randomUUID());
+      const b = simulate(1, profile.state, true, 1 / 60, (b, cast) => Replay.step(b, run, cast && !b.skill));
+      assert.equal(b.status, 'won');
+      const win = await page.request.post(root + '/api/sync', {
+        headers,
+        data: { player: profile.id, type: 'fight', id: run.id, revision: profile.revision, run },
+      });
+      assert.equal(win.status(), 200);
+      for (const reviewedPrice of [undefined, 199, 119]) {
+        const stale = await submit({ ...data, reviewedPrice });
+        assert.equal(stale.status(), 409);
+        assert.equal((await stale.json()).error, 'price');
+      }
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.goto(root + '/');
+      await page.waitForSelector('#profile[data-state=online]');
+      await page.click('[data-act=shop]');
+      await page.click('.offers [data-act=order][data-id="1"]');
+      await page.waitForSelector('#lowerPrice');
+      assert.match(await page.textContent('#lowerPrice'), /159 ₽.*199 ₽.*40 ₽/);
+      await page.fill('#purchase input[name=email]', data.email);
+      await page.check('[name=unpaid]');
+      assert.equal(await page.locator('#purchase').evaluate((n) => n.checkValidity()), false);
+      await page.locator('#lowerPrice').evaluate((n) => n.scrollIntoView({ block: 'center' }));
+      if (process.env.SCREENSHOTS)
+        await page.screenshot({ path: process.env.SCREENSHOTS + '/lower-price.jpg', quality: 90 });
+      await page.check('[name=review]');
+      await page.click('#purchase button');
+      await page.getByText('Return', { exact: true }).waitFor();
+      assert.equal(fields.InvId, oldFields.InvId);
+      assert.equal(fields.OutSum, '199.00');
+      const snapshot = await (await page.request.get(root + '/api/shop')).json();
+      assert.equal(snapshot.history.length, 1);
+      assert.equal(snapshot.limits.reserved, 199);
+      assert.deepEqual(errors, []);
+      console.log('Pending invoice requires review at the lower price and retains its exact total.');
+      return;
+    }
     await page.goto(root + '/');
     await page.waitForSelector('#profile[data-state=online]');
     await page.click('[data-act=shop]');

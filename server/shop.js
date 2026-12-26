@@ -194,8 +194,8 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   // Count only verified campaign wins, in the same transaction as the reward.
   function victory(id, state, level = 0, first = false) {
     if (!ad || World.access(state, rights(id), 'ads')) return;
-    const hours = World.bossQuietHours(level, first);
-    if (hours) return extendQuiet(id, Date.now() + hours * 3600000);
+    const minutes = World.victoryQuietMinutes(level, first);
+    if (minutes) return extendQuiet(id, Date.now() + minutes * 60000);
     if (quietUntil(id) > Date.now()) return;
     query('INSERT INTO ad_pacing VALUES(?,1,0) ON CONFLICT(player) DO UPDATE SET wins=min(wins+1,?)').run(
       id,
@@ -302,11 +302,25 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     const hearts = World.heartOffer(progress),
       banners = World.bannerOffer(progress);
     const travel = World.travelOffer(progress);
-    return World.products.map((item) => {
+    // Existing invoices stay immutable. If gameplay earned a better price,
+    // compare with the no-pending catalogue, including paid partner credit.
+    const current = orders.some((o) => o.status === 'pending')
+      ? catalog(
+          id,
+          progress,
+          orders.filter((o) => o.status === 'paid'),
+        )
+      : null;
+    return World.products.map((item, i) => {
       const sku = item[0];
       const existing = orders.find((o) => o.sku === sku);
       // A pending invoice keeps its original receipt and total when the shop is reopened.
-      if (existing) return [sku, item[1], item[2], existing.price, item[4]];
+      if (existing) {
+        const fixed = [sku, item[1], item[2], existing.price, item[4]];
+        if (existing.status === 'pending' && current[i][3] < existing.price)
+          fixed.push({ currentPrice: current[i][3] });
+        return fixed;
+      }
       const offer = sku === 'hearts' ? hearts : sku === 'banners' ? banners : null;
       if (offer?.earned && offer.remaining) {
         return [
@@ -463,7 +477,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
           (World.bundles[o.sku] || [o.sku]).some((p) => parts.includes(p))),
     );
   }
-  function checkout(profile, sku, email, expectedPrice, resumeInvoice) {
+  function checkout(profile, sku, email, expectedPrice, resumeInvoice, reviewedPrice) {
     const item = catalog(profile.id, summarize(profile.state)).find((p) => p[0] === sku);
     if (!enabled || !item || ((sku === 'ads' || sku === 'journey') && !ad)) fail(400, 'unavailable');
     if (expectedPrice !== undefined && expectedPrice !== item[3]) fail(409, 'price');
@@ -487,6 +501,13 @@ function setup(db, atomic, fail, { env = {}, origin }) {
         "SELECT invoice FROM orders WHERE player=? AND sku=? AND mode=? AND status='pending'",
       ).get(profile.id, sku, ledger);
       if (resumeInvoice !== undefined && (previous?.invoice ?? null) !== resumeInvoice) fail(409, 'pending');
+      // A stale tab must review the new comparison even if the invoice itself
+      // never changed. An already opened provider page can still settle.
+      if (
+        item[5]?.currentPrice != null &&
+        (!previous || resumeInvoice !== previous.invoice || reviewedPrice !== item[5].currentPrice)
+      )
+        fail(409, 'price');
       const { available, perOrder } = limits(profile.id);
       if (perOrder !== null && item[3] > perOrder) fail(409, 'perOrder');
       if (!previous && available !== null && item[3] > available) fail(409, 'budget');

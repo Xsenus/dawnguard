@@ -248,7 +248,12 @@ test('an earlier quote requires fresh consent after earning stars, existing invo
     simulate(1, s, true, 1 / 60, (b, cast) => Replay.step(b, run, cast && !b.skill));
     await db.apply(id, { id: run.id, player: id, revision: p.revision, type: 'fight', run });
     assert.equal(quote(id, 'map'), pending ? 199 : 159);
-    if (pending) assert.deepEqual(shop.checkout(db.profile(id), 'map', null, 199), ticket);
+    if (pending) {
+      assert.throws(() => shop.checkout(db.profile(id), 'map', null, 199, ticket.invoice), { code: 'price' });
+      assert.equal(shop.options(id).products.find((p) => p[0] === 'map')[5].currentPrice, 159);
+    }
+    if (pending)
+      assert.deepEqual(shop.checkout(db.profile(id), 'map', null, 199, ticket.invoice, 159), ticket);
     else assert.throws(() => shop.checkout(db.profile(id), 'map', null, 199), { code: 'price' });
   }
 });

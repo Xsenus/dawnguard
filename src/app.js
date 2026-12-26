@@ -521,6 +521,10 @@
             ? 'Тестовый магазин Robokassa. Используйте только тестовые данные.'
             : 'Разовые покупки привязаны к профилю сайта. Подписки нет. За ранее купленную часть комплекта действует скидка.';
     const bundleOf = (sku) => Object.keys(World.bundles).find((key) => World.bundles[key].includes(sku));
+    const pendingPrice = (credit) =>
+      credit?.currentPrice != null
+        ? 'Сейчас в лавке дешевле · ' + credit.currentPrice + ' ₽'
+        : 'Сумма уже выставленного счёта сохранена';
     const pendingOrder = (sku) => commerce?.history?.some((o) => o.sku === sku && o.status === 'pending');
     const items = catalog
       .map(([sku, name, note, price, goal, credit], i) => {
@@ -543,7 +547,7 @@
             '</h3><p>' +
             escapeHtml(note) +
             (pendingOrder(sku)
-              ? ' · сумма счёта сохранена'
+              ? ' · ' + pendingPrice(credit)
               : (credit?.completed
                   ? ' · скидка за прохождение ' + credit.levelDiscount + ' ₽'
                   : credit?.milestone
@@ -635,7 +639,7 @@
           '</h3><p>' +
           escapeHtml(note) +
           (!ready && canBuy && awaiting
-            ? '<br><span class="discount">Сумма уже выставленного счёта сохранена</span>'
+            ? '<br><span class="discount">' + pendingPrice(credit) + '</span>'
             : credit?.earned && !ready && canBuy
               ? '<br><span class="discount">Открыто за игру · ' +
                 credit.earned +
@@ -696,7 +700,7 @@
             (quietHere()
               ? '<span>' + quietLabel() + '</span>'
               : adSchedule() + btn('quietToday', 'Без рекламы на 24 часа · бесплатно', 'action trial')) +
-            '<small>Первая победа на каждом 10-м уровне даёт час без рекламы, на каждом 100-м — сутки.</small>' +
+            '<small>Первая победа на уровнях 5, 15, 25 и далее даёт 15 минут без рекламы. На каждом 10-м уровне — час, на каждом 100-м — сутки.</small>' +
             (stars < World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
               ? '<small>До бесплатной паузы на неделю · ещё ' + (World.adWeekStars - stars) + ' ★</small>'
               : stars >= World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
@@ -928,6 +932,7 @@
     const [sku, name, note, price, goal, credit] = commerce.products[id],
       demo = commerce.mode === 'demo',
       invoice = commerce.history.find((o) => o.status === 'pending' && o.sku === sku);
+    const currentPrice = invoice && credit?.currentPrice;
     const budget = commerce.limits?.available;
     const locked = checkoutPaused();
     const perOrder = commerce.limits?.perOrder;
@@ -1013,6 +1018,17 @@
                   : '') +
         '</p>' +
         nextDiscount(sku) +
+        (currentPrice != null
+          ? '<aside id="lowerPrice" class="next-price" role="status"><b>Цена снизилась до ' +
+            currentPrice +
+            ' ₽</b><br>Счёт № ' +
+            invoice.invoice +
+            ' остался на ' +
+            price +
+            ' ₽. Разница — ' +
+            (price - currentPrice) +
+            ' ₽. Сумму выставленного счёта изменить нельзя. Вы можете продолжать игру и открыть награду бесплатно.</aside>'
+          : '') +
         cartSummary(sku, price, invoice) +
         (perOrder != null
           ? '<aside id="orderLimit" class="next-price">Лимит на покупку · ' +
@@ -1052,6 +1068,8 @@
             (invoice?.invoice || '') +
             '" data-price="' +
             price +
+            '" data-review="' +
+            (currentPrice ?? '') +
             '" data-sku="' +
             sku +
             '" method="post">' +
@@ -1060,6 +1078,13 @@
               : '<label>Почта для чека<input type="email" name="email" required maxlength="254" autocomplete="email"></label><p class="hint">Почту передадим Robokassa. Реквизиты карты вводятся на стороне платёжной системы.</p>') +
             (invoice
               ? '<label class="transfer"><input type="checkbox" name="unpaid" required>Я проверил статус. Списания по этому счёту не было.</label>'
+              : '') +
+            (currentPrice != null
+              ? '<label class="transfer"><input type="checkbox" name="review" required>Я выбираю прежний счёт на ' +
+                price +
+                ' ₽. Текущая цена — ' +
+                currentPrice +
+                ' ₽.</label>'
               : '') +
             '<div role="alert" id="authError" class="notice"></div><button class="action primary" type="submit">' +
             (demo
@@ -1091,6 +1116,7 @@
           sku,
           price,
           invoice: form.dataset.invoice ? Number(form.dataset.invoice) : null,
+          reviewedPrice: form.elements.review?.checked ? Number(form.dataset.review) : undefined,
           email: new FormData(form).get('email'),
         });
       } catch (err) {
@@ -3330,13 +3356,13 @@
       return;
     }
     const final = level === World.limit && a.won && !a.away;
-    const quietHours = World.bossQuietHours(level, a.first);
-    const bossBreak = quietHours && commerce?.ad && !access('ads') && !a.away;
-    if (bossBreak && !cloud.player) {
+    const quietMinutes = World.victoryQuietMinutes(level, a.first);
+    const earnedBreak = quietMinutes && commerce?.ad && !access('ads') && !a.away;
+    if (earnedBreak && !cloud.player) {
       try {
         localStorage.setItem(
           quietKey(),
-          String(Math.max(quietDeadline(), Date.now() + quietHours * 3600000)),
+          String(Math.max(quietDeadline(), Date.now() + quietMinutes * 60000)),
         );
       } catch {}
     }
@@ -3445,7 +3471,13 @@
           '</strong></p>'
         : '';
     const canPause =
-      a.won && !a.away && World.adBreak(level) && commerce?.ad && !access('ads') && !quietHere();
+      a.won &&
+      !a.away &&
+      !earnedBreak &&
+      World.adBreak(level) &&
+      commerce?.ad &&
+      !access('ads') &&
+      !quietHere();
     const pausePossible =
       canPause &&
       (cloud.player ? cloud.player.adDue : World.dueAd(readAds(), Date.now(), World.starsOf(save)));
@@ -3470,9 +3502,9 @@
             '</div>'
           : '') +
         prize +
-        (bossBreak
-          ? '<p class="hint">Первая победа над боссом · без рекламы ' +
-            (quietHours === 24 ? '24 часа' : '1 час') +
+        (earnedBreak
+          ? '<p class="hint">Первая победа · без рекламы ' +
+            (quietMinutes === 15 ? '15 минут' : quietMinutes === 1440 ? '24 часа' : '1 час') +
             '. Более долгая пауза сохраняется.</p>'
           : '') +
         (newHeart > 0

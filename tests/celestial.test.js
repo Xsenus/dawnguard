@@ -311,7 +311,17 @@ test('a completed 100th battle refreshes a quote and preserves an invoice issued
     assert.equal(b.status, 'won');
     await db.apply(id, { player: id, id: run.id, revision: p.revision, type: 'fight', run });
     assert.equal(quote(id, 'guild'), pending ? 219 : 189);
-    if (pending) assert.equal(shop.checkout(db.profile(id), 'guild', null, 219).invoice, ticket.invoice);
+    if (pending) {
+      assert.throws(() => shop.checkout(db.profile(id), 'guild', null, 219, ticket.invoice), {
+        code: 'price',
+      });
+      assert.equal(shop.options(id).products.find((p) => p[0] === 'guild')[5].currentPrice, 189);
+    }
+    if (pending)
+      assert.equal(
+        shop.checkout(db.profile(id), 'guild', null, 219, ticket.invoice, 189).invoice,
+        ticket.invoice,
+      );
     else assert.throws(() => shop.checkout(db.profile(id), 'guild', null, 219), { code: 'price' });
   }
 });

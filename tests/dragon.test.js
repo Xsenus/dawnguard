@@ -235,7 +235,7 @@ test('a banner invoice keeps the amount as another device earns its first style'
   const after = await db.apply(id, { player: id, id: run.id, type: 'fight', revision: p.revision, run });
   assert.ok(W.bannerOpen(after.state, [], 1));
   assert.equal(shop.options(id).products[6][3], 79);
-  assert.equal(shop.checkout(after, 'banners', null, 79).invoice, bill.invoice);
+  assert.equal(shop.checkout(after, 'banners', null, 79, bill.invoice, 53).invoice, bill.invoice);
 });
 test('higher star tiers need both more wins and longer pauses, including across UTC midnight', (t) => {
   const { register, shop, db } = store(t);
