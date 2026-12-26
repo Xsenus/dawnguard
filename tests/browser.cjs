@@ -323,6 +323,9 @@ async function main() {
     await b.state('online');
     const win = await b.me();
     assert.equal(win.state.stars.length, 1);
+    const stars = win.state.stars[0];
+    assert.equal(await b.p.textContent('.rating'), '★'.repeat(stars) + '☆'.repeat(3 - stars));
+    assert.equal(await b.p.getAttribute('.rating', 'aria-label'), 'Звёзды за бой · ' + stars + ' из 3');
     assert.equal(win.checkpoint, null);
     assert.ok(win.score > 0);
     assert.equal(win.victories, 1);

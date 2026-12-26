@@ -2737,7 +2737,13 @@
       b.level.region[0] +
       '</p>' +
       (a.won && !a.away
-        ? '<div class="rating"><span>' + '★'.repeat(a.stars) + '</span>' + '★'.repeat(3 - a.stars) + '</div>'
+        ? '<div class="rating" role="img" aria-label="Звёзды за бой · ' +
+          a.stars +
+          ' из 3"><span>' +
+          '★'.repeat(a.stars) +
+          '</span>' +
+          '☆'.repeat(3 - a.stars) +
+          '</div>'
         : a.won
           ? ''
           : '<p>Уклоняйтесь от атак и усиливайте отряд в кузнице.</p>') +
