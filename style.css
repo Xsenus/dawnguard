@@ -3209,6 +3209,16 @@ body.low #modal {
 @media (max-height: 490px) {
   #arena.gate-message:not(.duel) #loot { top: 54%; }
 }
+.sprite.jade,
+.face.jade {
+  background-image: url('assets/jade.webp');
+  background-size: 400% 400%;
+}
+.face.jade {
+  border:0;
+  box-shadow:none;
+  border-radius:50%;
+}
 .sprite.tempest,
 .face.tempest {
   background-image: url('assets/tempest.webp');

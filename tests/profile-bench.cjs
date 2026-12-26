@@ -4,7 +4,7 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const previous = execFileSync('git', ['show', 'v1.15.0:server/profile.js'], { encoding: 'utf8' });
+const previous = execFileSync('git', ['show', 'v1.16.0:server/profile.js'], { encoding: 'utf8' });
 const loaded = { exports: {} };
 require('node:vm').compileFunction(previous, ['module', 'require'])(
   loaded,
@@ -13,7 +13,7 @@ require('node:vm').compileFunction(previous, ['module', 'require'])(
 const W = require('../src/world'),
   Replay = require('../src/replay');
 const data = W.fresh();
-for (let i = 1; i <= 6200; i++) {
+for (let i = 1; i <= 6600; i++) {
   data.stars.push(3);
   data.records[i] = [W.baseScore(i, 3) + 100, 47, 55, 101000, 75 + i];
   if (i > 1) data.expeditions[i] = 2;
@@ -27,8 +27,8 @@ async function batch(index) {
     const player = db.register('Test', 'test', 'x', 'y', data);
     const original = db.profile(player);
     let p = original;
-    const run = Replay.create(6200, p.state, randomUUID());
-    run.v = 13;
+    const run = Replay.create(6600, p.state, randomUUID());
+    run.v = 14;
     for (let i = 0; i < 11; i++) {
       const op = {
         type: 'checkpoint',
@@ -56,7 +56,7 @@ async function batch(index) {
 (async () => {
   for (const index of [0, 1, 1, 0]) await batch(index);
   console.log(
-    'Compact checkpoint on mature profile ms, v1.15.0 and current database path',
+    'Compact checkpoint on mature profile ms, v1.16.0 and current database path',
     samples.map((list) => {
       list.sort((a, b) => a - b);
       return (list[8] + list[9]) / 2;

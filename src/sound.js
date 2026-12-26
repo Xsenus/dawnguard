@@ -63,6 +63,10 @@ const Sound = (() => {
     kiln: [16.11, 0.74],
     sprig: [8.51, 0.5],
     fulgur: [13.965, 0.62],
+    crane: [12.59, 0.49],
+    ankh: [9.948, 0.59],
+    moth: [15.377, 0.5],
+    wyrm: [16.11, 0.67],
     fan: [18.25, 0.78],
     trident: [9.96, 0.97],
     glaive: [12.59, 0.66],
@@ -157,6 +161,10 @@ const Sound = (() => {
     'kiln',
     'sprig',
     'fulgur',
+    'crane',
+    'ankh',
+    'moth',
+    'wyrm',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -366,6 +374,10 @@ const Sound = (() => {
         kiln: 0.62,
         sprig: 1.35,
         fulgur: 1.41,
+        crane: 1.55,
+        ankh: 0.83,
+        moth: 1.48,
+        wyrm: 0.71,
         fan: 1.41,
         trident: 0.64,
         glaive: 1.43,
@@ -472,6 +484,10 @@ const Sound = (() => {
     kiln: 0.18,
     sprig: 0.13,
     fulgur: 0.15,
+    crane: 0.13,
+    ankh: 0.16,
+    moth: 0.115,
+    wyrm: 0.17,
     fan: 0.13,
     trident: 0.17,
     glaive: 0.15,
@@ -530,6 +546,9 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'lantern':
+        play(v < 0 ? 'pick' : 'halo', 0.34, x, 0.1, 'lantern', v < 0 ? 0.93 : 1.24);
         break;
       case 'pearl':
         play('pick', 0.36, x, 0, 'pearl', v === 2 ? 1.52 : 1.12);

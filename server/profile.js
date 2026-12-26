@@ -157,6 +157,20 @@ function openProfiles(file, options = {}) {
   // Only short checkpoint replies can use this cache. Inventory, purchases and
   // progress always bump the revision. Keep neither the record book nor the input log.
   const resumeStates = new Map();
+  // Checkpoints only consult stars for map and ad eligibility. Each completed
+  // level contributes at least one star. A prefix up to the higher threshold
+  // therefore preserves both tests, without cloning thousands of stars per tick.
+  const starCap = Math.max(
+    ...World.products.filter(([key]) => key === 'map' || key === 'ads').map((item) => item[4]),
+  );
+  function checkpointState(state) {
+    return {
+      ...state,
+      records: {},
+      expeditions: {},
+      stars: state.stars.length > starCap ? state.stars.slice(0, starCap) : state.stars,
+    };
+  }
   async function apply(id, op) {
     if (op.player !== id) fail(409, 'account');
     if (typeof op.id !== 'string' || !/^[a-z0-9-]{16,64}$/.test(op.id) || !Number.isSafeInteger(op.revision))
@@ -181,8 +195,7 @@ function openProfiles(file, options = {}) {
       if (!run || typeof run.id !== 'string' || (kind === 'fight' && run.id !== op.id)) fail(400, 'replay');
       if (sql('SELECT id FROM commands WHERE player=? AND id=?').get(id, run.id)) fail(409, 'finished');
       // Personal records and expedition medals are only needed to settle a completed run.
-      const state =
-        kind === 'checkpoint' ? { ...snapshot.state, records: {}, expeditions: {} } : snapshot.state;
+      const state = kind === 'checkpoint' ? checkpointState(snapshot.state) : snapshot.state;
       result = await pool.run({
         player: id,
         run,
@@ -218,7 +231,7 @@ function openProfiles(file, options = {}) {
           resumeStates.set(id, {
             ...result,
             rights: snapshot.rights,
-            state: { ...snapshot.state, records: {}, expeditions: {} },
+            state: checkpointState(snapshot.state),
             checkpoint: { id: runId, steps },
           });
           return result;
