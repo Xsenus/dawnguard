@@ -56,7 +56,7 @@ test('the 1.26 finale save continues, old battles retain the old equipment pool 
   assert.ok(W.ranked(state));
   const s = W.fresh(),
     run = Replay.create(10600, s, randomUUID());
-  assert.equal(run.v, 27);
+  assert.equal(run.v, 28);
   const old = Replay.restore({ ...run, v: 24 }, s, undefined, ['map']);
   assert.equal(old.startWeapon, 107);
   old.startDrill();

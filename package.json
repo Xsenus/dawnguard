@@ -1,6 +1,6 @@
 {
   "name": "dawnguard",
-  "version": "1.29.0",
+  "version": "1.30.0",
   "private": true,
   "scripts": {
     "art:menus": "node scripts/thumbnails.cjs",
@@ -16,6 +16,7 @@
     "test:replays": "node tests/replays.cjs",
     "test:routes": "node tests/routes.cjs",
     "test:reaction": "node tests/reaction.cjs",
+    "test:crane": "node tests/crane-route.cjs",
     "test:bloom": "node tests/bloom-route.cjs",
     "test:plume": "node tests/plume-route.cjs",
     "test:gale": "node tests/gale-route.cjs",

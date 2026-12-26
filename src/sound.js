@@ -93,6 +93,10 @@ const Sound = (() => {
     gardenbow: [9.948, 0.64],
     icefang: [15.377, 0.59],
     oakstaff: [16.11, 0.67],
+    silkfan: [9.948, 0.5],
+    bamboolance: [13.31, 0.45],
+    lunaring: [15.377, 0.59],
+    kingsbow: [16.11, 0.67],
     sunlance: [16.11, 0.67],
     ghostedge: [15.377, 0.59],
     skyfoil: [12.59, 0.48],
@@ -261,6 +265,10 @@ const Sound = (() => {
     'gardenbow',
     'icefang',
     'oakstaff',
+    'silkfan',
+    'bamboolance',
+    'lunaring',
+    'kingsbow',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -513,6 +521,10 @@ const Sound = (() => {
         gardenbow: 1.22,
         icefang: 0.72,
         oakstaff: 0.86,
+        silkfan: 1.41,
+        bamboolance: 0.87,
+        lunaring: 1.14,
+        kingsbow: 1.28,
         caldera: 0.84,
         daybreak: 1.31,
         volta: 0.96,
@@ -671,6 +683,10 @@ const Sound = (() => {
     gardenbow: 0.14,
     icefang: 0.21,
     oakstaff: 0.16,
+    silkfan: 0.14,
+    bamboolance: 0.17,
+    lunaring: 0.2,
+    kingsbow: 0.16,
     caldera: 0.18,
     daybreak: 0.15,
     volta: 0.17,
@@ -738,6 +754,16 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'paper':
+        play('halo', 0.34, x, 0.08, 'paper', 1 + v * 0.18);
+        break;
+      case 'flock':
+        play('kingsbow', 0.42, x, 0.12, 'flock', 0.82);
+        play('halo', 0.37, x, 0.09, 'paper', 1.64);
+        break;
+      case 'paperCast':
+        play(['silkfan', 'bamboolance', 'lunaring', 'kingsbow'][v - 112], 0.35, x, 0.2, 'spell', 1.06);
         break;
       case 'sprout':
         play('halo', 0.31, x, 0.1, 'sprout', 1.25);

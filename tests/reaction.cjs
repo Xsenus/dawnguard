@@ -7,15 +7,15 @@ const { simulate } = require('./balance');
 for (const early of [false, true]) {
   const state = W.read({
     ...W.fresh(),
-    stars: Array(11400).fill(1),
+    stars: Array(11800).fill(1),
     levels: W.upgrades.map((u) => u[3]),
-    ...(early ? { weapon: 119, hero: 111, engraving: 52, rune: 6, heart: 4 } : {}),
+    ...(early ? { weapon: 123, hero: 115, engraving: 54, rune: 6, heart: 4 } : {}),
   });
   let min = 1,
     breaches = 0,
     losses = [],
     steps = 0;
-  for (let n = 11401; n <= W.limit; n++) {
+  for (let n = 11801; n <= W.limit; n++) {
     if (!early) state.weapon = W.weapons.findLastIndex((w) => w[1] <= n);
     let target = 0;
     let frames = 0;
