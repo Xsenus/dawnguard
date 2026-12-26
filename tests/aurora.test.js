@@ -30,7 +30,7 @@ test('version 12 logs keep original gates, loan, stars and a completed 1.14 prof
   assert.ok(W.ranked(past));
   const s = W.fresh(),
     run = Replay.create(5800, s, randomUUID());
-  assert.equal(run.v, 21);
+  assert.equal(run.v, 22);
   const old = Replay.restore({ ...run, v: 12 }, s, undefined, ['map']);
   assert.equal(old.startWeapon, 59);
   assert.equal(old.nextStar, Infinity);
@@ -237,7 +237,7 @@ test('upcoming server quotes skip flat milestones, respect partner credit and ne
   shop.demoConfirm(id, order.ref);
   assert.equal(shop.options(id).upcoming.ads.price, 30);
   assert.throws(() => shop.checkout(p, 'arms'), { code: 'changed' });
-  assert.equal(shop.options(create(2198)).upcoming.guild.free, 'heroes');
+  assert.equal(shop.options(create(3548)).upcoming.guild.free, 'heroes');
   assert.equal(shop.options(create(5748)).upcoming.arms.free, 'arms');
   assert.equal(shop.options(create(59)).upcoming.banners.free, 'banners');
 });

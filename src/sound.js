@@ -71,6 +71,10 @@ const Sound = (() => {
     icefall: [9.948, 0.64],
     cinder: [15.377, 0.59],
     orrery: [16.11, 0.67],
+    apiary: [12.59, 0.48],
+    icehook: [9.948, 0.64],
+    rubyaxe: [16.11, 0.67],
+    ghostedge: [15.377, 0.59],
     skyfoil: [12.59, 0.48],
     maple: [9.948, 0.64],
     mothlight: [15.377, 0.59],
@@ -213,6 +217,10 @@ const Sound = (() => {
     'maple',
     'mothlight',
     'timehammer',
+    'apiary',
+    'icehook',
+    'rubyaxe',
+    'ghostedge',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -441,6 +449,10 @@ const Sound = (() => {
         maple: 1.08,
         mothlight: 1.31,
         timehammer: 0.82,
+        apiary: 1.26,
+        icehook: 0.86,
+        rubyaxe: 1.14,
+        ghostedge: 1.52,
         caldera: 0.84,
         daybreak: 1.31,
         volta: 0.96,
@@ -575,6 +587,10 @@ const Sound = (() => {
     maple: 0.16,
     mothlight: 0.16,
     timehammer: 0.18,
+    apiary: 0.17,
+    icehook: 0.17,
+    rubyaxe: 0.18,
+    ghostedge: 0.16,
     caldera: 0.18,
     daybreak: 0.15,
     volta: 0.17,
@@ -642,6 +658,26 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'chime':
+        play('halo', 0.4, x, 0.1, 'chime', 0.95);
+        break;
+      case 'peal':
+        play('daybreak', 0.44, x, 0.1, 'chime', 1.22);
+        play('halo', 0.35, x, 0.12, 'accent', 1.45);
+        break;
+      case 'hivePulse':
+      case 'icePull':
+      case 'fracture':
+      case 'broadside':
+        play(
+          { hivePulse: 'apiary', icePull: 'icehook', fracture: 'rubyaxe', broadside: 'ghostedge' }[k],
+          0.4,
+          x,
+          0.2,
+          'spell',
+          0.86,
+        );
         break;
       case 'trace':
         play('halo', 0.31, x, 0.14, 'trace', 0.84);

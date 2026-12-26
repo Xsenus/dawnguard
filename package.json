@@ -1,6 +1,6 @@
 {
   "name": "dawnguard",
-  "version": "1.23.0",
+  "version": "1.24.0",
   "private": true,
   "scripts": {
     "start": "node server.js",
@@ -13,6 +13,7 @@
     "package": "npm run build && python3 scripts/package.py",
     "test:replays": "node tests/replays.cjs",
     "test:routes": "node tests/routes.cjs",
+    "test:carillon": "node tests/carillon-route.cjs",
     "test:chronos": "node tests/chronos-route.cjs",
     "test:ember": "node tests/ember-route.cjs",
     "test:spire": "node tests/spire-route.cjs",

@@ -51,7 +51,9 @@ for (let n = 1; n <= W.limit; n++) {
       b.assaults +
       b.refuges +
       b.beats +
-      b.reclaims,
+      b.reclaims +
+      b.chimes +
+      b.peals,
     0,
   );
   if (b.status !== 'won') {
@@ -64,5 +66,5 @@ for (let n = 1; n <= W.limit; n++) {
 assert.deepEqual(losses, []);
 console.log(
   s.stars.length,
-  'campaign wins without precise gates, wall beacons, stars pearls lanterns falcons tides loops pacts drums or traces',
+  'campaign wins without precise gates, wall beacons, stars pearls lanterns falcons tides loops pacts drums traces or bells',
 );
