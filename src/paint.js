@@ -77,6 +77,10 @@ const Paint = (() => {
       if (!requested.has(key)) {
         loads.delete(key);
         delete images[key];
+        // Cropped sprites live on separate canvases. Release them along with
+        // their atlas so a tour of the roster cannot retain every chapter.
+        const first = offsets[key];
+        if (first !== undefined) for (let j = 0; j < 16; j++) tiles.delete(first + j);
       }
   }
   const ready = Promise.all([...names, 'bridge'].map(load));
@@ -192,7 +196,9 @@ const Paint = (() => {
   const half = (y) => Math.min((0.087 + y * 0.337) * W * zoom, W * 0.491);
   const screenX = (x, y) => W / 2 + x * half(y);
   const scale = (y) => 0.48 + 0.65 * y;
-  const decorCache = [];
+  const decorCache = [],
+    motePaths = [];
+  let decorTick = -1;
   function scenery(ch) {
     if (decorCache[ch]) return decorCache[ch];
     const color =
@@ -367,59 +373,67 @@ const Paint = (() => {
         ctx.fillRect(0, 0, W, H);
       }
       cached = l.n;
+      decorTick = -1;
     }
 
     if (reduced.matches) return;
     const decor = scenery(l.chapter);
     c.fillStyle = decor.color;
     const { starlight, falling, diamond } = decor;
+    // Slow ambient motion can reuse geometry across frames. Keep the glow at display rate.
+    const tick = Math.floor(b.time * (economy ? 20 : 30)),
+      refresh = tick !== decorTick;
+    decorTick = tick;
     // Stagger the twinkle of four groups. One fill per group instead of per spark.
     for (let phase = 0; phase < 4; phase++) {
       c.globalAlpha = 0.35 + 0.26 * Math.sin((phase * Math.PI) / 2 + b.time * 2);
-      c.beginPath();
-      for (let i = phase; i < (economy ? 22 : 64); i += 4) {
-        const [x, y, r] = motes[i];
-        const cx = x * W + 14 * Math.sin(b.time * 0.81 + r * 3);
-        const cy = H * ((y + b.time * 0.034 * r) % 1) * (falling ? 1 : -1) + (falling ? 0 : H);
-        if (diamond) {
-          const dx = Math.cos(i + b.time) * r * 1.9;
-          c.moveTo(cx + dx, cy);
-          c.lineTo(cx, cy + r * 2);
-          c.lineTo(cx - dx, cy);
-          c.lineTo(cx, cy - r * 2);
-          c.closePath();
-        } else if (starlight) {
-          c.moveTo(cx, cy - 3 * r);
-          c.lineTo(cx + r * 0.7, cy - r * 0.4);
-          c.lineTo(cx + r * 2, cy);
-          c.lineTo(cx, cy + r * 0.6);
-          c.lineTo(cx, cy + 3 * r);
-          c.lineTo(cx - r * 0.55, cy + r * 0.3);
-          c.lineTo(cx - 2 * r, cy);
-          c.lineTo(cx - r * 0.55, cy - r * 0.4);
-          c.closePath();
-        } else if (l.chapter === 56) {
-          c.moveTo(cx, cy);
-          c.lineTo(cx + 1, cy);
-          c.lineTo(cx - r * 2, cy + r * 8);
-          c.closePath();
-        } else if (l.chapter === 33) c.rect(cx, cy, 1, r * 6);
-        else if (
-          l.chapter === 30 ||
-          l.chapter === 38 ||
-          l.chapter === 50 ||
-          l.chapter === 74 ||
-          l.chapter === 76
-        ) {
-          c.moveTo(cx + r * 2, cy);
-          c.arc(cx, cy, r * 2, 0, Math.PI * 2);
-        } else c.rect(cx - r * 0.8, cy - r * 0.8, r * 1.6, r * 1.6);
+      let path = motePaths[phase];
+      if (refresh) {
+        path = motePaths[phase] = new Path2D();
+        for (let i = phase; i < (economy ? 22 : 64); i += 4) {
+          const [x, y, r] = motes[i];
+          const cx = x * W + 14 * Math.sin(b.time * 0.81 + r * 3);
+          const cy = H * ((y + b.time * 0.034 * r) % 1) * (falling ? 1 : -1) + (falling ? 0 : H);
+          if (diamond) {
+            const dx = Math.cos(i + b.time) * r * 1.9;
+            path.moveTo(cx + dx, cy);
+            path.lineTo(cx, cy + r * 2);
+            path.lineTo(cx - dx, cy);
+            path.lineTo(cx, cy - r * 2);
+            path.closePath();
+          } else if (starlight) {
+            path.moveTo(cx, cy - 3 * r);
+            path.lineTo(cx + r * 0.7, cy - r * 0.4);
+            path.lineTo(cx + r * 2, cy);
+            path.lineTo(cx, cy + r * 0.6);
+            path.lineTo(cx, cy + 3 * r);
+            path.lineTo(cx - r * 0.55, cy + r * 0.3);
+            path.lineTo(cx - 2 * r, cy);
+            path.lineTo(cx - r * 0.55, cy - r * 0.4);
+            path.closePath();
+          } else if (l.chapter === 56) {
+            path.moveTo(cx, cy);
+            path.lineTo(cx + 1, cy);
+            path.lineTo(cx - r * 2, cy + r * 8);
+            path.closePath();
+          } else if (l.chapter === 33) path.rect(cx, cy, 1, r * 6);
+          else if (
+            l.chapter === 30 ||
+            l.chapter === 38 ||
+            l.chapter === 50 ||
+            l.chapter === 74 ||
+            l.chapter === 76
+          ) {
+            path.moveTo(cx + r * 2, cy);
+            path.arc(cx, cy, r * 2, 0, Math.PI * 2);
+          } else path.rect(cx - r * 0.8, cy - r * 0.8, r * 1.6, r * 1.6);
+        }
       }
       if (l.chapter === 30 || l.chapter === 38 || l.chapter === 50 || l.chapter === 74 || l.chapter === 76) {
         c.strokeStyle = c.fillStyle;
         c.lineWidth = 1;
-        c.stroke();
-      } else c.fill();
+        c.stroke(path);
+      } else c.fill(path);
     }
     c.globalAlpha = 1;
   }
@@ -1427,6 +1441,37 @@ const Paint = (() => {
     mothlight: 86,
     timehammer: 87,
   };
+  const spins = new Uint8Array(editions.length * 4);
+  for (const kind of [
+    'moonwake',
+    'brass',
+    'icefall',
+    'cinder',
+    'moth',
+    'crane',
+    'halo',
+    'hoarfrost',
+    'kiln',
+    'umbra',
+    'anvil',
+    'chakram',
+    'orbit',
+    'iceaxe',
+    'kitsune',
+    'magma',
+    'chrono',
+    'ember',
+    'luna',
+    'anchor',
+    'briar',
+    'reaper',
+    'fan',
+    'sickle',
+    'cleaver',
+    'corona',
+    'khopesh',
+  ])
+    spins[specials[kind]] = 1;
   // Hide duplicate icons only when a volley converges. Keep individual trails on
   // approach. A fixed grid bounds the cost of the closest volleys on narrow screens.
   const shotCells = new Uint16Array(128 * 128);
@@ -1559,34 +1604,7 @@ const Paint = (() => {
     const size = unit * 0.44;
     const special = specials[p.kind];
     if (special && p.origin === 'hero') {
-      const spinning =
-        p.kind === 'moonwake' ||
-        p.kind === 'brass' ||
-        p.kind === 'icefall' ||
-        p.kind === 'cinder' ||
-        p.kind === 'moth' ||
-        p.kind === 'crane' ||
-        p.kind === 'halo' ||
-        p.kind === 'hoarfrost' ||
-        p.kind === 'kiln' ||
-        p.kind === 'umbra' ||
-        p.kind === 'anvil' ||
-        p.kind === 'chakram' ||
-        p.kind === 'orbit' ||
-        p.kind === 'iceaxe' ||
-        p.kind === 'kitsune' ||
-        p.kind === 'magma' ||
-        p.kind === 'chrono' ||
-        p.kind === 'ember' ||
-        p.kind === 'luna' ||
-        p.kind === 'anchor' ||
-        p.kind === 'briar' ||
-        p.kind === 'reaper' ||
-        p.kind === 'fan' ||
-        p.kind === 'sickle' ||
-        p.kind === 'cleaver' ||
-        p.kind === 'corona' ||
-        p.kind === 'khopesh';
+      const spinning = spins[special];
       const turn = spinning ? b.time * (p.kind === 'halo' ? 12 : 16) : Math.atan2(-dy, -dx) + Math.PI / 4;
       if (!dense) light(x, y, size * 0.8, p.color, p.u.boss ? 0.16 : 0.62);
       if (dense && size * ratio <= 72 && weaponStamp(special, turn, size, x, y)) return;
@@ -1686,6 +1704,9 @@ const Paint = (() => {
       oval(x, y, 2.4, 2.4, '#ffffe8');
     }
   }
+  // A telegraph stays on its lane while the charge animates. Rebuild only
+  // if the attacking unit advances or the viewport changes.
+  const markers = new WeakMap();
   function threat(a, b) {
     const x = screenX(a.x, 0.84),
       y = screenY(0.84),
@@ -1704,22 +1725,35 @@ const Paint = (() => {
     }
     const charge = 1 - a.life / (b.level.chapter >= 50 ? Math.min(1.5, a.max) : a.max);
     const top = originY * H;
-    c.beginPath();
-    c.moveTo(screenX(a.x - a.radius, originY), top);
-    c.lineTo(x - r, y);
-    c.lineTo(x + r, y);
-    c.lineTo(screenX(a.x + a.radius, originY), top);
-    c.closePath();
+    let marker = markers.get(a);
+    if (!marker || marker.w !== W || marker.h !== H || marker.x !== x || marker.r !== r) {
+      const ring = new Path2D();
+      ring.ellipse(x, y, r, unit * 0.27, 0, 0, Math.PI * 2);
+      marker = { x, r, w: W, h: H, ring, top: null };
+      markers.set(a, marker);
+    }
+    if (marker.top !== top) {
+      const strip = new Path2D();
+      strip.moveTo(screenX(a.x - a.radius, originY), top);
+      strip.lineTo(x - r, y);
+      strip.lineTo(x + r, y);
+      strip.lineTo(screenX(a.x + a.radius, originY), top);
+      strip.closePath();
+      marker.top = top;
+      marker.strip = strip;
+    }
     c.globalAlpha = 0.085 + charge * 0.19;
     c.fillStyle = '#ff1800';
-    c.fill();
+    c.fill(marker.strip);
     c.globalAlpha = 1;
     c.strokeStyle = '#ff5848';
     c.lineWidth = 1;
-    c.stroke();
-    oval(x, y, r, unit * 0.27, '#ed260961');
+    c.stroke(marker.strip);
+    c.fillStyle = '#ed260961';
+    c.fill(marker.ring);
     c.lineWidth = 2.5;
-    oval(x, y, r, unit * 0.27, '#ff9569', true);
+    c.strokeStyle = '#ff9569';
+    c.stroke(marker.ring);
     oval(x, y, r * charge, unit * 0.27 * charge, '#ff4629b9');
     caption('!', x, y + unit * 0.34, 24, 28);
     const t = charge ** 1.8,

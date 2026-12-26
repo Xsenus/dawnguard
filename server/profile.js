@@ -201,14 +201,17 @@ function openProfiles(file, options = {}) {
       if (p.revision !== op.revision) fail(409, 'changed');
       return p;
     }
-    let result, snapshot;
+    let result, snapshot, state;
     if (kind === 'fight' || kind === 'checkpoint') {
       snapshot = inspect();
       if (snapshot.duplicate) return snapshot;
       if (!run || typeof run.id !== 'string' || (kind === 'fight' && run.id !== op.id)) fail(400, 'replay');
       if (sql('SELECT id FROM commands WHERE player=? AND id=?').get(id, run.id)) fail(409, 'finished');
       // Personal records and expedition medals are only needed to settle a completed run.
-      const state = kind === 'checkpoint' ? checkpointState(snapshot.state) : snapshot.state;
+      state =
+        kind === 'checkpoint' && snapshot !== resumeStates.get(id)
+          ? checkpointState(snapshot.state)
+          : snapshot.state;
       result = await pool.run({
         player: id,
         run,
@@ -244,7 +247,7 @@ function openProfiles(file, options = {}) {
           resumeStates.set(id, {
             ...result,
             rights: snapshot.rights,
-            state: checkpointState(snapshot.state),
+            state,
             checkpoint: { id: runId, steps },
           });
           return result;
