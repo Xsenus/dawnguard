@@ -116,16 +116,18 @@ test('out-of-order background decoding cannot evict the latest battlefield', asy
   const paint = vm.runInNewContext(
     fs
       .readFileSync(require.resolve('../src/paint.js'), 'utf8')
-      .replace(/return\s*\{\s*ready,/, 'return {images,sheets,ready,') + '\nPaint;',
+      .replace('get ready() {', 'images, sheets, get ready() {') + '\nPaint;',
     context,
   );
+  assert.equal(decoders.size, 0, 'idle menus should not decode battlefield sheets');
+  const initial = paint.ready;
   const ice = paint.prepare(450),
     last = paint.prepare(1000);
   for (const [key, done] of decoders) if (!key.endsWith('ice.webp') && !key.endsWith('bridge.webp')) done();
   await last;
   decoders.get('assets/ice.webp')();
   decoders.get('assets/bridge.webp')();
-  await Promise.all([ice, paint.ready]);
+  await Promise.all([ice, initial]);
   assert.ok(paint.images.regions2);
   assert.equal(paint.images.ice, undefined);
   const trial = paint.sheets(50, { hero: 15, weapon: 0, next: 50 }, 3, true);
