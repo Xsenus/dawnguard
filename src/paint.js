@@ -49,12 +49,13 @@ const Paint = (() => {
     'chronos',
     'carillon',
     'corona',
+    'prism',
   ];
   const heroSheet = (id) => editions[id >> 2];
   const heroCell = (id) => (id >= 8 ? 4 + (id % 4) : id >= 4 ? id - 4 : id + 12);
   const weaponSheet = (id) => (id >= 12 ? editions[(id - 8) >> 2] : 'relics');
   // Match the exact loan, hero and gate rolls for this battle, including older checkpoints.
-  function sheets(level, save = {}, version = 23, practice = false) {
+  function sheets(level, save = {}, version = 24, practice = false) {
     const l = World.stage(level);
     const weapon = level > save.next ? World.expedition(level, version).weapon : save.weapon;
     const requested = new Set([
@@ -70,7 +71,7 @@ const Paint = (() => {
       }
     return requested;
   }
-  async function prepare(level, save = {}, version = 23, practice = false) {
+  async function prepare(level, save = {}, version = 24, practice = false) {
     const request = ++generation;
     const requested = sheets(level, save, version, practice);
     await Promise.all([...requested].map(load));
@@ -296,6 +297,10 @@ const Paint = (() => {
             '#ffcf66',
             '#b4ff44',
             '#5ecaff',
+            '#75fff1',
+            '#509fff',
+            '#ffba40',
+            '#ef86ff',
           ][ch - 10]
         : ch === 4
           ? '#e1faff'
@@ -305,12 +310,14 @@ const Paint = (() => {
 
     const starlight = [
       45, 46, 48, 49, 53, 58, 60, 61, 62, 65, 67, 68, 73, 77, 80, 81, 82, 85, 87, 88, 90, 92, 95, 96, 99, 101,
+      103, 105,
     ].includes(ch);
     const falling = [
       1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33, 34, 35, 37, 40, 41, 43, 45, 47, 48, 51, 52, 54, 56,
-      58, 59, 64, 65, 66, 69, 70, 71, 75, 78, 79, 83, 84, 86, 89, 91, 93, 94, 97, 98, 100,
+      58, 59, 64, 65, 66, 69, 70, 71, 75, 78, 79, 83, 84, 86, 89, 91, 93, 94, 97, 98, 100, 102, 104,
     ].includes(ch);
     const diamond =
+      ch === 105 ||
       ch === 101 ||
       ch === 96 ||
       ch === 93 ||
@@ -474,6 +481,7 @@ const Paint = (() => {
     chronos: 368,
     carillon: 384,
     corona: 400,
+    prism: 416,
   };
   // Most soldiers occupy a small number of physical pixels. Cache one
   // antialiased raster per size band and draw it at native scale on the hot path.
@@ -960,6 +968,7 @@ const Paint = (() => {
   }
   function bossSheet(l) {
     if (l.tier !== 3 || l.chapter === 9) return 'horde';
+    if (l.chapter >= 102) return 'prism';
     if (l.chapter >= 98) return 'corona';
     if (l.chapter >= 94) return 'carillon';
     if (l.chapter >= 90) return 'chronos';
@@ -1101,6 +1110,10 @@ const Paint = (() => {
               '#ff9327',
               '#9ffe40',
               '#358eff',
+              '#39fff7',
+              '#377eff',
+              '#ff9e1d',
+              '#b565ff',
             ][l.chapter - 14] || '#ff7300';
       light(x, y - s * 0.48, s * 0.78, aura, 0.52);
     }
@@ -1470,6 +1483,10 @@ const Paint = (() => {
     gearbow: 93,
     mycoscythe: 94,
     sunlance: 95,
+    lotusfork: 96,
+    nightfang: 97,
+    leafbow: 98,
+    glassmaul: 99,
   };
   const spins = new Uint8Array(editions.length * 4);
   for (const kind of [
@@ -1502,6 +1519,8 @@ const Paint = (() => {
     'khopesh',
     'rubyaxe',
     'mycoscythe',
+    'glassmaul',
+    'nightfang',
   ])
     spins[specials[kind]] = 1;
   // Hide duplicate icons only when a volley converges. Keep individual trails on
@@ -3305,6 +3324,158 @@ const Paint = (() => {
     c.restore();
   }
   // Labels sit above the contact circles, leaving the enemy warnings visible.
+  const glassColors = ['#45fff0', '#ffcc57', '#ed78ff'];
+  const glassNames = ['+2', '+20%', '+30'];
+  // Compact cut gems stay legible on both bright and dark paving.
+  function facetField(b) {
+    const t = reduced.matches ? 0 : b.time,
+      u = unit,
+      y = 0.745 * H;
+    c.save();
+    if (b.facetFlash) {
+      const f = 1 - b.facetFlash / 0.72;
+      c.globalAlpha = 1 - f;
+      for (let j = 0; j < 3; j++) {
+        const d = 0.79 - (reduced.matches ? 0.32 : f * 0.74) + j * 0.032;
+        const radius = half(d);
+        c.beginPath();
+        c.moveTo(W / 2 - radius, d * H);
+        c.quadraticCurveTo(W / 2, (d - 0.13) * H, W / 2 + radius, d * H);
+        c.lineWidth = u * 0.061;
+        c.strokeStyle = glassColors[j];
+        c.stroke();
+        for (let i = -3; i <= 3; i++)
+          starGem(screenX(i * 0.3, d), H * (d - 0.065 * (1 - (i * i) / 9)), u * 0.098, glassColors[j]);
+      }
+    } else {
+      for (let j = 0; j < 3; j++) {
+        const x = screenX((j - 1) * 0.64, 0.82),
+          ink = glassColors[j],
+          taken = b.facetMask & (1 << j);
+        if (taken) {
+          starGem(x, y, u * 0.09, ink);
+          continue;
+        }
+        const fy = y - u * (0.32 + 0.045 * Math.sin(t * 5 + j));
+        c.save();
+        oval(x, y + u * 0.36, u * 0.42, u * 0.12, '#071323cb');
+        c.lineWidth = 1.8;
+        oval(x, y + u * 0.36, u * 0.42, u * 0.12, ink, true);
+        line(x, fy, x, y + u * 0.35, ink, 1.3);
+        light(x, fy, u * 0.78, ink, 0.52);
+        c.translate(x, fy);
+        oval(0, 0, u * 0.31, u * 0.31, '#151430ea');
+        c.lineWidth = 2;
+        c.strokeStyle = ink;
+        c.beginPath();
+        c.arc(0, 0, u * 0.32, -Math.PI / 2, (2 * Math.PI * b.facetLife) / b.facetDuration - Math.PI / 2);
+        c.stroke();
+        facet(u * 0.244, ink);
+        starGem(u * 0.14, -u * 0.14, u * 0.056, ink);
+        caption(glassNames[j], 0, u * 0.47, Math.max(14, u * 0.235), u * 0.85);
+        c.restore();
+      }
+    }
+    c.restore();
+  }
+  function glassField(b) {
+    if (!b.spellLife && !b.spellFlash) return;
+    const u = unit,
+      ink = World.heroes[b.hero][7],
+      t = reduced.matches ? 0 : b.time,
+      f = b.spellFlash / 0.55;
+    c.save();
+    c.globalAlpha = Math.min(1, Math.max(b.spellLife, b.spellFlash) * 4);
+    if (b.hero === 96) {
+      const x = screenX(b.sigilX, 0.63),
+        y = 0.63 * H;
+      light(x, y, u * 1.6, ink, 0.35);
+      c.translate(x, y);
+      c.scale(1, 0.48);
+      c.rotate(t * 0.48);
+      for (let i = 0; i < 10; i++) {
+        c.rotate(Math.PI / 5);
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.bezierCurveTo(-u * 0.47, -u * 0.58, -u * 0.12, -u * 0.97, 0, -u * (1.12 + 0.55 * f));
+        c.bezierCurveTo(u * 0.12, -u * 0.97, u * 0.47, -u * 0.58, 0, 0);
+        c.fillStyle = i % 2 ? '#1fecda83' : '#ffd4f489';
+        c.fill();
+        c.strokeStyle = i % 2 ? ink : '#fff4fe';
+        c.lineWidth = 2;
+        c.stroke();
+      }
+      starGem(0, 0, u * 0.31, '#ffec82');
+      if (f) {
+        c.lineWidth = 3;
+        oval(0, 0, u * (2.5 - f), u * (2.5 - f), ink, true);
+      }
+    } else if (b.hero === 97) {
+      for (const side of [-1, 1]) {
+        const lane = (f ? b.sigilX : b.x) * side,
+          x = screenX(lane, 0.6);
+        c.save();
+        c.translate(x, 0.6 * H);
+        c.scale(side, 1);
+        c.rotate(-0.43 + f * 0.74);
+        c.beginPath();
+        c.moveTo(-u * 0.45, -u * 1.44);
+        c.quadraticCurveTo(u * 1.41, 0, -0.55 * u, 1.6 * u);
+        c.quadraticCurveTo(0.68 * u, 0, -0.45 * u, -u * 1.44);
+        c.fillStyle = '#15377fc7';
+        c.fill();
+        c.strokeStyle = ink;
+        c.lineWidth = 2 + f * 3;
+        c.stroke();
+        starGem(0.36 * u, u * (f - 0.5), u * 0.16, '#a2faff');
+        c.restore();
+      }
+    } else if (b.hero === 98 && b.spellHits && b.huntY != null) {
+      const y = H * b.huntY,
+        x = screenX(b.sigilX, b.huntY),
+        r = u * (0.48 + f * 0.4);
+      line(screenX(b.x, 0.8), 0.8 * H, x, y, ink, f * 4 + 0.8);
+      c.translate(x, y);
+      c.rotate(t * 1.2);
+      c.lineWidth = 2;
+      oval(0, 0, r, r, ink, true);
+      for (let i = 0; i < 4; i++) {
+        c.rotate(Math.PI / 2);
+        line(0, r * 0.68, 0, r * 1.22, '#fff6b8', 3);
+        starGem(0, r, u * 0.073, ink);
+      }
+      if (f) light(0, 0, u * f, ink, 0.7);
+    } else if (b.hero === 99) {
+      const blast = b.shards.length === 3;
+      for (let j = 0; j < Math.min(b.shards.length + 1, 3); j++) {
+        const x = b.shards[j] ?? b.x,
+          y = 0.58 - j * 0.084;
+        const p = screenX(x, y),
+          q = H * y;
+        line(screenX(x, 0.79), H * 0.79, p, q, ink, 1.8);
+        if (blast) {
+          line(p, q, screenX(x, 0), 0, '#e872ff95', u * 0.49 * f);
+          line(p, q, screenX(x, 0), 0, '#fff3ff', u * 0.09);
+          light(p, q, u * 1.5, ink, f);
+        }
+        c.save();
+        c.translate(p, q);
+        if (j >= b.shards.length) c.globalAlpha = 0.56;
+        c.rotate(t * 0.7);
+        c.lineWidth = 2;
+        for (let i = 0; i < 8; i++) {
+          c.rotate(Math.PI / 4);
+          c.save();
+          c.translate(0, u * 0.45);
+          facet(0.26 * u, i % 2 ? ink : '#ffda58');
+          c.restore();
+        }
+        starGem(0, 0, 0.26 * u, '#fff7fd');
+        c.restore();
+      }
+    }
+    c.restore();
+  }
   function dialField(b) {
     const y = H * 0.823,
       u = unit,
@@ -6195,7 +6366,8 @@ const Paint = (() => {
     background(b);
     if (b.iceTime > 0) frostTrail(b);
     if (b.eddy > 0 || b.reflection > 0 || b.thunder > 0) currents(b);
-    if (b.hero >= 92) coronaField(b);
+    if (b.hero >= 96) glassField(b);
+    else if (b.hero >= 92) coronaField(b);
     else if (b.hero >= 88) carillonField(b);
     else if (b.hero >= 84) chronosField(b);
     else if (b.hero >= 80) emberField(b);
@@ -6268,6 +6440,7 @@ const Paint = (() => {
     if (b.traceLife || b.traceFlash) traceField(b);
     if (b.chimeLife || b.chimeFlash) chimeField(b);
     if (b.sunLife || b.sunFlash) dialField(b);
+    if (b.facetLife || b.facetFlash) facetField(b);
     if (b.beacon) signal(b);
     if (b.crystal) heartDrop(b);
     if (b.lantern || b.lanternFlash > 0) lanterns(b);

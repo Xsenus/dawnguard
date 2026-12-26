@@ -94,9 +94,11 @@ function openProfiles(file, options = {}) {
         fail(400, 'save');
       }
       // Legacy stars and records are personal only. Keep the economy within campaign bounds.
-      // A complete first clear alone now earns >11M. Allow loot and repeats
-      // while keeping the existing cumulative kill limit and a bounded import.
-      const ceiling = 10000000 + state.stars.length * 2600;
+      // Keep the original allowance for retries. Late chapter rewards grow
+      // quadratically in total, so include actual first-clear income.
+      let income = 0;
+      for (let n = 1; n <= state.stars.length; n++) income += World.stage(n).gold;
+      const ceiling = 10000000 + Math.max(income, state.stars.length * 2600);
       if (state.gold > ceiling || state.kills > 100000000) fail(400, 'save');
     }
     const id = randomUUID();

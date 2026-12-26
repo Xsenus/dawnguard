@@ -77,6 +77,10 @@ const Sound = (() => {
     petalblade: [15.377, 0.59],
     gearbow: [9.948, 0.64],
     mycoscythe: [12.59, 0.48],
+    lotusfork: [13.31, 0.45],
+    nightfang: [15.377, 0.59],
+    leafbow: [9.948, 0.64],
+    glassmaul: [16.11, 0.67],
     sunlance: [16.11, 0.67],
     ghostedge: [15.377, 0.59],
     skyfoil: [12.59, 0.48],
@@ -229,6 +233,10 @@ const Sound = (() => {
     'gearbow',
     'mycoscythe',
     'sunlance',
+    'lotusfork',
+    'nightfang',
+    'leafbow',
+    'glassmaul',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -465,6 +473,10 @@ const Sound = (() => {
         gearbow: 1.08,
         mycoscythe: 0.85,
         sunlance: 1.34,
+        lotusfork: 1.04,
+        nightfang: 1.38,
+        leafbow: 0.92,
+        glassmaul: 0.74,
         caldera: 0.84,
         daybreak: 1.31,
         volta: 0.96,
@@ -607,6 +619,10 @@ const Sound = (() => {
     gearbow: 0.17,
     mycoscythe: 0.18,
     sunlance: 0.16,
+    lotusfork: 0.17,
+    nightfang: 0.14,
+    leafbow: 0.17,
+    glassmaul: 0.18,
     caldera: 0.18,
     daybreak: 0.15,
     volta: 0.17,
@@ -674,6 +690,16 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'facet':
+        play('halo', 0.4, x, 0.07, 'glass', 0.95 + v * 0.23);
+        break;
+      case 'spectrum':
+        play('daybreak', 0.49, x, 0.1, 'sol', 1.23);
+        play('halo', 0.3, x, 0.09, 'glass', 1.65);
+        break;
+      case 'prismCast':
+        play(['lotusfork', 'nightfang', 'leafbow', 'glassmaul'][v - 96], 0.36, x, 0.21, 'spell', 1.06);
         break;
       case 'sunFocus':
         play('daybreak', 0.44, x, 0.1, 'sol', 1.05);

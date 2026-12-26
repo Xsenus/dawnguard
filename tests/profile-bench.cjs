@@ -4,9 +4,9 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const previous = execFileSync('git', ['show', 'v1.24.0:server/profile.js'], { encoding: 'utf8' });
+const previous = execFileSync('git', ['show', 'v1.25.0:server/profile.js'], { encoding: 'utf8' });
 // The historical shop initializes its own matching schema. Keep the simulation identical.
-const previousShop = execFileSync('git', ['show', 'v1.24.0:server/shop.js'], { encoding: 'utf8' });
+const previousShop = execFileSync('git', ['show', 'v1.25.0:server/shop.js'], { encoding: 'utf8' });
 const oldShop = { exports: {} };
 const localRequire = require('node:module').createRequire(require.resolve('../server/profile'));
 require('node:vm').compileFunction(previousShop, ['module', 'require'])(oldShop, localRequire);
@@ -17,7 +17,7 @@ require('node:vm').compileFunction(previous, ['module', 'require'])(loaded, (key
 const W = require('../src/world'),
   Replay = require('../src/replay');
 const data = W.fresh();
-for (let i = 1; i <= 9800; i++) {
+for (let i = 1; i <= 10200; i++) {
   data.stars.push(3);
   data.records[i] = [W.baseScore(i, 3) + 100, 47, 55, 101000, 75 + i];
   if (i > 1) data.expeditions[i] = 2;
@@ -35,8 +35,8 @@ async function logBytes(api) {
   try {
     const player = db.register('Test', 'test', 'x', 'y', data);
     // Sample before the first unopposed wave can defeat an idle squad.
-    const run = Replay.create(9800, db.profile(player).state, randomUUID());
-    run.v = 22;
+    const run = Replay.create(10200, db.profile(player).state, randomUUID());
+    run.v = 23;
     const observer = new (require('node:sqlite').DatabaseSync)(file);
     try {
       observer.exec('PRAGMA wal_checkpoint(TRUNCATE); BEGIN; SELECT count(*) FROM players;');
@@ -68,8 +68,8 @@ async function batch(index) {
     const original = db.profile(player);
     let p = original;
     // Sample before the first unopposed wave can defeat an idle squad.
-    const run = Replay.create(9800, p.state, randomUUID());
-    run.v = 22;
+    const run = Replay.create(10200, p.state, randomUUID());
+    run.v = 23;
     for (let i = 0; i < 11; i++) {
       const op = {
         type: 'checkpoint',
@@ -114,20 +114,20 @@ function shopRead(api) {
 }
 (async () => {
   console.log(
-    'SQLite WAL bytes for ten checkpoints, v1.24.0 and current',
+    'SQLite WAL bytes for ten checkpoints, v1.25.0 and current',
     await logBytes(loaded.exports),
     await logBytes(require('../server/profile')),
   );
   for (const index of [0, 1, 1, 0]) await batch(index);
   console.log(
-    'Compact checkpoint on mature profile ms, v1.24.0 and current database path',
+    'Compact checkpoint on mature profile ms, v1.25.0 and current database path',
     samples.map((list) => {
       list.sort((a, b) => a - b);
       return (list[8] + list[9]) / 2;
     }),
   );
   console.log(
-    'Repeated shop read on mature profile ms, v1.24.0 and current',
+    'Repeated shop read on mature profile ms, v1.25.0 and current',
     shopRead(loaded.exports),
     shopRead(require('../server/profile')),
   );
