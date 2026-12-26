@@ -111,7 +111,7 @@ async function test(browser, channel, payments = false, offline = false, recover
     await page.getByRole('heading',{name:'Стражи Рассвета'}).waitFor();
     return page;
   }
-  const page = await open(false);
+  const page = await open(channel === 'rustore');
   if (recovery) {
     const initial = remote.dawn_v1;
     await page.getByRole('button',{name:'Выключить звук'}).click();
@@ -133,6 +133,26 @@ async function test(browser, channel, payments = false, offline = false, recover
     assert.deepEqual(errors,[]);
     console.log(channel,'inventory failure, expedition resume and exit checkpoint passed');
     return;
+  }
+  if (!payments) {
+    const ads = ['yandex','vk','ok'].includes(channel);
+    const paper = page.locator('#paper');
+    await page.locator('#links [data-act="shop"]').click();
+    const shop = await paper.innerText();
+    assert.equal(shop.includes('Тихий поход'), ads);
+    assert.equal(shop.includes('Реклама и награды'), ads);
+    assert.doesNotMatch(shop, /₽|купить|покупк|оплат|скидк/i);
+    if (!ads) assert.doesNotMatch(shop, /реклам|150 звёзд/i);
+    assert.equal(await paper.locator('.offer [data-act="map"]').count(), ads ? 2 : 1);
+    assert.equal(await paper.locator('.offer [data-act="heroes"]').count(), 1);
+    await paper.locator('[data-act="perks"].link').click();
+    const help = await paper.innerText();
+    assert.match(help, /Вольный путь/);
+    assert.equal(help.includes('Тихий поход'), ads);
+    if (!ads) assert.doesNotMatch(help, /реклам|150 звёзд/i);
+    assert.doesNotMatch(help, /₽|купить|покупк|оплат|скидк|цена набора/i);
+    await paper.locator('[data-act="shop"]').click();
+    await page.keyboard.press('Escape');
   }
   if (channel === 'yandex') {
     await page.locator('#links [data-act="shop"]').click();
