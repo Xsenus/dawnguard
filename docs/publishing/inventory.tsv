@@ -44,7 +44,7 @@ ok	if	ok/media/*	подготовить	Нужна привязка ОК и от
 ok	if	ok/payments.md	исключено	Интеграции сайта на этой площадке отключены, условия нужно сверить отдельно
 web	work	web/deploy.md	есть	docs/publishing/web.md
 web	work	web/preview/*.{png,jpg,webp,ico,svg}	частично	assets/star.svg, assets/cover.webp, проверить карточку на домене
-web	if	web/build/*	есть	dist/dawn-web-1.24.0.zip, отдельная закрытая часть dist/dawn-server-1.24.0.zip
+web	if	web/build/*	есть	dist/dawn-web-1.25.0.zip, отдельная закрытая часть dist/dawn-server-1.25.0.zip
 web	if	web/legal/terms.*	черновик	docs/publishing/data.md, нужны сведения оператора, условия и согласование
 web	if	web/legal/privacy.*	черновик	docs/publishing/data.md, нужны сведения оператора, условия и согласование
 web	if	web/offline/*.html	есть	dist/Dawn.html, только гость
