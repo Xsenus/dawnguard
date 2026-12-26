@@ -2810,6 +2810,62 @@ const Paint = (() => {
     }
     c.restore();
   }
+  // Draw fine reef branches once, then sway the sprites independently.
+  const reefs = [];
+  function reef(index) {
+    if (reefs[index]) return reefs[index];
+    const sprite = document.createElement('canvas');
+    sprite.width = sprite.height = 144;
+    const pen = sprite.getContext('2d');
+    pen.scale(3, 3);
+    pen.translate(24, 41);
+    const hue = pen.createLinearGradient(0, 0, 0, -34);
+    hue.addColorStop(0, '#9b1448');
+    hue.addColorStop(0.42, '#ff497d');
+    hue.addColorStop(0.78, '#ffb090');
+    hue.addColorStop(1, '#fffee6');
+    pen.lineCap = 'round';
+    function branch(x, y, angle, len, width, depth, seed) {
+      const px = x + Math.sin(angle) * len,
+        py = y - Math.cos(angle) * len;
+      const bend = Math.sin(seed) * len * 0.25;
+      pen.beginPath();
+      pen.moveTo(x, y);
+      pen.quadraticCurveTo((x + px) * 0.5 + bend, (y + py) * 0.5, px, py);
+      pen.lineWidth = width + 0.9;
+      pen.strokeStyle = '#5e143cb0';
+      pen.stroke();
+      pen.lineWidth = width;
+      pen.strokeStyle = hue;
+      pen.stroke();
+      pen.translate(-width * 0.22, 0);
+      pen.lineWidth = width * 0.23;
+      pen.strokeStyle = '#ffe9b680';
+      pen.stroke();
+      pen.translate(width * 0.22, 0);
+      if (!depth) {
+        pen.beginPath();
+        pen.arc(px, py, 1.1, 0, Math.PI * 2);
+        pen.fillStyle = '#ffefb0';
+        pen.fill();
+        return;
+      }
+      for (const sign of [-1, 1]) {
+        branch(
+          px,
+          py,
+          angle * 0.61 + sign * (0.5 + 0.2 * Math.sin(seed + sign)),
+          len * (0.71 + 0.1 * Math.cos(seed * 2 + sign)),
+          width * 0.67,
+          depth - 1,
+          seed * 2 + sign,
+        );
+      }
+    }
+    branch(0, 0, 0, 12, 4.6, 3, index + 1);
+    for (const sign of [-1, 1]) branch(0, -4, sign * 1.21, 10, 3.2, 2, index + 4 + sign);
+    return (reefs[index] = sprite);
+  }
   function seaField(b) {
     if (b.spellLife <= 0) return;
     const ink = World.heroes[b.hero][7],
@@ -2892,14 +2948,14 @@ const Paint = (() => {
           c.translate(dx, dy);
           c.scale(len / 30, len / 30);
           c.rotate(Math.sin(i + t * 2) * 0.12);
-          c.lineCap = 'round';
-          line(0, 0, 0, -28, '#ff3e86', 5);
-          for (const j of [-1, 1]) {
-            const yy = -10 - ((i + j + 3) % 3) * 4;
-            line(0, yy, j * 9, yy - 5, '#ff72bc', 4);
-            line(j * 9, yy - 5, j * 11, yy - 14, '#ffc1f1', 3);
+          c.drawImage(reef(i % 3), -24, -41, 48, 48);
+          starGem(0, -31, 3.6, '#ffe6c0');
+          if (!economy) {
+            const rise = (t * 0.86 + i * 0.37) % 1;
+            c.globalAlpha = 1 - rise;
+            c.lineWidth = 0.85;
+            oval(10 * Math.sin(i + rise * 4), -27 - rise * 26, 1.6, 1.6, '#ffefdf', true);
           }
-          starGem(0, -29, 4, '#fffada');
           c.restore();
         }
       }
