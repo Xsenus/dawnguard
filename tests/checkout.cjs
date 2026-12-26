@@ -336,9 +336,21 @@ async function test() {
         '0 ₽',
         '0 ₽',
       ]);
+      await page.selectOption('#orderProduct', 'heroes');
+      await page.getByText('По этому товару нет заказов').waitFor();
+      assert.deepEqual(await page.locator('.order-summary b').allTextContents(), Array(4).fill('0 ₽'));
+      await page.selectOption('#orderProduct', 'map');
+      await page.waitForSelector('.order-row .order-paid');
+      assert.equal(await page.locator('.order-summary b').first().textContent(), '199 ₽');
+      await page.click('[data-act=orderFilter][data-id="2"]');
+      await page.waitForSelector('[data-act=orderFilter][data-id="2"][aria-pressed=true]');
+      assert.equal(await page.inputValue('#orderProduct'), 'map');
+      if (process.env.SCREENSHOTS)
+        await page.screenshot({ path: process.env.SCREENSHOTS + '/byproduct.jpg', quality: 92 });
       await page.fill('#invoiceSearch input', '9999999');
       await page.click('#invoiceSearch button');
       await page.getByText('Счёт в этом профиле не найден').waitFor();
+      assert.equal(await page.inputValue('#orderProduct'), '');
       await page.fill('#invoiceSearch input', InvId);
       await page.click('#invoiceSearch button');
       await page.waitForSelector('.order-row .order-paid');

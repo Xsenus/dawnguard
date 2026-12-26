@@ -800,7 +800,7 @@ const World = (() => {
       'После первого взмаха уходите влево, затем вправо. Перед последним ударом займите середину.',
     ],
     [
-      'Кленовый перевал',
+      'Лес багряных клёнов',
       'Рыжа, огненная рысь',
       'regions29',
       0,
@@ -3103,6 +3103,7 @@ const World = (() => {
   // Bound one full record, one expedition and one medal per stage plus the profile.
   const saveBytes = 4096 + limit * 52;
   const adWeekStars = 25;
+  const adFortnightStars = 50;
   const adMonthStars = 75;
   const runes = [
     ['Без руны', 1, 'Исходные свойства оружия'],
@@ -3257,6 +3258,7 @@ const World = (() => {
     if (Number.isInteger(gainedStars) && gainedStars > 0 && gainedStars <= (first ? 3 : 2)) {
       const prior = total - gainedStars;
       if (prior < adMonthStars && total >= adMonthStars) return 30 * 1440;
+      if (prior < adFortnightStars && total >= adFortnightStars) return 14 * 1440;
       if (prior < adWeekStars && total >= adWeekStars) return 7 * 1440;
     }
     if (!first) return gainedStars === 1 || gainedStars === 2 ? 10 * gainedStars : 0;
@@ -3832,6 +3834,7 @@ const World = (() => {
     limit,
     saveBytes,
     adWeekStars,
+    adFortnightStars,
     adMonthStars,
     hearts,
     squadSize,

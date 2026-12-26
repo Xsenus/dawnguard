@@ -304,8 +304,10 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   function quiet(id, hours = 0) {
     return atomic(() => {
       const now = Date.now();
-      if (hours !== 0 && hours !== 24 && hours !== 168 && hours !== 720) fail(400, 'command');
+      if (hours !== 0 && hours !== 24 && hours !== 168 && hours !== 336 && hours !== 720)
+        fail(400, 'command');
       if (hours === 168 && World.starsOf(savedState(id)) < World.adWeekStars) fail(409, 'locked');
+      if (hours === 336 && World.starsOf(savedState(id)) < World.adFortnightStars) fail(409, 'locked');
       if (hours === 720 && World.starsOf(savedState(id)) < World.adMonthStars) fail(409, 'locked');
       return extendQuiet(id, hours ? now + hours * 3600000 : (World.adDay(now) + 1) * 86400000);
     });
@@ -775,7 +777,8 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       transition(query('SELECT * FROM orders WHERE invoice=? AND mode=?').get(invoice, ledger), 'revoked'),
     );
   }
-  function orderHistory(id, before = null, status = 'all', invoice = null) {
+  function orderHistory(id, before = null, status = 'all', invoice = null, sku = null) {
+    if (sku !== null && (!World.products.some((p) => p[0] === sku) || invoice !== null)) fail(400, 'command');
     if (invoice !== null && (!Number.isSafeInteger(invoice) || invoice < 1 || before !== null))
       fail(400, 'command');
     if (!['all', 'paid', 'pending', 'revoked'].includes(status)) fail(400, 'command');
@@ -785,21 +788,28 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       'SELECT invoice,sku,price,status,created,updated FROM orders WHERE player=? AND mode=? AND invoice<?';
     const page = ' ORDER BY invoice DESC LIMIT 13';
     // Filter in SQLite before slicing. Cursors stay stable when a new invoice is issued.
-    const search = invoice === null ? '' : ' AND invoice=?';
+    const product = sku === null ? '' : ' AND sku=?';
+    const search = invoice === null ? product : ' AND invoice=?';
     const args = invoice === null ? [id, ledger, cursor] : [id, ledger, cursor, invoice];
+    if (sku !== null) args.push(sku);
     const rows =
       status === 'all'
         ? query(select + search + page).all(...args)
         : query(select + search + ' AND status=?' + page).all(...args, status);
     const orders = rows.slice(0, 12);
-    // Totals describe this account and ledger, independent of the current
+    // Totals describe all matching products for this account and ledger, independent of the current
     // filter, search and page. A refund leaves paid totals immediately.
     const totals = query(`SELECT
       coalesce(sum(price) FILTER(WHERE status='paid'),0) AS paid,
       coalesce(sum(price) FILTER(WHERE status='paid' AND updated>?),0) AS recent,
       coalesce(sum(price) FILTER(WHERE status='pending'),0) AS pending,
       coalesce(sum(price) FILTER(WHERE status='revoked'),0) AS returned
-      FROM orders WHERE player=? AND mode=?`).get(Date.now() - rollingPeriod, id, ledger);
+      FROM orders WHERE player=? AND mode=?${product}`).get(
+      Date.now() - rollingPeriod,
+      id,
+      ledger,
+      ...(sku === null ? [] : [sku]),
+    );
     return { orders, next: rows.length > 12 ? orders.at(-1).invoice : null, totals: { ...totals } };
   }
   return {

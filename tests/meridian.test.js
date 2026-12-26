@@ -307,6 +307,7 @@ test('confirmed new stars automatically start the longest newly earned sponsor b
     day = 86400000;
   for (const [goal, days] of [
     [25, 7],
+    [50, 14],
     [75, 30],
   ]) {
     for (const first of [true, false]) {
@@ -328,4 +329,42 @@ test('confirmed new stars automatically start the longest newly earned sponsor b
   assert.equal(W.victoryQuietMinutes(5, false, 0, 75), 0);
   assert.equal(W.victoryQuietMinutes(10, true, 2, 24), 60);
   assert.equal(W.victoryQuietMinutes(8, true, 3, 28), 0);
+});
+test('product history filters before pagination, keeps totals across status and excludes other players', (t) => {
+  const { db, shop, create } = ledger(t),
+    a = create(0),
+    b = create(0);
+  for (let i = 0; i < 14; i++) {
+    const o = shop.checkout(db.profile(a), 'banners');
+    shop.demoConfirm(a, o.ref);
+    shop.revoke(o.invoice);
+  }
+  const last = shop.checkout(db.profile(a), 'banners');
+  shop.checkout(db.profile(a), 'map');
+  const history = shop.orderHistory(a, null, 'revoked', null, 'banners');
+  assert.equal(history.orders.length, 12);
+  assert.deepEqual(history.totals, { paid: 0, recent: 0, pending: 79, returned: 14 * 79 });
+  assert.ok(history.orders.every((x) => x.sku === 'banners' && x.status === 'revoked'));
+  const next = shop.orderHistory(a, history.next, 'revoked', null, 'banners');
+  assert.equal(next.orders.length, 2);
+  assert.deepEqual(next.totals, history.totals);
+  assert.equal(shop.orderHistory(b, null, 'all', null, 'banners').orders.length, 0);
+  assert.equal(shop.orderHistory(a, null, 'all', null, 'map').totals.pending, 199);
+  assert.throws(() => shop.orderHistory(a, null, 'all', last.invoice, 'map'), { code: 'command' });
+  for (const key of [true, '', 'missing', 3, [], {}])
+    assert.throws(() => shop.orderHistory(a, null, 'all', null, key), { code: 'command' });
+});
+test('a fortnight requires 50 earned stars, honours a longer break and clears queued ads', (t) => {
+  const { shop, create } = ledger(t),
+    id = create(50);
+  const now = Date.UTC(2026, 1, 1);
+  t.mock.method(Date, 'now', () => now);
+  assert.throws(() => shop.quiet(create(49), 336), { code: 'locked' });
+  const until = shop.quiet(id, 336);
+  assert.equal(until, now + 14 * 86400000);
+  assert.equal(shop.quiet(id, 168), until);
+  const veteran = create(75);
+  assert.equal(shop.quiet(veteran, 720), shop.quiet(veteran, 336));
+  assert.equal(W.victoryQuietMinutes(20, false, 1, 50), 14 * 1440);
+  assert.equal(W.victoryQuietMinutes(20, false, 1, 51), 10);
 });

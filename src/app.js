@@ -647,15 +647,22 @@
             (quietHere()
               ? '<span>' + quietLabel() + '</span>'
               : adSchedule() + btn('quietToday', 'Без рекламы на 24 часа · бесплатно', 'action trial')) +
-            '<small>При достижении 25 и 75 ★ реклама автоматически отключится на 7 и 30 дней соответственно. Повторные бои проходят без рекламных пауз. Первая победа на уровнях 5, 15, 25 и далее даёт 15 минут без рекламы. На каждом 10-м уровне — час, на каждом 100-м — сутки. Улучшите результат пройденного уровня и получите 10 минут без рекламы за каждую новую звезду.</small>' +
+            '<small>Реклама отключается автоматически за звёзды. За 25 ★ — на 7 дней, за 50 ★ — на 14 дней, за 75 ★ — на 30 дней. Повторные бои проходят без рекламных пауз. Первая победа на уровнях 5, 15, 25 и далее даёт 15 минут без рекламы. На каждом 10-м уровне — час, на каждом 100-м — сутки. Улучшите результат пройденного уровня и получите 10 минут без рекламы за каждую новую звезду.</small>' +
             (stars < World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
               ? '<small>До бесплатной паузы на неделю · ещё ' + (World.adWeekStars - stars) + ' ★</small>'
               : stars >= World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
                 ? btn('quietWeek', 'Без рекламы на 7 дней · бесплатно', 'action trial')
                 : '') +
+            (stars >= World.adFortnightStars &&
+            stars < World.adMonthStars &&
+            quietDeadline() < Date.now() + 86400000 * 13
+              ? btn('quietFortnight', 'Без рекламы на 14 дней · бесплатно', 'action trial')
+              : stars >= World.adWeekStars && stars < World.adFortnightStars
+                ? '<small>До паузы на 14 дней · ещё ' + (World.adFortnightStars - stars) + ' ★</small>'
+                : '') +
             (stars >= World.adMonthStars && quietDeadline() < Date.now() + 86400000 * 29
               ? btn('quietMonth', 'Без рекламы на 30 дней · бесплатно', 'action trial')
-              : stars >= World.adWeekStars && stars < World.adMonthStars
+              : stars >= World.adFortnightStars && stars < World.adMonthStars
                 ? '<small>До паузы на 30 дней · ещё ' + (World.adMonthStars - stars) + ' ★</small>'
                 : '') +
             '</div>'
@@ -697,7 +704,12 @@
   document.addEventListener('input', (e) => {
     if (e.target.form?.id === 'invoiceSearch') e.target.setCustomValidity('');
   });
-  function orderBook(before = null, status = 'all', invoice = null) {
+  const currentProduct = () => $('#orderProduct')?.value || null;
+  document.addEventListener('change', (e) => {
+    if (e.target.id !== 'orderProduct' || screen !== 'orders') return;
+    orderBook(null, e.target.dataset.status, null, currentProduct());
+  });
+  function orderBook(before = null, status = 'all', invoice = null, sku = null) {
     const player = cloud.player?.id;
     if (!player) return;
     work(async () => {
@@ -706,6 +718,7 @@
         before,
         status,
         invoice,
+        sku,
       });
       if (cloud.player?.id !== player || !['shop', 'orders'].includes(screen)) return;
       const date = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
@@ -742,8 +755,26 @@
           '<p class="hint">' +
           escapeHtml(cloud.player.name) +
           ' · время этого устройства</p>' +
+          '<label class="order-product">Покупки<select id="orderProduct" data-status="' +
+          status +
+          '"><option value="">Все товары</option>' +
+          World.products
+            .map(
+              ([key, title]) =>
+                '<option value="' +
+                key +
+                '"' +
+                (key === sku ? ' selected' : '') +
+                '>' +
+                escapeHtml(title) +
+                '</option>',
+            )
+            .join('') +
+          '</select></label>' +
           (totals
-            ? '<div class="order-summary" aria-label="Все заказы профиля">' +
+            ? '<div class="order-summary" aria-label="' +
+              (sku ? 'Суммы по товару' : 'Все заказы профиля') +
+              '">' +
               '<div>Оплачено за всё время<b>' +
               amount(totals.paid) +
               ' ₽</b></div>' +
@@ -757,7 +788,7 @@
               amount(totals.returned) +
               ' ₽</b></div></div>'
             : '') +
-          '<form class="login-form" id="invoiceSearch"><label>Номер счёта<input inputmode="numeric" name="invoice" pattern="[0-9]+" maxlength="16" placeholder="Например, 125" required value="' +
+          '<form class="login-form" id="invoiceSearch"><label>Номер счёта<input inputmode="numeric" name="invoice" pattern="[0-9]+" maxlength="16" placeholder="Поиск по всем товарам" required value="' +
           (invoice ?? '') +
           '"></label><button class="action trial" type="submit">Найти</button></form>' +
           (invoice ? '<p class="hint" role="status">Поиск по всем заказам · № ' + invoice + '</p>' : '') +
@@ -778,7 +809,9 @@
               (invoice
                 ? 'Счёт в этом профиле не найден'
                 : status === 'all'
-                  ? 'Заказов пока нет'
+                  ? sku
+                    ? 'По этому товару нет заказов'
+                    : 'Заказов пока нет'
                   : 'Нет заказов с таким статусом') +
               '</p>') +
           '<div class="actions">' +
@@ -1294,6 +1327,7 @@
   function freeBreak() {
     const stars = World.starsOf(save);
     if (stars >= World.adMonthStars) return [720, '30 дней'];
+    if (stars >= World.adFortnightStars) return [336, '14 дней'];
     if (stars >= World.adWeekStars) return [168, '7 дней'];
     return [24, '24 часа'];
   }
@@ -1302,8 +1336,10 @@
       afterWin = screen === 'results';
     if (!inShop && !afterWin && (screen !== 'ad' || !adAction)) return;
     if (hours === 168 && World.starsOf(save) < World.adWeekStars) return;
+    if (hours === 336 && World.starsOf(save) < World.adFortnightStars) return;
     if (hours === 720 && World.starsOf(save) < World.adMonthStars) return;
-    const duration = hours === 720 ? '30 дней' : hours === 168 ? '7 дней' : '24 часа';
+    const duration =
+      hours === 720 ? '30 дней' : hours === 336 ? '14 дней' : hours === 168 ? '7 дней' : '24 часа';
     const until = Math.max(quietDeadline(), Date.now() + hours * 3600000);
     let stored = false;
     try {
@@ -1354,7 +1390,7 @@
         '<div class="column">' +
         btn('skipAd', next ? 'Закрыть и продолжить' : 'Вернуться', 'action primary') +
         (next
-          ? quietHere() && freeBreak()[0] <= 168
+          ? quietDeadline() >= Date.now() + (freeBreak()[0] - 1) * 3600000
             ? '<small>' + quietLabel() + '</small>'
             : btn('bestBreak', 'Без рекламы на ' + freeBreak()[1], 'link') +
               '<small>Бесплатно · звёзды сохраняются</small>'
@@ -3791,7 +3827,13 @@
         (earnedBreak
           ? '<p class="hint">' +
             (quietMinutes >= 7 * 1440
-              ? 'Собрано ' + (quietMinutes === 7 * 1440 ? World.adWeekStars : World.adMonthStars) + ' ★'
+              ? 'Собрано ' +
+                (quietMinutes === 7 * 1440
+                  ? World.adWeekStars
+                  : quietMinutes === 14 * 1440
+                    ? World.adFortnightStars
+                    : World.adMonthStars) +
+                ' ★'
               : !a.won
                 ? 'Попробуйте ещё раз'
                 : a.first
@@ -3888,10 +3930,10 @@
         orderBook();
         break;
       case 'orderFilter':
-        orderBook(null, orderFilters[id][0]);
+        orderBook(null, orderFilters[id][0], null, currentProduct());
         break;
       case 'olderOrders':
-        orderBook(id, node.dataset.filter);
+        orderBook(id, node.dataset.filter, null, currentProduct());
         break;
       case 'restoreBuys':
         loadShop(true);
@@ -3914,6 +3956,9 @@
         break;
       case 'quietMonth':
         quietToday(720);
+        break;
+      case 'quietFortnight':
+        quietToday(336);
         break;
       case 'quietWeek':
         quietToday(168);
