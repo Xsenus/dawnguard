@@ -1,7 +1,7 @@
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-const previous = execFileSync('git', ['show', 'v1.13.0:src/paint.js']);
+const previous = execFileSync('git', ['show', 'v1.14.0:src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -117,7 +117,7 @@ const server = createServer({ file: ':memory:', origin: '' });
         'Mass impact',
         'Six concurrent telegraphs',
       ][mode],
-      'median paint time in ms, v1.13.0 and current build',
+      'median paint time in ms, v1.14.0 and current build',
       samples.map((arr) => {
         arr.sort((a, b) => a - b);
         return (arr[8] + arr[9]) / 2;

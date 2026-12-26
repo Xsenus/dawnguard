@@ -4,7 +4,7 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const previous = execFileSync('git', ['show', 'v1.13.0:server/profile.js'], { encoding: 'utf8' });
+const previous = execFileSync('git', ['show', 'v1.14.0:server/profile.js'], { encoding: 'utf8' });
 const loaded = { exports: {} };
 require('node:vm').compileFunction(previous, ['module', 'require'])(
   loaded,
@@ -52,7 +52,7 @@ async function batch(index) {
 (async () => {
   for (const index of [0, 1, 1, 0]) await batch(index);
   console.log(
-    'Complete profile checkpoint ms, v1.13.0 and current database path',
+    'Complete profile checkpoint ms, v1.14.0 and current database path',
     samples.map((list) => {
       list.sort((a, b) => a - b);
       return (list[8] + list[9]) / 2;

@@ -1,0 +1,92 @@
+'use strict';
+// Exercise real input recording in all four new regions, with only gear available at level 5801.
+const { randomUUID } = require('node:crypto');
+const assert = require('node:assert/strict');
+const W = require('../src/world');
+const Replay = require('../src/replay');
+const { simulate } = require('./balance');
+const s = W.read({ ...W.fresh(), stars: Array(5800).fill(1), levels: W.upgrades.map((u) => u[3]) });
+let catches = 0,
+  unions = 0,
+  twins = 0,
+  parries = 0,
+  interrupts = 0,
+  crystals = 0,
+  shots = 0,
+  walls = 0;
+for (let n = 5801; n <= W.limit; n++) {
+  const i = Math.floor((n - 5801) / 100);
+  Object.assign(s, {
+    hero: 52 + i,
+    weapon: 60 + i,
+    heart: i + 1,
+    banner: 1 + (i % 3),
+    engraving: i % 2 ? 24 : 23,
+  });
+  assert.ok(W.ranked(s));
+  const run = Replay.create(n, s, randomUUID());
+  const copy = W.read(s);
+  const battle = simulate(n, s, true, 1 / 60, (b, cast) => {
+    const danger = b.threats.some((a) => a.life < 0.34 && Math.abs(a.x - b.x) <= a.radius);
+    if (b.crystal && !b.threats.some((a) => a.life < 0.6)) b.move(b.crystal.x);
+    // Bank a shot in the closing wave. Aim when the boss telegraphs a strike.
+    const duel = b.boss?.hp > 0;
+    if (!duel && b.echoLife > 0 && b.canDawn() && !danger) b.move(b.echoX > 0 ? -0.75 : 0.75);
+    if (duel && b.canDawn()) b.move(b.boss.x);
+    const interrupt = duel && b.interruptWindow() && Math.abs(b.x - b.boss.x) <= b.dawnWidth;
+    if (!duel && b.gate?.paired && b.gate.y > 0.53 && !b.threats.some((a) => a.life < 0.65)) b.move(0);
+    if (!duel && b.star && !b.threats.some((a) => a.life < 0.7)) b.move(b.star.x);
+    Replay.step(
+      b,
+      run,
+      cast && b.skill === 0 && (!duel || !b.canDawn()),
+      danger,
+      duel ? interrupt : b.echoReady(),
+    );
+  });
+  assert.equal(battle.status, 'won', 'Level ' + n);
+  const restored = Replay.restore(run, copy);
+  assert.equal(battle.interrupts, restored.interrupts);
+  assert.equal(restored.parries, battle.parries);
+  assert.equal(restored.twins, battle.twins);
+  assert.equal(restored.unions, battle.unions);
+  assert.equal(restored.catches, battle.catches);
+  catches += battle.catches;
+  unions += battle.unions;
+  twins += battle.twins;
+  parries += battle.parries;
+  interrupts += battle.interrupts;
+  assert.equal(battle.dawns, restored.dawns);
+  assert.equal(battle.gems, restored.gems);
+  assert.ok(battle.gems > 0);
+  crystals += battle.gems;
+  assert.deepEqual(battle.finish(s), restored.finish(copy));
+  assert.deepEqual(s, copy);
+  shots += battle.dawns;
+  walls += battle.walls;
+  if (n % 100 === 0)
+    console.log(
+      n,
+      W.heroes[s.hero][0],
+      'completed',
+      shots,
+      'shots,',
+      walls,
+      'walls and',
+      crystals,
+      'crystals and',
+      twins,
+      'twins',
+      unions,
+      'pairs',
+      catches,
+      'stars',
+      parries,
+      'parries',
+      interrupts,
+      'interrupts so far',
+    );
+}
+assert.ok(
+  catches > 400 && unions > 0 && twins > 0 && parries > 0 && shots > 0 && walls > 0 && interrupts > 0,
+);

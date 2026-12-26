@@ -133,8 +133,12 @@ const Cloud = (() => {
         while (queue.length && turn === epoch) {
           const op = queue[0];
           try {
-            const { profile: p } = await request('sync', op);
+            const compact = op.type === 'checkpoint' && op.revision === player.revision;
+            const { profile, ack } = await request('sync', compact ? { ...op, ack: true } : op);
             if (turn !== epoch) return;
+            if (ack && (!compact || ack.revision !== op.revision + 1 || ack.id !== player.id))
+              throw Object.assign(Error(errors.changed), { code: 'changed', status: 409 });
+            const p = ack ? { ...player, ...ack, checkpoint: op.run } : profile;
             if (p.id !== player.id) throw Object.assign(Error(errors.account), { code: 'account' });
             player = p;
             queue.shift();

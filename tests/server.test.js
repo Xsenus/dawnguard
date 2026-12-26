@@ -185,3 +185,34 @@ test('concurrent submissions of the same replay grant one reward', async (t) => 
   assert.equal(end.state.gold, expected.gold);
   assert.equal(end.revision, 1);
 });
+
+test('compact checkpoint acknowledges late campaign without repeating the record book', async (t) => {
+  const { device } = await launch(t);
+  const a = device();
+  const guest = {
+    ...World.fresh(),
+    stars: Array(6199).fill(3),
+    levels: World.upgrades.map((u) => u[3]),
+    weapon: 63,
+    hero: 55,
+    records: {},
+  };
+  for (let n = 1; n <= 6199; n++) guest.records[n] = [World.baseScore(n, 3) + 100, 55, 63, 105000, n + 75];
+  const { profile: p } = await a('register', { name: 'Aurora', password: randomUUID(), guest });
+  const run = Replay.create(6200, p.state, randomUUID());
+  run.steps = 120;
+  const cmd = op(p, { type: 'checkpoint', ack: true, run });
+  const small = await a('sync', cmd);
+  const full = await a('me');
+  const { id, revision, modified, adDue } = full.profile;
+  assert.equal(revision, p.revision + 1);
+  assert.deepEqual(small, { ack: { id, revision, modified, adDue } });
+  assert.deepEqual(full.profile.checkpoint, run);
+  const bytes = (x) => Buffer.byteLength(JSON.stringify(x));
+  console.log('Full and compact checkpoint bytes', bytes(full), bytes(small));
+  assert.ok(bytes(full) > 100000);
+  assert.ok(bytes(small) < 200);
+  const retry = await a('sync', cmd);
+  assert.equal(retry.profile.duplicate, true);
+  assert.equal(retry.profile.revision, revision);
+});

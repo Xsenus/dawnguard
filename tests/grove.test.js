@@ -33,7 +33,7 @@ test('the 1.9 final save continues at 3801, old expedition loans and logs surviv
   assert.equal(restore({ ...r, v: 8 }).startWeapon, 43);
   assert.throws(() => restore({ ...r, n: 3801 }));
   assert.ok(W.stage(4200).boss.includes('Элдарон'));
-  assert.equal(W.regions.length, 58);
+  assert.equal(W.regions.length, 62);
   for (const key of ['heroes', 'weapons', 'relics', 'hearts', 'engravings']) {
     assert.equal(new Set(W[key].map((item) => item[0])).size, W[key].length);
   }

@@ -91,9 +91,13 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       World.adWins(World.starsOf(state)),
     );
   }
-  function quiet(id) {
+  function quiet(id, hours = 0) {
     return atomic(() => {
-      const until = (Math.floor(Date.now() / 86400000) + 1) * 86400000;
+      const now = Date.now();
+      const until = Math.max(
+        query('SELECT until_ms FROM ad_quiet WHERE player=?').get(id)?.until_ms || 0,
+        hours === 24 ? now + 86400000 : (World.adDay(now) + 1) * 86400000,
+      );
       query(
         'INSERT INTO ad_quiet VALUES(?,?) ON CONFLICT(player) DO UPDATE SET until_ms=excluded.until_ms',
       ).run(id, until);
@@ -137,26 +141,30 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   // Only a settled payment grants the second-item discount. Campaign discounts are separate.
   // Never count a free milestone, another account, or an earlier refunded order.
   // Completed campaign stages only. A replay or a borrowed expedition cannot move this tier.
+  const gearRates = [
+    [0, 149, 129],
+    [100, 139, 109],
+    [500, 119, 89],
+    [1000, 99, 69],
+    [1500, 69, 39],
+    [2000, 59, 39],
+    [2050, 59, 19],
+    [3500, 39, 19],
+    [4500, 19, 19],
+    [5350, 10, 19],
+  ];
   function gearQuote(state) {
-    const rates = [
-      [0, 149, 129],
-      [100, 139, 109],
-      [500, 119, 89],
-      [1000, 99, 69],
-      [1500, 69, 39],
-      [2000, 59, 39],
-      [3500, 39, 39],
-      [4500, 19, 39],
-    ];
-    const [completed, arms, heroes] = rates.findLast(([n]) => state.stars.length >= n);
+    const [completed, arms, heroes] = gearRates.findLast(([n]) => state.stars.length >= n);
     // Keep either purchase order equal to the combined offer, with at least 10 ₽ left to pay.
     return { completed, arms, heroes, guild: arms + heroes - Math.min(59, arms - 10, heroes - 10) };
   }
-  function catalog(id, state) {
+  function catalog(id, state, ordersOverride) {
     if (!id) return World.products;
-    const orders = query(
-      "SELECT sku, price, status FROM orders WHERE player=? AND mode=? AND status IN ('paid','pending')",
-    ).all(id, ledger);
+    const orders =
+      ordersOverride ||
+      query(
+        "SELECT sku, price, status FROM orders WHERE player=? AND mode=? AND status IN ('paid','pending')",
+      ).all(id, ledger);
     // The authenticated save determines the discount, even for first-time buyers.
     const progress = state || savedState(id);
     const gear = gearQuote(progress);
@@ -224,12 +232,64 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       ];
     });
   }
+  // Show the next strictly cheaper milestone, including partner credit. A pending
+  // invoice is fixed. Never advertise that it can be repriced by playing another round.
+  function upcoming(id, state, products) {
+    if (!id || !enabled) return {};
+    const orders = query(
+      "SELECT sku,price,status FROM orders WHERE player=? AND mode=? AND status IN ('paid','pending')",
+    ).all(id, ledger);
+    const paid = orders.filter((o) => o.status === 'paid').map((o) => o.sku);
+    const offers = {};
+    const stars = World.starsOf(state),
+      completed = state.stars.length;
+    const gear = [
+      ...gearRates.map((r) => r[0]),
+      World.heroes.at(-1)[2] - 1,
+      World.weapons.at(-1)[1] - 1,
+    ].sort((a, b) => a - b);
+    const prices = new Map();
+    for (const [i, [sku, , , current]] of products.entries()) {
+      if (World.access(state, paid, sku) || orders.some((o) => o.sku === sku)) continue;
+      const parts = World.bundles[sku] || [sku];
+      if (parts.some((key) => World.access(state, paid, key))) continue;
+      const byLevel = ['heroes', 'arms', 'guild'].includes(sku);
+      const goals = byLevel
+        ? gear
+        : sku === 'banners'
+          ? World.bannerGoals
+          : sku === 'hearts'
+            ? World.hearts.map((h) => h[1])
+            : World.travelRates.map((row) => row[0]);
+      const have = byLevel ? completed : stars;
+      for (const goal of goals) {
+        if (goal <= have) continue;
+        // Only the length, next level and star total enter the pricing rules.
+        const future = { next: byLevel ? goal + 1 : state.next, stars: Array(goal).fill(1) };
+        const free = parts.filter((key) => World.access(future, paid, key));
+        if (free.length) {
+          offers[sku] = { goal, remaining: goal - have, byLevel, free: free[0] };
+          break;
+        }
+        const key = Number(byLevel) + ':' + goal;
+        if (!prices.has(key)) prices.set(key, catalog(id, future, orders));
+        const price = prices.get(key)[i][3];
+        if (price < current) {
+          offers[sku] = { goal, remaining: goal - have, byLevel, price };
+          break;
+        }
+      }
+    }
+    return offers;
+  }
   function options(id) {
     const history = id
       ? query(
-          'SELECT invoice,sku,price,status,created FROM orders WHERE player=? AND mode=? ORDER BY invoice DESC LIMIT 12',
+          "SELECT invoice,sku,price,status,created FROM orders WHERE player=? AND mode=? ORDER BY status='pending' DESC,invoice DESC LIMIT 12",
         ).all(id, ledger)
       : [];
+    const state = id ? savedState(id) : null,
+      products = catalog(id, state);
     return {
       mode,
       enabled,
@@ -239,7 +299,8 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       privacy,
       history,
       ad: canShow(id) ? ad : null,
-      products: catalog(id),
+      products,
+      upcoming: upcoming(id, state, products),
       adStats: id && ad ? pacing(id) || { wins: 0, last: 0, shown: 0 } : null,
       quietUntil: (id && ad && query('SELECT until_ms FROM ad_quiet WHERE player=?').get(id)?.until_ms) || 0,
     };
@@ -272,6 +333,9 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     )
       fail(400, 'email');
     const order = atomic(() => {
+      // A second tab may have crossed a free threshold after the checkout form opened.
+      const current = query('SELECT revision FROM players WHERE id=?').get(profile.id);
+      if (!current || current.revision !== profile.revision) fail(409, 'changed');
       if (conflict(profile.id, sku)) fail(409, 'pending');
       const now = Date.now();
       query(

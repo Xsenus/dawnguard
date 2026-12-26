@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const W = require('../src/world.js');
 const Battle = require('../src/battle.js');
 const { simulate } = require('./balance.js');
-test('5800 deterministic battles, rising budgets, distinct wave layouts and boss schedule', () => {
+test('6200 deterministic battles, rising budgets, distinct wave layouts and boss schedule', () => {
   let prev = null,
     budget = 0;
   const seeds = new Set(),
@@ -12,7 +12,7 @@ test('5800 deterministic battles, rising budgets, distinct wave layouts and boss
     tally = [0, 0, 0, 0],
     gifts = new Set(),
     lords = new Set();
-  for (let n = 1; n <= 5800; n++) {
+  for (let n = 1; n <= 6200; n++) {
     const l = W.stage(n),
       timeline = W.army(l);
     assert.equal(timeline.length, n + 75);
@@ -28,6 +28,8 @@ test('5800 deterministic battles, rising budgets, distinct wave layouts and boss
       ),
     );
     const b = new Battle(n, W.fresh());
+    for (let i = 1; i < b.choices.length; i++)
+      assert.ok(b.choices[i].t - b.choices[i - 1].t > 0.75 / b.gateSpeed + 0.04);
     const rally = b.choices.flatMap((g) => g.options).filter((o) => o.kind === 'mul' && o.v === 100);
     assert.equal(rally.length, Number(n % 10 === 0));
     for (const g of b.choices) {
@@ -46,11 +48,11 @@ test('5800 deterministic battles, rising budgets, distinct wave layouts and boss
     budget = hp;
   }
   assert.equal(foes.size, 9);
-  assert.equal(seeds.size, 5800);
+  assert.equal(seeds.size, 6200);
   assert.equal(modes.size, 8);
-  assert.equal(lords.size, 58);
+  assert.equal(lords.size, 62);
   assert.equal(gifts.size, 13);
-  assert.deepEqual(tally, [0, 5220, 522, 58]);
+  assert.deepEqual(tally, [0, 5580, 558, 62]);
   assert.deepEqual(W.army(W.stage(859)), W.army(W.stage(859)));
   assert.throws(() => W.stage(0));
   assert.throws(() => W.stage(W.limit + 1));
@@ -95,7 +97,7 @@ test('one completed level is rewarded once, replay does not relock later levels'
   assert.equal(b.finish(s).first, false);
   assert.equal(s.next, 2);
   assert.deepEqual(W.read(JSON.parse(JSON.stringify(s))), s);
-  const loss = simulate(5800, { ...s, next: 5800 }, false);
+  const loss = simulate(6200, { ...s, next: 6200 }, false);
   assert.equal(loss.status, 'lost');
   loss.finish(s);
   assert.equal(s.next, 2);
@@ -107,8 +109,8 @@ test('invalid imports rejected and level cap survives a round trip', () => {
   assert.throws(() => W.read({ ...s, hero: 2 }));
   assert.throws(() => W.read({ ...s, levels: [-1, 0, 0, 0, 0] }));
   assert.throws(() => W.read({ ...s, gold: NaN }));
-  s.stars = Array(5800).fill(3);
-  s.next = 5800;
+  s.stars = Array(6200).fill(3);
+  s.next = 6200;
   s.hero = 3;
   s.weapon = 11;
   s.relic = 9;
@@ -132,7 +134,7 @@ test('the fifty-eight super bosses summon reinforcements, and the final unlock r
   s.weapon = 11;
   s.levels = W.upgrades.map((u) => u[3]);
   s.hero = 0;
-  for (let n = 100; n <= 5800; n += 100) {
+  for (let n = 100; n <= 6200; n += 100) {
     while (s.stars.length < n - 1) s.stars.push(3);
     s.next = n;
     const b = simulate(n, s, true, 1 / 60);
@@ -141,7 +143,7 @@ test('the fifty-eight super bosses summon reinforcements, and the final unlock r
     assert.ok(b.kills + b.escapes > W.stage(n).count + 1);
     b.finish(s);
     s.relic = n / 100 - 1;
-    assert.equal(s.next, Math.min(5800, n + 1));
+    assert.equal(s.next, Math.min(6200, n + 1));
     assert.deepEqual(W.read(s), s);
   }
 });

@@ -38,12 +38,13 @@ const Paint = (() => {
     'solstice',
     'celestial',
     'dragon',
+    'aurora',
   ];
   const heroSheet = (id) => editions[id >> 2];
   const heroCell = (id) => (id >= 8 ? 4 + (id % 4) : id >= 4 ? id - 4 : id + 12);
   const weaponSheet = (id) => (id >= 12 ? editions[(id - 8) >> 2] : 'relics');
   // Match the exact loan, hero and gate rolls for this battle, including older checkpoints.
-  function sheets(level, save = {}, version = 12, practice = false) {
+  function sheets(level, save = {}, version = 13, practice = false) {
     const l = World.stage(level);
     const weapon = level > save.next ? World.expedition(level, version).weapon : save.weapon;
     const requested = new Set([
@@ -54,12 +55,12 @@ const Paint = (() => {
       bossSheet(l),
     ]);
     if (!practice)
-      for (const gate of Battle.gates(l)) {
+      for (const gate of Battle.gates(l, version)) {
         for (const o of gate.options) if (o.kind === 'weapon') requested.add(weaponSheet(o.v));
       }
     return requested;
   }
-  async function prepare(level, save = {}, version = 12, practice = false) {
+  async function prepare(level, save = {}, version = 13, practice = false) {
     const request = ++generation;
     const requested = sheets(level, save, version, practice);
     await Promise.all([...requested].map(load));
@@ -283,6 +284,10 @@ const Paint = (() => {
             '#ffbf6a',
             '#7fe5ff',
             '#ff7a47',
+            '#9ffbff',
+            '#acf379',
+            '#ffe983',
+            '#dd9fff',
           ][l.chapter - 10]
         : l.chapter === 4
           ? '#e1faff'
@@ -290,9 +295,10 @@ const Paint = (() => {
             ? '#aeff82'
             : '#ffd788';
     if (reduced.matches) return;
-    const starlight = [45, 46, 48, 49, 53].includes(l.chapter);
+    const starlight = [45, 46, 48, 49, 53, 58, 60, 61].includes(l.chapter);
     const falling = [
       1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33, 34, 35, 37, 40, 41, 43, 45, 47, 48, 51, 52, 54, 56,
+      58, 59,
     ].includes(l.chapter);
     // Stagger the twinkle of four groups. One fill per group instead of per spark.
     for (let phase = 0; phase < 4; phase++) {
@@ -303,6 +309,7 @@ const Paint = (() => {
         const cx = x * W + 14 * Math.sin(b.time * 0.81 + r * 3);
         const cy = H * ((y + b.time * 0.034 * r) % 1) * (falling ? 1 : -1) + (falling ? 0 : H);
         if (
+          l.chapter === 59 ||
           l.chapter === 54 ||
           l.chapter === 34 ||
           l.chapter === 35 ||
@@ -362,6 +369,7 @@ const Paint = (() => {
     solstice: 192,
     celestial: 208,
     dragon: 224,
+    aurora: 240,
   };
   // Most soldiers occupy a small number of physical pixels. Cache one
   // antialiased raster per size band and draw it at native scale on the hot path.
@@ -491,6 +499,12 @@ const Paint = (() => {
               : [0, 0.236, 0.502, 0.732, 1];
       sy = bounds[row] * i.height;
       h = (bounds[row + 1] - bounds[row]) * i.height;
+    }
+    if (sheet === 'aurora') {
+      const bounds = [0, 303, 627, 935, 1254],
+        row = idx >> 2;
+      sy = (bounds[row] * i.height) / 1254;
+      h = ((bounds[row + 1] - bounds[row]) * i.height) / 1254;
     }
     if (sheet === 'dragon') {
       const bounds = [0, 295, 625, 935, 1254],
@@ -767,6 +781,7 @@ const Paint = (() => {
   }
   function bossSheet(l) {
     if (l.tier !== 3 || l.chapter === 9) return 'horde';
+    if (l.chapter >= 58) return 'aurora';
     if (l.chapter >= 54) return 'dragon';
     if (l.chapter >= 50) return 'celestial';
     if (l.chapter >= 46) return 'solstice';
@@ -852,6 +867,10 @@ const Paint = (() => {
               '#ff9921',
               '#10b8ff',
               '#ff2d13',
+              '#1ee3ff',
+              '#1eff86',
+              '#ffb43d',
+              '#bf29ff',
             ][l.chapter - 14] || '#ff7300';
       light(x, y - s * 0.48, s * 0.78, aura, 0.52);
     }
@@ -1177,23 +1196,69 @@ const Paint = (() => {
     anvil: 49,
     squall: 50,
     dragonfire: 51,
+    hoarfrost: 52,
+    asp: 53,
+    sundial: 54,
+    umbra: 55,
   };
   // Hide duplicate icons only when a volley converges. Keep individual trails on
   // approach. A fixed grid bounds the cost of the closest volleys on narrow screens.
   const shotCells = new Uint8Array(128 * 128);
+  // All spinning blades in a volley rotate together. Rasterise once per angle,
+  // then blit each blade at native resolution. Leave the direction of its trail continuous.
+  const blades = new Map();
+  function spinningBlade(special, angle, size, x, y) {
+    const step = Math.round((angle * 24) / Math.PI) % 48;
+    const px = Math.ceil(size * ratio);
+    const key = (special * 48 + step) * 128 + px;
+    let blade = blades.get(key);
+    if (!blade) {
+      const sheet = editions[special >> 2],
+        idx = special >= 8 ? 8 + (special % 4) : special;
+      const image = tiles.get(idx + offsets[sheet]);
+      // The first normal draw creates the source tile, including the atlas-specific trim.
+      if (!image) return false;
+      const edge = px * 2;
+      blade =
+        typeof OffscreenCanvas === 'function'
+          ? new OffscreenCanvas(edge, edge)
+          : document.createElement('canvas');
+      blade.width = blade.height = edge;
+      const q = blade.getContext('2d');
+      q.translate(px, px);
+      q.rotate((step * Math.PI) / 24);
+      const width = size * ratio * 0.92,
+        height = (width * image.height) / image.width;
+      q.drawImage(image, -width / 2, width / 2 - height, width, height);
+      if (blade.transferToImageBitmap) blade = blade.transferToImageBitmap();
+      if (blades.size >= 96) {
+        const oldest = blades.keys().next().value;
+        blades.get(oldest).close?.();
+        blades.delete(oldest);
+      }
+      blades.set(key, blade);
+    }
+    const tx = Math.round(x * ratio) - px,
+      ty = Math.round(y * ratio) - px;
+    if (ratio === 1) c.drawImage(blade, tx, ty);
+    else c.drawImage(blade, tx / ratio, ty / ratio, (2 * px) / ratio, (2 * px) / ratio);
+    return true;
+  }
   function volley(b) {
     const dense = b.shots.length > 16;
     if (dense) shotCells.fill(0);
-    for (const p of b.shots) shot(p, b, dense);
+    const cellSize = dense ? Math.max(8, unit * (economy ? 0.42 : 0.23), W / 127, H / 127) : 0;
+    for (const p of b.shots) shot(p, b, cellSize);
   }
-  function shot(p, b, dense) {
+  function shot(p, b, cellSize) {
+    const dense = cellSize > 0;
     const f = 1 - p.life / p.max;
     const px = p.startX + (p.u.x - p.startX) * f,
       py = p.startY + (p.u.y - p.startY) * f;
     const x = screenX(px, py),
       y = screenY(py) - unit * scale(py) * 0.48;
     if (dense) {
-      const size = Math.max(8, unit * (economy ? 0.42 : 0.23), W / 127, H / 127);
+      const size = cellSize;
       const cell = ((y / size) | 0) * 128 + ((x / size) | 0);
       if (shotCells[cell]) return;
       shotCells[cell] = 1;
@@ -1206,9 +1271,10 @@ const Paint = (() => {
     line(x, y, x + (dx * size) / d, y + (dy * size) / d, grad, Math.max(2, unit * 0.053));
     const special = specials[p.kind];
     if (special && p.origin === 'hero') {
-      c.save();
-      c.translate(x, y);
-      const turn =
+      const spinning =
+        p.kind === 'halo' ||
+        p.kind === 'hoarfrost' ||
+        p.kind === 'umbra' ||
         p.kind === 'anvil' ||
         p.kind === 'chakram' ||
         p.kind === 'orbit' ||
@@ -1225,13 +1291,13 @@ const Paint = (() => {
         p.kind === 'sickle' ||
         p.kind === 'cleaver' ||
         p.kind === 'corona' ||
-        p.kind === 'khopesh'
-          ? b.time * 16
-          : p.kind === 'halo'
-            ? b.time * 12
-            : Math.atan2(-dy, -dx) + Math.PI / 4;
+        p.kind === 'khopesh';
+      const turn = spinning ? b.time * (p.kind === 'halo' ? 12 : 16) : Math.atan2(-dy, -dx) + Math.PI / 4;
+      if (!dense || !economy) light(x, y, size * 0.8, p.color, p.u.boss ? 0.16 : dense ? 0.34 : 0.62);
+      if (dense && spinning && size * ratio <= 72 && spinningBlade(special, turn, size, x, y)) return;
+      c.save();
+      c.translate(x, y);
       c.rotate(turn);
-      if (!dense || !economy) light(0, 0, size * 0.8, p.color, p.u.boss ? 0.16 : dense ? 0.34 : 0.62);
       tile(editions[special >> 2], special >= 8 ? 8 + (special % 4) : special, 0, size * 0.46, size * 0.92);
       c.restore();
     } else if (p.kind === 'foxfire') {
@@ -1328,7 +1394,8 @@ const Paint = (() => {
     const x = screenX(a.x, 0.84),
       y = screenY(0.84),
       r = half(0.84) * a.radius;
-    const from = a.source || { x: a.x, y: 0 };
+    const originX = a.source?.x ?? a.x,
+      originY = a.source?.y ?? 0;
     // Long combos show a fine outline for later strikes. Only approaching
     // hazards fill the road, so the current escape route stays visible.
     if (a.life > 1.5 && b.level.chapter >= 50) {
@@ -1340,15 +1407,17 @@ const Paint = (() => {
       return;
     }
     const charge = 1 - a.life / (b.level.chapter >= 50 ? Math.min(1.5, a.max) : a.max);
-    const top = from.y * H;
+    const top = originY * H;
     c.beginPath();
-    c.moveTo(screenX(a.x - a.radius, from.y), top);
+    c.moveTo(screenX(a.x - a.radius, originY), top);
     c.lineTo(x - r, y);
     c.lineTo(x + r, y);
-    c.lineTo(screenX(a.x + a.radius, from.y), top);
+    c.lineTo(screenX(a.x + a.radius, originY), top);
     c.closePath();
-    c.fillStyle = 'rgba(255,24,0,' + (0.085 + charge * 0.19) + ')';
+    c.globalAlpha = 0.085 + charge * 0.19;
+    c.fillStyle = '#ff1800';
     c.fill();
+    c.globalAlpha = 1;
     c.strokeStyle = '#ff5848';
     c.lineWidth = 1;
     c.stroke();
@@ -1358,7 +1427,7 @@ const Paint = (() => {
     oval(x, y, r * charge, unit * 0.27 * charge, '#ff4629b9');
     caption('!', x, y + unit * 0.34, 24, 28);
     const t = charge ** 1.8,
-      px = screenX(from.x, from.y) * (1 - t) + x * t,
+      px = screenX(originX, originY) * (1 - t) + x * t,
       py = top * (1 - t) + y * t;
     light(px, py, unit * 0.48, '#ff4200');
     oval(px, py, unit * 0.075, unit * 0.112, '#ffeaa0');
@@ -1427,6 +1496,10 @@ const Paint = (() => {
       const tone = event === 'bloom' ? '#6affe1' : event === 'copy' ? '#ffe898' : '#ff6231';
       ring(b.x, 0.79, tone, event === 'rebirth' ? 4 : 1.3);
       burst(b.x, 0.77, tone, event === 'rebirth' ? 54 : 12);
+    }
+    if (event === 'starCatch') {
+      burst(v, 0.76, '#fff6b0', 26);
+      ring(v, 0.76, '#ffd366', 1.72);
     }
     if (event === 'beacon') {
       burst(b.x, 0.79, '#55ffe3', 28);
@@ -2320,6 +2393,191 @@ const Paint = (() => {
     c.strokeStyle = '#c9ffff';
     c.stroke();
   }
+  function shootingStar(b) {
+    const a = b.star,
+      pos = a ? a.x : b.starX,
+      x = screenX(pos, 0.836),
+      y = H * 0.718;
+    const r = unit * 0.37,
+      held = a ? Math.min(1, a.held / b.starGoal) : 1;
+    const danger = b.threats.some((q) => q.life < 0.84 && Math.abs(q.x - pos) < q.radius + 0.19);
+    const ink = danger ? '#ff8b69' : held ? '#89ffcc' : '#ffe183';
+    c.save();
+    if (!a) c.globalAlpha = Math.min(1, b.starFlash * 2.2);
+    if (a) {
+      // Track the player's actual x coordinate. The gold progress arc is also visible without motion.
+      const span = 0.19 * half(0.836);
+      c.fillStyle = danger ? '#d432291a' : '#ffe27824';
+      c.fillRect(x - span, y, 2 * span, H * 0.118);
+      for (const q of [-1, 1]) line(x + q * span, y, x + q * span, H * 0.836, ink, 1.3);
+      if (!economy && !reduced.matches)
+        for (let i = 1; i <= 7; i++) {
+          c.globalAlpha = 1 - i * 0.125;
+          starGem(x + i * r * 0.46 * a.side, y - Math.sin(i * 0.32) * r * 0.62, r * (0.25 - i * 0.02), ink);
+        }
+      c.globalAlpha = 1;
+    }
+    c.lineWidth = 2;
+    oval(x, y, r * 1.24, r * 1.24, '#0e1834de');
+    oval(x, y, r * 1.24, r * 1.24, ink, true);
+    c.beginPath();
+    c.arc(x, y, r * 1.08, -Math.PI / 2, (2 * held - 0.5) * Math.PI);
+    c.strokeStyle = '#adffad';
+    c.lineWidth = 4;
+    c.stroke();
+    if (danger) caption('!', x, y, r * 1.23, r);
+    else starGem(x, y, r * (0.64 + (reduced.matches ? 0 : 0.08 * Math.sin(7 * b.time))), ink);
+    c.restore();
+  }
+  function dial(x, y, r, t, ink) {
+    c.save();
+    c.translate(x, y);
+    c.lineWidth = 2;
+    oval(0, 0, r, r, ink, true);
+    oval(0, 0, r * 0.91, r * 0.91, '#fff3ba', true);
+    for (let i = 0; i < 24; i++) {
+      c.rotate(Math.PI / 12);
+      line(0, -r * 0.9, 0, -r * (i % 2 ? 0.83 : 0.73), ink, i % 2 ? 1 : 3);
+    }
+    c.rotate(t);
+    line(0, 0, 0, -0.8 * r, '#fff3c8', 3);
+    c.rotate(t * 0.2 - 1.6);
+    line(0, 0, 0, -0.54 * r, ink, 5);
+    starGem(0, 0, r * 0.12, ink);
+    c.restore();
+  }
+  function auroraCast(spell, t) {
+    const id = spell.hero - 52,
+      ink = spell.col;
+    const r = unit * (1.12 + 0.32 * Math.sin(t * 3));
+    c.save();
+    c.translate(screenX(spell.x, 0.41), H * 0.403);
+    light(0, 0, 1.92 * r, ink, 0.44);
+    c.save();
+    c.rotate(t * 0.38);
+    if (id === 0) {
+      for (let j = 0; j < 8; j++) {
+        c.rotate(Math.PI / 4);
+        line(0, 0, 0, r * 1.58, ink, 3);
+        for (const q of [-1, 1]) {
+          line(0, r * 0.72, q * r * 0.38, r * 1.08, ink, 2);
+          line(0, r * 1.04, q * r * 0.21, r * 1.24, '#ecffff', 2);
+        }
+        starGem(0, 1.58 * r, r * 0.12, ink);
+      }
+    } else if (id === 1) {
+      for (let j = 0; j < 12; j++) {
+        c.rotate(Math.PI / 6);
+        c.save();
+        c.translate(0, r * 0.95);
+        c.rotate(0.31);
+        c.beginPath();
+        c.moveTo(0, -r * 0.27);
+        c.quadraticCurveTo(-0.34 * r, 0.09 * r, 0, 0.62 * r);
+        c.quadraticCurveTo(0.36 * r, 0.11 * r, 0, -r * 0.27);
+        c.fillStyle = j % 2 ? '#1de56c99' : '#96bb3688';
+        c.fill();
+        line(0, -r * 0.16, 0, r * 0.61, '#ffe792', 1.6);
+        c.restore();
+      }
+    } else if (id === 2) dial(0, 0, r * 1.36, -t * 5, ink);
+    else {
+      c.globalCompositeOperation = 'source-over';
+      oval(0, 0, 0.97 * r, 0.97 * r, '#140822cf');
+      c.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 6; i++) {
+        c.rotate(Math.PI / 3);
+        c.beginPath();
+        c.arc(0.09 * r, 0, r, t * 4 + i * 0.06, t * 4 + 1.3);
+        c.strokeStyle = i % 2 ? '#ffda82' : ink;
+        c.lineWidth = i % 2 ? 3 : 6;
+        c.stroke();
+        line(0, r * 0.96, 0.24 * r, r * 1.54, ink, 1.6);
+        starGem(0.24 * r, 1.54 * r, r * 0.1, ink);
+      }
+    }
+    c.restore();
+    c.globalCompositeOperation = 'source-over';
+    c.rotate(0.13 * Math.sin(6 * t));
+    tile('aurora', 8 + id, 0, r * 0.84, r * 1.68);
+    c.restore();
+  }
+  function auroraField(b) {
+    if (!b.spellLife) return;
+    const t = reduced.matches ? 0 : b.time,
+      h = b.hero,
+      ink = World.heroes[h][7],
+      U = unit;
+    c.save();
+    c.globalAlpha = Math.min(1, b.spellLife * 3);
+    if (h === 54) {
+      const x = screenX(b.x, 0.836),
+        y = H * 0.68;
+      if (b.spellFlash > 0) light(x, y, U * 1.65, ink, b.spellFlash * 2);
+      dial(x, y, U * 0.64, -t * 3, ink);
+    } else if (h === 55) {
+      const x = screenX(b.sigilX, 0.49),
+        y = H * 0.49,
+        r = b.sigilWidth * half(0.49);
+      for (const q of [-1, 1])
+        line(
+          screenX(b.sigilX + q * b.sigilWidth, 0.13),
+          0.13 * H,
+          screenX(b.sigilX + q * b.sigilWidth, 0.76),
+          0.76 * H,
+          '#ebbcff99',
+          1.6,
+        );
+      c.translate(x, y);
+      c.scale(1, 0.51);
+      oval(0, 0, r, r, '#170732a8');
+      light(0, 0, r * 1.3, '#b033ff', 0.31 + b.spellFlash);
+      for (let i = 0; i < (economy ? 4 : 9); i++) {
+        const d = r * (1 - ((i / 9 + t * 0.62) % 1)),
+          a = i * 2.39 + t * 2;
+        c.beginPath();
+        c.arc(0, 0, d, a, a + 3.4);
+        c.strokeStyle = i % 3 ? '#d59cff' : '#ffce87';
+        c.lineWidth = 1 + i * 0.36;
+        c.stroke();
+      }
+    } else if (h === 53) {
+      const x = screenX(b.sigilX, 0.73),
+        y = H * 0.73;
+      c.lineCap = 'round';
+      for (const [color, width] of [
+        ['#10331ae6', 0.27],
+        ['#4be975', 0.16],
+        ['#ffed93', 0.047],
+      ]) {
+        c.beginPath();
+        for (let i = 0; i <= 24; i++) {
+          const f = i / 24,
+            p = 0.73 - f * 0.65;
+          c.lineTo(screenX(b.sigilX + Math.sin(f * 16 - t * 7) * 0.14 * Math.min(f * 4, 1), p), p * H);
+        }
+        c.strokeStyle = color;
+        c.lineWidth = width * U;
+        c.stroke();
+      }
+      light(x, y, U, ink, Math.abs(b.x - b.sigilX) < 0.22 ? 0.87 : 0.42);
+      tile('aurora', 13, x, y + U * 0.17, U * 0.83);
+    } else {
+      for (const q of [-1, 1]) {
+        const x = b.sigilX * q;
+        line(screenX(x, 0.1), 0.1 * H, screenX(x, 0.76), 0.76 * H, '#45eaff71', U * 0.27);
+        for (let i = 0; i < (economy ? 4 : 8); i++) {
+          const p = 0.73 - i * 0.083;
+          c.save();
+          c.translate(screenX(x, p), p * H);
+          c.rotate(q * (0.29 + Math.sin(t * 4 + i) * 0.15));
+          facet(U * (0.14 + p * 0.46), ink);
+          c.restore();
+        }
+      }
+    }
+    c.restore();
+  }
   function dragonCast(spell, t) {
     const id = spell.hero - 48,
       col = spell.col,
@@ -3046,7 +3304,8 @@ const Paint = (() => {
     const sx = screenX(cast.x, 0.83),
       sy = screenY(0.83);
     c.globalAlpha = Math.min(1, (1.06 - t) * 3);
-    if (cast.hero >= 48) dragonCast(cast, t);
+    if (cast.hero >= 52) auroraCast(cast, t);
+    else if (cast.hero >= 48) dragonCast(cast, t);
     else if (cast.hero >= 44) celestialCast(cast, t);
     else if (cast.hero >= 40) solsticeCast(cast, t);
     else if (cast.hero >= 36) astralCast(cast, t);
@@ -3360,7 +3619,8 @@ const Paint = (() => {
     background(b);
     if (b.iceTime > 0) frostTrail(b);
     if (b.eddy > 0 || b.reflection > 0 || b.thunder > 0) currents(b);
-    if (b.hero >= 48) dragonField(b);
+    if (b.hero >= 52) auroraField(b);
+    else if (b.hero >= 48) dragonField(b);
     else if (b.hero >= 44) celestialField(b);
     else if (b.hero >= 40) solsticeField(b);
     for (const a of b.threats) threat(a, b);
@@ -3417,6 +3677,7 @@ const Paint = (() => {
     friends(b);
     if (b.beacon) signal(b);
     if (b.crystal) heartDrop(b);
+    if (b.star || b.starFlash > 0) shootingStar(b);
     if (b.shatter > 0 && cast) cast.age += dt * 2;
     if (b.boss?.hp > 0 && cast && cast.hero >= 40) {
       c.save();

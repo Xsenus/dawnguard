@@ -63,7 +63,10 @@ async function test() {
       assert.match(await page.textContent('.ad-control'), progress ? /0 \/ 2/ : /0 \/ 3/);
       const silence = page.waitForResponse((r) => r.url().endsWith('/api/ad/quiet'));
       await page.click('[data-act=quietToday]');
-      assert.equal((await silence).status(), 200);
+      const response = await silence;
+      assert.equal(response.status(), 200);
+      const { until } = await response.json();
+      assert.ok(until - Date.now() > 86390000);
       await page.waitForSelector('.ad-control span');
       assert.ok((await (await page.request.get(root + '/api/shop')).json()).quietUntil > Date.now());
     }
@@ -83,6 +86,12 @@ async function test() {
     else if (travel) await page.click('.journey [data-act=order]');
     else if (bundle) await page.click('.guild [data-act=order]');
     else await page.click('[data-act=order][data-id="1"]');
+    const milestone = await page.textContent('.next-price');
+    if (flags) assert.match(milestone, /20.*откроется бесплатно/);
+    if (hearts) assert.match(milestone, /21.*23 ₽/);
+    if (travel) assert.match(milestone, /25.*89 ₽/);
+    if (veteran) assert.match(milestone, /500.*69 ₽/);
+    if (progress) assert.match(milestone, /25.*откроется бесплатно/);
     if (flags || progress || travel || veteran) {
       assert.match(await page.textContent('.discount'), new RegExp('К оплате ' + price + ' ₽'));
       if (process.env.SCREENSHOTS) {

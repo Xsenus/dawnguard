@@ -31,7 +31,7 @@ test('the 1.12 finale opens 5001, existing gear and v10 loans stay valid', () =>
   const fresh = W.fresh(),
     run = Replay.create(5000, fresh, randomUUID());
   const restore = (r) => Replay.restore(r, fresh, undefined, ['map']);
-  assert.equal(run.v, 12);
+  assert.equal(run.v, 13);
   assert.equal(restore({ ...run, v: 10 }).weapon, 51);
   assert.equal(restore(run).weapon, 55);
   assert.throws(() => restore({ ...run, v: 10, n: 5001 }));
@@ -254,11 +254,15 @@ test('gear prices decline with cleared levels, both purchase orders agree, campa
     [1500, 69, 39, 79],
     [1899, 69, 39, 79],
     [2000, 59, 39, 69],
-    [2049, 59, 0, 0],
+    [2049, 59, 39, 69],
+    [2050, 59, 19, 69],
+    [2199, 59, 0, 0],
     [3500, 39, 0, 0],
     [4500, 19, 0, 0],
     [4949, 19, 0, 0],
-    [5349, 0, 0, 0],
+    [5349, 19, 0, 0],
+    [5350, 10, 0, 0],
+    [5749, 0, 0, 0],
   ]) {
     const id = register(levels);
     for (const [sku, price] of Object.entries({ arms, heroes, guild })) {

@@ -27,9 +27,9 @@ const equipped = {
   ...W.fresh(),
   weapon: W.weapons.length - 1,
   rune: W.runes.length - 1,
-  engraving: 22,
+  engraving: 24,
   heart: 4,
-  hero: 51,
+  hero: 55,
 };
 const { spend } = require('./balance');
 for (let n = 1; n <= W.limit; n++) {
@@ -40,5 +40,5 @@ for (let n = 1; n <= W.limit; n++) {
 }
 assert.equal(equipped.stars.length, W.limit);
 console.log(
-  'Full Arsenal route cleared with Arden, Volcano Fang, Discharge, Winged Formation and Life from level 1.',
+  'Full Arsenal route cleared with Veir, Eclipse Scythe, Discharge, Comet Tail and Life from level 1.',
 );

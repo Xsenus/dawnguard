@@ -34,7 +34,7 @@ test('legacy saves and loans retain the old final weapon in v8 replays', () => {
   assert.equal(legacy.next, 4201);
   const s = W.fresh(),
     run = Replay.create(4200, s, randomUUID());
-  assert.equal(run.v, 12);
+  assert.equal(run.v, 13);
   const restore = (r) => Replay.restore(r, s, undefined, ['map']);
   assert.equal(restore({ ...run, v: 8 }).startWeapon, 43);
   assert.equal(restore(run).startWeapon, 47);

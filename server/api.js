@@ -121,7 +121,8 @@ function api(store, origin) {
       if (url === '/api/ad/quiet') {
         if (!id || data.player !== id) fail(401, 'login');
         limit('ad:' + id, 15);
-        return send(200, { until: store.shop.quiet(id) });
+        if (data.hours !== undefined && data.hours !== 24) fail(400, 'command');
+        return send(200, { until: store.shop.quiet(id, data.hours) });
       }
       if (url === '/api/ad') {
         if (!id || data.player !== id) fail(401, 'login');
@@ -141,7 +142,14 @@ function api(store, origin) {
       if (url === '/api/sync') {
         if (!id) fail(401, 'login');
         limit('user:' + id, 150);
-        return send(200, { profile: await store.apply(id, data) });
+        const profile = await store.apply(id, data);
+        // Current clients already have the exact input log and the unchanged save.
+        // On retries always send the full authoritative revision for reconciliation.
+        if (data.type === 'checkpoint' && data.ack === true && !profile.duplicate)
+          return send(200, {
+            ack: { id, revision: profile.revision, modified: profile.modified, adDue: profile.adDue },
+          });
+        return send(200, { profile });
       }
       const management = ['/api/close-others', '/api/delete'].includes(url);
       if (management && (!id || data.player !== id)) fail(401, 'login');

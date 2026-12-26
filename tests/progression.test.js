@@ -55,17 +55,18 @@ test('one best run per level, no double reward, tiebreaker favours the faster cl
 });
 test('full roster of personal records fits export limit and rejects invalid imports', () => {
   const save = World.fresh();
-  save.stars = Array(5800).fill(3);
-  save.next = 5800;
-  for (let n = 1; n <= 5800; n++) save.records[n] = [World.baseScore(n, 3) + 100, 51, 59, 1000000000, 10000000];
+  save.stars = Array(6200).fill(3);
+  save.next = 6200;
+  for (let n = 1; n <= 6200; n++)
+    save.records[n] = [World.baseScore(n, 3) + 100, 55, 63, 1000000000, 10000000];
   for (let n = 2; n <= World.limit; n++) save.expeditions[n] = 3;
   const text = JSON.stringify(save);
   assert.ok(text.length < 320000);
   assert.deepEqual(World.read(JSON.parse(text)), save);
-  assert.equal(World.rating(save).score, 2969600);
+  assert.equal(World.rating(save).score, 3174400);
   assert.equal(World.rating(save).next, undefined);
   for (const records of [
-    { 5801: [1, 1, 1, 1, 1] },
+    { 6201: [1, 1, 1, 1, 1] },
     { 3: [501, 0, 1, 2, 3] },
     { 1: [500, 0, World.weapons.length, 100, 100] },
     { 1: [500, World.heroes.length, 0, 100, 100] },
@@ -131,29 +132,33 @@ test('out-of-order background decoding cannot evict the latest battlefield', asy
   assert.ok(trial.has('ascendants'));
   assert.ok(!trial.has('mythic') && !trial.has('sentinels'));
   const weaponAtlas = (id) =>
-    id >= 52
-      ? 'celestial'
-      : id >= 48
-        ? 'solstice'
-        : id >= 44
-          ? 'astral'
-          : id >= 40
-            ? 'grove'
-            : id >= 36
-              ? 'verdant'
-              : id >= 32
-                ? 'storm'
-                : id >= 28
-                  ? 'zenith'
-                  : id >= 24
-                    ? 'eclipse'
-                    : id >= 20
-                      ? 'ascendants'
-                      : id >= 16
-                        ? 'sentinels'
-                        : id >= 12
-                          ? 'mythic'
-                          : 'relics';
+    id >= 60
+      ? 'aurora'
+      : id >= 56
+        ? 'dragon'
+        : id >= 52
+          ? 'celestial'
+          : id >= 48
+            ? 'solstice'
+            : id >= 44
+              ? 'astral'
+              : id >= 40
+                ? 'grove'
+                : id >= 36
+                  ? 'verdant'
+                  : id >= 32
+                    ? 'storm'
+                    : id >= 28
+                      ? 'zenith'
+                      : id >= 24
+                        ? 'eclipse'
+                        : id >= 20
+                          ? 'ascendants'
+                          : id >= 16
+                            ? 'sentinels'
+                            : id >= 12
+                              ? 'mythic'
+                              : 'relics';
   const guest = World.fresh();
   for (let n = 1; n <= World.limit; n++) {
     const l = World.stage(n);
@@ -166,7 +171,7 @@ test('out-of-order background decoding cannot evict the latest battlefield', asy
       }
   }
 });
-test('sound bank covers all 60 weapons, prevents overlapping bursts and stops marching when paused', async () => {
+test('sound bank covers all 64 weapons, prevents overlapping bursts and stops marching when paused', async () => {
   const sources = [];
   const param = () => ({ setTargetAtTime() {} });
   const node = () => ({ connect() {}, disconnect() {}, gain: param(), pan: param() });

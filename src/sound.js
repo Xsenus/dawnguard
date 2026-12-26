@@ -55,6 +55,10 @@ const Sound = (() => {
     anvil: [15.377, 0.53],
     squall: [17.516, 0.49],
     dragonfire: [16.11, 0.72],
+    hoarfrost: [15.377, 0.59],
+    asp: [11.225, 0.47],
+    sundial: [17.516, 0.55],
+    umbra: [16.11, 0.69],
     fan: [18.25, 0.78],
     trident: [9.96, 0.97],
     glaive: [12.59, 0.66],
@@ -141,6 +145,10 @@ const Sound = (() => {
     'anvil',
     'squall',
     'dragonfire',
+    'hoarfrost',
+    'asp',
+    'sundial',
+    'umbra',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -342,6 +350,10 @@ const Sound = (() => {
         anvil: 0.72,
         squall: 1.51,
         dragonfire: 0.78,
+        hoarfrost: 1.28,
+        asp: 1.72,
+        sundial: 0.78,
+        umbra: 0.7,
         fan: 1.41,
         trident: 0.64,
         glaive: 1.43,
@@ -440,6 +452,10 @@ const Sound = (() => {
     anvil: 0.16,
     squall: 0.12,
     dragonfire: 0.15,
+    hoarfrost: 0.15,
+    asp: 0.13,
+    sundial: 0.14,
+    umbra: 0.15,
     fan: 0.13,
     trident: 0.17,
     glaive: 0.15,
@@ -498,6 +514,10 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'starCatch':
+        play('bell', 0.43, v, 0.5, 'catch', 1.42);
+        play('halo', 0.34, v, 0.5, 'sparkle', 1.96);
         break;
       case 'union':
         play('bell', 0.43, 0, 0.5, 'union', 1.14);
