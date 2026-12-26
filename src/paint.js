@@ -1682,6 +1682,26 @@ const Paint = (() => {
   const chainFrame = new Map(),
     bolts = [];
   let arcs = 0;
+  const sparkHeads = Array(8).fill(null);
+  function paintSparks(ink) {
+    if (!ink) return;
+    c.fillStyle = ink;
+    for (let i = 0; i < 8; i++) {
+      let p = sparkHeads[i];
+      if (!p) continue;
+      sparkHeads[i] = null;
+      c.beginPath();
+      while (p) {
+        const { sx, sy, sr } = p;
+        c.rect(sx, sy, sr, sr);
+        const next = p.nextSpark;
+        p.nextSpark = null;
+        p = next;
+      }
+      c.globalAlpha = (i + 1) / 8;
+      c.fill();
+    }
+  }
   let lastBoss, lastSpark;
   function fx(event, v, b, effects) {
     function ring(px, py, col, s = 1) {
@@ -5268,6 +5288,10 @@ const Paint = (() => {
     } else if (!castBehindGate) magic(dt);
     c.globalCompositeOperation = 'lighter';
     if (chainFrame.size) chainFrame.clear();
+    // Additive sparks of a common colour can share one path at each of eight
+    // brightness levels. Keep their true sizes and trajectories. Reuse the linked
+    // lists each frame and leave small bursts on the unquantised path.
+    const batchSparks = particles.length >= 80;
     let live = 0,
       lastInk = null;
     let strokeColor = null,
@@ -5305,6 +5329,20 @@ const Paint = (() => {
         const x = screenX(p.x, p.y),
           y = screenY(p.y),
           r = k * 2.7;
+        if (batchSparks) {
+          if (p.col !== lastInk) {
+            paintSparks(lastInk);
+            lastInk = p.col;
+          }
+          // A larger core replaces the secondary tail at high density.
+          const index = Math.max(0, Math.round(k * 8) - 1);
+          p.sx = x;
+          p.sy = y;
+          p.sr = r * 1.13;
+          p.nextSpark = sparkHeads[index];
+          sparkHeads[index] = p;
+          continue;
+        }
         if (p.col !== lastInk) {
           c.fillStyle = p.col;
           lastInk = p.col;
@@ -5317,6 +5355,7 @@ const Paint = (() => {
         }
         continue;
       }
+      if (batchSparks) paintSparks(lastInk);
       lastInk = null;
       c.globalAlpha = k;
       if (p.cover) {
@@ -5367,6 +5406,7 @@ const Paint = (() => {
         oval(screenX(p.x, p.y), screenY(p.y), unit * p.s * (1 - k), unit * p.s * 0.52 * (1 - k), p.col, true);
       }
     }
+    if (batchSparks) paintSparks(lastInk);
     if (strokeColor !== null) flushArc();
     particles.length = live;
     c.restore();

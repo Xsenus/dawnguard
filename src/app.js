@@ -2454,7 +2454,10 @@
     if (k === 'plate') showLoot('Броня · осталось пластин ' + match.plates, 780);
     if (k === 'beacon') showLoot(v % 2 ? 'Сигнал · +2 орла' : 'Сигнал · +2 мага и щит на 2 с', 1100);
     if (k === 'thunder') showLoot('Громовой шаг · осталось ударов ' + match.arcs, 650);
-    if (k === 'assault') showLoot('Натиск · орлы +3 · стрелы +' + (match.relic === 83 ? 30 : 18), 740);
+    if (k === 'assault') {
+      const birds = match.engraving === 36 ? '5 орлов' : '3 орла';
+      showLoot('Натиск · +' + birds + ' · +' + (match.relic === 83 ? 30 : 18) + ' стрел', 740);
+    }
     if (k === 'refuge') showLoot('Защита · щит и лечение', 740);
     if (k === 'thread') showLoot('Нить натянута · 12 стрел', 700);
     if (k === 'loop') showLoot('Петля сна · щит и заряд', 880);

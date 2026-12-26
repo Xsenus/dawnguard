@@ -354,7 +354,13 @@ async function main() {
     await a.wait('#arena:not([hidden])');
     await a.tick(17);
     await a.snap('pact-gate');
+    // A real resize clears the canvases. Run the synthetic frames only after
+    // the browser has delivered this event, as the animation loop is paused.
+    await a.p.evaluate(() => {
+      window.resized = new Promise((resolve) => addEventListener('resize', () => resolve(true), { once: true }));
+    });
     await a.p.setViewportSize({ width: 375, height: 812 });
+    await a.p.evaluate(() => window.resized);
     await a.tick(15);
     assert.match(await a.p.textContent('#hint'), /Орлы/);
     await a.snap('pact-mobile');
