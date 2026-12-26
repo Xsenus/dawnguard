@@ -143,7 +143,7 @@ async function test() {
     if (sku === 'guild')
       assert.match(
         (await page.textContent('#paper')).replace(/\s/g, ''),
-        /героидоступнысуровня3250,арсеналсуровня8550/,
+        /героидоступнысуровня3400,арсеналсуровня8950/,
       );
     const milestone = await page.textContent('.next-price');
     if (flags) assert.match(milestone, /20.*откроется бесплатно/);

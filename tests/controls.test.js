@@ -179,6 +179,6 @@ test('a price projection only accepts a computed star total and uses no campaign
   assert.equal(progress.stars, undefined);
   assert.ok(Object.isFrozen(progress));
   assert.equal(W.starsOf({ stars: [2, 1], total: 9000, projectedTotal: 9000 }), 3);
-  assert.equal(W.access(W.shopProgress(3250, 3249, 3249), [], 'heroes'), true);
-  assert.equal(W.access(W.shopProgress(8549, 8548, 9999), [], 'arms'), false);
+  assert.equal(W.access(W.shopProgress(3400, 3399, 3399), [], 'heroes'), true);
+  assert.equal(W.access(W.shopProgress(8949, 8948, 9999), [], 'arms'), false);
 });

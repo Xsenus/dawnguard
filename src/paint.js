@@ -46,12 +46,13 @@ const Paint = (() => {
     'dream',
     'spire',
     'ember',
+    'chronos',
   ];
   const heroSheet = (id) => editions[id >> 2];
   const heroCell = (id) => (id >= 8 ? 4 + (id % 4) : id >= 4 ? id - 4 : id + 12);
   const weaponSheet = (id) => (id >= 12 ? editions[(id - 8) >> 2] : 'relics');
   // Match the exact loan, hero and gate rolls for this battle, including older checkpoints.
-  function sheets(level, save = {}, version = 20, practice = false) {
+  function sheets(level, save = {}, version = 21, practice = false) {
     const l = World.stage(level);
     const weapon = level > save.next ? World.expedition(level, version).weapon : save.weapon;
     const requested = new Set([
@@ -67,7 +68,7 @@ const Paint = (() => {
       }
     return requested;
   }
-  async function prepare(level, save = {}, version = 20, practice = false) {
+  async function prepare(level, save = {}, version = 21, practice = false) {
     const request = ++generation;
     const requested = sheets(level, save, version, practice);
     await Promise.all([...requested].map(load));
@@ -277,6 +278,10 @@ const Paint = (() => {
             '#ffbdcd',
             '#c692ff',
             '#ffe093',
+            '#c1ffff',
+            '#ff8651',
+            '#f5b5ff',
+            '#ffdc79',
           ][ch - 10]
         : ch === 4
           ? '#e1faff'
@@ -285,13 +290,15 @@ const Paint = (() => {
             : '#ffd788';
 
     const starlight = [
-      45, 46, 48, 49, 53, 58, 60, 61, 62, 65, 67, 68, 73, 77, 80, 81, 82, 85, 87, 88,
+      45, 46, 48, 49, 53, 58, 60, 61, 62, 65, 67, 68, 73, 77, 80, 81, 82, 85, 87, 88, 90, 92,
     ].includes(ch);
     const falling = [
       1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33, 34, 35, 37, 40, 41, 43, 45, 47, 48, 51, 52, 54, 56,
-      58, 59, 64, 65, 66, 69, 70, 71, 75, 78, 79, 83, 84, 86, 89,
+      58, 59, 64, 65, 66, 69, 70, 71, 75, 78, 79, 83, 84, 86, 89, 91, 93,
     ].includes(ch);
     const diamond =
+      ch === 93 ||
+      ch === 90 ||
       ch === 87 ||
       ch === 88 ||
       ch === 84 ||
@@ -440,6 +447,7 @@ const Paint = (() => {
     dream: 320,
     spire: 336,
     ember: 352,
+    chronos: 368,
   };
   // Most soldiers occupy a small number of physical pixels. Cache one
   // antialiased raster per size band and draw it at native scale on the hot path.
@@ -583,6 +591,12 @@ const Paint = (() => {
               : [0, 0.236, 0.502, 0.732, 1];
       sy = bounds[row] * i.height;
       h = (bounds[row + 1] - bounds[row]) * i.height;
+    }
+    if (sheet === 'chronos') {
+      const bounds = [0, 313, 627, 932, 1254],
+        row = idx >> 2;
+      sy = bounds[row];
+      h = bounds[row + 1] - sy;
     }
     if (sheet === 'ember') {
       const bounds = [0, 316, 626, 928, 1254],
@@ -920,6 +934,7 @@ const Paint = (() => {
   }
   function bossSheet(l) {
     if (l.tier !== 3 || l.chapter === 9) return 'horde';
+    if (l.chapter >= 90) return 'chronos';
     if (l.chapter >= 86) return 'ember';
     if (l.chapter >= 82) return 'spire';
     if (l.chapter >= 78) return 'dream';
@@ -1046,6 +1061,10 @@ const Paint = (() => {
               '#ff7a66',
               '#aa70ff',
               '#ffbf22',
+              '#5ce6ff',
+              '#ff381e',
+              '#d656ff',
+              '#ffb627',
             ][l.chapter - 14] || '#ff7300';
       light(x, y - s * 0.48, s * 0.78, aura, 0.52);
     }
@@ -1403,6 +1422,10 @@ const Paint = (() => {
     nacre: 81,
     crescent: 82,
     sunfire: 83,
+    skyfoil: 84,
+    maple: 85,
+    mothlight: 86,
+    timehammer: 87,
   };
   // Hide duplicate icons only when a volley converges. Keep individual trails on
   // approach. A fixed grid bounds the cost of the closest volleys on narrow screens.
@@ -1975,6 +1998,10 @@ const Paint = (() => {
       activeArcs.set(arc.from, arc);
       particles.push(arc);
       arcs++;
+    }
+    if (event === 'reclaim') {
+      ring(v, 0.82, '#ffec92', 1.72);
+      burst(v, 0.79, '#ffd265', 22);
     }
     if (event === 'land') {
       ring(v.x, 0.84, '#ff5140', 1.45);
@@ -3150,6 +3177,216 @@ const Paint = (() => {
 
   // Draw the spell under units, gates and threat markers. Only the visual
   // oscillation is tied to elapsed time. The hit pulse comes from the battle.
+  function traceField(b) {
+    const t = reduced.matches ? 0 : b.time,
+      x = screenX(b.traceX, 0.823),
+      y = H * 0.823,
+      r = half(0.823) * b.traceWidth,
+      remaining = b.traceLife / b.traceDuration;
+    const pulse = 1 - b.traceFlash * 2;
+    c.save();
+    c.translate(x, y);
+    if (!b.traceLife) {
+      c.globalAlpha = 1 - pulse;
+      if (!reduced.matches) c.scale(1 + pulse, 1 + pulse);
+    }
+    light(0, -unit * 0.4, unit * 1.1, '#ffb934', 0.56);
+    c.lineWidth = 2;
+    oval(0, 0, r, unit * 0.21, '#281407cc');
+    oval(0, 0, r, unit * 0.21, '#ffdc75', true);
+    // The thin pillar stands on the exact width that the player can collect.
+    const tip = -unit * (0.94 + 0.045 * Math.sin(t * 5));
+    const pillar = c.createLinearGradient(0, 0, 0, tip);
+    pillar.addColorStop(0, '#ffba3bbb');
+    pillar.addColorStop(1, '#ffbd2900');
+    c.fillStyle = pillar;
+    c.fillRect(-r, tip, r * 2, -tip);
+    c.translate(0, tip);
+    const s = unit * 0.37;
+    c.lineWidth = 2;
+    oval(0, 0, s, s, '#2d170ff2');
+    oval(0, 0, s, s, '#986825', true);
+    if (remaining > 0) {
+      c.strokeStyle = '#ffed99';
+      c.lineWidth = 3.5;
+      c.beginPath();
+      c.arc(0, 0, s, -1.571, -1.571 + Math.PI * 2 * remaining);
+      c.stroke();
+    }
+    c.scale(s, s);
+    c.fillStyle = '#ffdc70';
+    c.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4,
+        d = i % 2 ? 0.28 : 0.78;
+      c.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+    }
+    c.closePath();
+    c.fill();
+    c.restore();
+  }
+  function chronosField(b) {
+    if (!b.spellLife && !b.spellFlash) return;
+    const t = reduced.matches ? 0 : b.time,
+      f = reduced.matches ? 0 : b.spellFlash / 0.45,
+      u = unit,
+      x = screenX(b.x, 0.75),
+      y = 0.75 * H,
+      ink = World.heroes[b.hero][7];
+    c.save();
+    c.globalAlpha = Math.min(1, Math.max(b.spellLife, b.spellFlash) * 4);
+    if (b.hero === 84) {
+      // Thin wind ribbons climb through the wake of the captain's ship.
+      const k = economy ? 4 : 8;
+      c.translate(x, y);
+      c.scale(u, u);
+      const wind = c.createLinearGradient(0, 0, 0, -3.3);
+      wind.addColorStop(0, '#ebffff');
+      wind.addColorStop(0.58, '#47efffbe');
+      wind.addColorStop(1, '#53baff0d');
+      for (let j = 0; j < k; j++) {
+        const a = (t * 1.55 + j / k) % 1,
+          spread = 0.48 + 1.57 * a + f * 0.42;
+        const cy = -a * 3.1,
+          phase = t * 5 + j * 0.7;
+        c.beginPath();
+        c.ellipse(0, cy, spread, 0.12 + 0.21 * a, -0.14, phase, phase + 3.54);
+        c.strokeStyle = wind;
+        c.lineWidth = 0.035 + 0.038 * (1 - a);
+        c.stroke();
+        const ex = spread * Math.cos(phase),
+          ey = cy + 0.27 * Math.sin(phase) - ex * 0.14;
+        oval(ex, ey, 0.052, 0.04, '#edffff');
+      }
+      c.lineWidth = 0.075;
+      c.strokeStyle = '#ffdf86';
+      c.beginPath();
+      c.arc(0, 0, 0.62, -Math.PI / 2, -Math.PI / 2 + Math.min(1, b.glide / 0.84) * 2 * Math.PI);
+      c.stroke();
+    } else if (b.hero === 85) {
+      const start = b.spellFlash > 0 ? b.cutFrom : b.sigilX,
+        end = b.spellFlash > 0 ? b.cutTo : b.x,
+        sx = screenX(start, 0.76),
+        ex = screenX(end, 0.76),
+        cy = 0.66 * H;
+      const sweep = c.createLinearGradient(0, 0.27 * H, 0, 0.78 * H);
+      sweep.addColorStop(0, '#ff452000');
+      sweep.addColorStop(0.75, '#fe362451');
+      sweep.addColorStop(1, '#ffbd6b14');
+      c.beginPath();
+      c.moveTo(sx, y);
+      c.lineTo(screenX(start, 0.27), 0.27 * H);
+      c.lineTo(screenX(end, 0.27), 0.27 * H);
+      c.lineTo(ex, y);
+      c.closePath();
+      c.fillStyle = sweep;
+      c.fill();
+      for (let j = 0; j < 2; j++) {
+        c.beginPath();
+        c.moveTo(sx, y);
+        c.quadraticCurveTo((ex + sx) / 2, cy - u * (0.66 + j * 0.25 + f), ex, y - u * 0.49);
+        c.strokeStyle = j ? '#fff5cd' : '#ff421c';
+        c.lineWidth = (j ? 2 : 5) + f * 3;
+        c.stroke();
+      }
+      const n = economy ? 6 : 15;
+      for (let j = 0; j < n; j++) {
+        const p = (j / n + t * 0.52) % 1,
+          px = sx + (ex - sx) * p,
+          py = y - u * (0.52 + p * 0.6 + Math.sin(p * Math.PI) * 1.3 + 0.28 * Math.sin(j * 3 + t * 4));
+        c.save();
+        c.translate(px, py);
+        c.rotate(j + t * 3);
+        c.scale(u * 0.13, u * 0.13);
+        c.beginPath();
+        for (let i = 0; i < 12; i++) {
+          const a = (Math.PI * i) / 6,
+            r = i % 2 ? 0.36 : 1;
+          c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        c.closePath();
+        c.fillStyle = j % 3 ? '#fe4e21' : '#ffcf6a';
+        c.fill();
+        c.restore();
+      }
+    } else if (b.hero === 86) {
+      const n = economy ? 5 : 11;
+      for (let i = 0; i < n; i++) {
+        const a = (6.283 * i) / n + t * (i % 2 ? 1.7 : -1.6),
+          z = 0.53 + 0.21 * Math.sin(a),
+          px = screenX(b.x + 0.42 * Math.cos(a), z),
+          py = H * z;
+        const scale = u * (0.12 + z * 0.13 + f * 0.09);
+        light(px, py, scale * 2.35, '#c56aff', 0.61);
+        c.save();
+        c.translate(px, py);
+        c.rotate(Math.sin(a) * 0.58);
+        c.scale((0.64 + 0.35 * Math.sin(14 * t + i * 3)) * scale, scale);
+        for (const side of [-1, 1]) {
+          c.save();
+          c.scale(side, 1);
+          c.beginPath();
+          c.moveTo(0, 0);
+          c.bezierCurveTo(0.72, -1.5, 1.9, -1.24, 0.79, 0.06);
+          c.bezierCurveTo(1.43, 0.78, 0.22, 1.14, 0, 0.07);
+          c.fillStyle = i % 2 ? '#edb0ff' : '#bc77ff';
+          c.fill();
+          c.strokeStyle = '#ffecc5';
+          c.lineWidth = 0.08;
+          c.stroke();
+          oval(0.66, -0.42, 0.19, 0.19, '#fffaf5');
+          c.restore();
+        }
+        c.restore();
+      }
+    } else {
+      const px = screenX(b.sigilX, 0.63),
+        py = 0.63 * H,
+        radius = Math.min(W * 0.18, u * 1.64);
+      light(px, py, radius * 1.58, ink, 0.38 + f * 0.45);
+      c.translate(px, py);
+      c.scale(radius, radius);
+      c.lineWidth = 0.043;
+      oval(0, 0, 1, 1, '#41221980');
+      oval(0, 0, 1, 1, '#ffe294', true);
+      oval(0, 0, 0.83, 0.83, '#d58a32', true);
+      for (let i = 0; i < 24; i++) {
+        c.rotate(Math.PI / 12);
+        c.fillStyle = i % 2 ? '#dca95e' : '#ffef9a';
+        c.fillRect(-0.023, -0.97, 0.046, i % 2 ? 0.06 : 0.12);
+      }
+      c.lineCap = 'round';
+      c.lineWidth = 0.044;
+      c.beginPath();
+      c.arc(0, 0, 1.09, -1.57, -1.57 + (6.283 * b.spellLife) / 3);
+      c.strokeStyle = '#ffaf21';
+      c.stroke();
+      if (!reduced.matches) c.rotate(f * Math.PI);
+      c.beginPath();
+      c.moveTo(-0.39, -0.56);
+      c.lineTo(0.39, -0.56);
+      c.bezierCurveTo(0.38, -0.16, -0.38, 0.16, -0.39, 0.56);
+      c.lineTo(0.39, 0.56);
+      c.bezierCurveTo(0.38, 0.16, -0.38, -0.16, -0.39, -0.56);
+      c.closePath();
+      c.fillStyle = '#4b2b18';
+      c.fill();
+      c.strokeStyle = '#fff0bb';
+      c.stroke();
+      const p = b.spellLife / 3;
+      c.fillStyle = '#ffd451';
+      for (const sign of [-1, 1]) {
+        const v = sign === 1 ? 1 - p : p;
+        c.beginPath();
+        c.moveTo(-0.3 * v, sign * 0.46 * v);
+        c.lineTo(0.3 * v, sign * 0.46 * v);
+        c.lineTo(0, 0);
+        c.fill();
+      }
+      c.fillRect(-0.017, 0, 0.034, 0.5);
+    }
+    c.restore();
+  }
   function emberField(b) {
     if (!b.spellLife && !b.spellFlash) return;
     const still = reduced.matches,
@@ -5482,7 +5719,8 @@ const Paint = (() => {
     background(b);
     if (b.iceTime > 0) frostTrail(b);
     if (b.eddy > 0 || b.reflection > 0 || b.thunder > 0) currents(b);
-    if (b.hero >= 80) emberField(b);
+    if (b.hero >= 84) chronosField(b);
+    else if (b.hero >= 80) emberField(b);
     else if (b.hero >= 76) spireField(b);
     else if (b.hero >= 72) dreamField(b);
     else if (b.hero >= 68) seaField(b);
@@ -5549,6 +5787,7 @@ const Paint = (() => {
     if (b.thread || b.loopFlash > 0) dreamThread(b);
     if (b.pact || b.sealFlash > 0) pactField(b);
     if (b.drumLife > 0 || b.drumFlash > 0) drumField(b);
+    if (b.traceLife || b.traceFlash) traceField(b);
     if (b.beacon) signal(b);
     if (b.crystal) heartDrop(b);
     if (b.lantern || b.lanternFlash > 0) lanterns(b);
