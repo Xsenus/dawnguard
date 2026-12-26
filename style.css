@@ -225,6 +225,10 @@ h3,
   vertical-align: middle;
   filter: drop-shadow(0 2px 3px #0008);
 }
+.sprite.relics {
+  background-size: 400% 400%;
+  background-image: url('assets/relics.webp');
+}
 .sprite.guard {
   background-size: 400% 400%;
   background-image: url('assets/guard.webp');

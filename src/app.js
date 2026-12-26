@@ -30,6 +30,11 @@
     '" ' +
     position(i, 4, s === 'lobby' ? 2 : s ? 4 : (World.weapons.length + 8) / 4) +
     '></i>';
+  // The battle already decoded these two atlases. Do not fetch a whole
+  // collection to show the first two portraits or starter equipment.
+  const combatSprite = (i) => (i < 16 ? sprite(i, 'relics') : sprite(i));
+  const combatFace = (i) =>
+    i < 2 ? '<span class="face lobby" ' + position(i + 6, 4, 2) + '></span>' : face(i);
   const face = (i) =>
     '<span class="face roster' +
     (i >= 8 ? ' medal' : '') +
@@ -2000,9 +2005,7 @@
   }
   function refresh() {
     $('#persona').innerHTML =
-      (save.hero < 2
-        ? '<span class="face lobby" ' + position(save.hero + 6, 4, 2) + '></span>'
-        : face(save.hero)) +
+      combatFace(save.hero) +
       '<div><b>' +
       heroes[save.hero][0] +
       ' ' +
@@ -2947,8 +2950,8 @@
     delete el.wall.dataset.cells;
     $('#arena').classList.remove('duel');
     $('#vitals').innerHTML =
-      face(match.hero) + '<div><b id="hp"></b><div class="bar"><i id="life"></i></div></div>';
-    el.cast.querySelector('i').outerHTML = sprite(h[6]);
+      combatFace(match.hero) + '<div><b id="hp"></b><div class="bar"><i id="life"></i></div></div>';
+    el.cast.querySelector('i').outerHTML = combatSprite(h[6]);
     el.cast.querySelector('small').textContent = h[3];
     el.cast.title = h[4];
     el.wall.title = 'Рубеж · Q · отбрасывает орков и даёт щит на 2,5 с';
@@ -3020,7 +3023,7 @@
               title +
               '">' +
               (i > 4
-                ? sprite(i === 5 ? 14 : 9)
+                ? combatSprite(i === 5 ? 14 : 9)
                 : sprite([0, 4, 9, 5, 7][i], i === 2 ? 'guard eagle' : 'guard')) +
               '<b></b></span>',
           )
@@ -3030,7 +3033,9 @@
       const icon = squad.firstElementChild;
       icon.title = weapons[b.weapon][0];
       icon.innerHTML =
-        weaponIcon(b.weapon) + (b.rune ? jewel(b.rune - 1) : '') + (b.engraving ? seal(b.engraving) : '');
+        (b.weapon < 12 ? combatSprite(b.weapon) : weaponIcon(b.weapon)) +
+        (b.rune ? jewel(b.rune - 1) : '') +
+        (b.engraving ? seal(b.engraving) : '');
     }
     for (let i = 1; i < totals.length; i++)
       if (!prevCounter || totals[i] !== prevCounter[i]) {
@@ -3617,8 +3622,8 @@
         'training',
         'Тренировка завершена',
         '<div class="trainingSummary">' +
-          face(b.hero) +
-          weaponIcon(b.startWeapon) +
+          combatFace(b.hero) +
+          (b.startWeapon < 12 ? combatSprite(b.startWeapon) : weaponIcon(b.startWeapon)) +
           (b.rune ? jewel(b.rune - 1) : '') +
           (b.engraving ? seal(b.engraving) : '') +
           (b.heart ? heartIcon(b.heart) : '') +

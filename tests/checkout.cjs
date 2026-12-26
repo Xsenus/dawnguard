@@ -178,6 +178,18 @@ async function test() {
     }
     const bundle = veteran || process.argv.includes('--bundle');
     const travel = process.argv.includes('--journey');
+    if (travel) {
+      const quiet = page.waitForResponse((r) => r.url().endsWith('/api/ad/quiet'));
+      await page.click('[data-act=quietFortnight]');
+      const reply = await quiet;
+      assert.equal(reply.status(), 200);
+      const until = (await reply.json()).until;
+      assert.ok(until > Date.now() + 14 * 86400000 - 30000);
+      assert.equal((await (await page.request.get(root + '/api/shop')).json()).quietUntil, until);
+      await page.waitForSelector('[data-act=quietFortnight]', { state: 'detached' });
+      if (process.env.SCREENSHOTS)
+        await page.screenshot({ path: process.env.SCREENSHOTS + '/fortnight.jpg', quality: 92 });
+    }
 
     const sku = hearts ? 'hearts' : flags ? 'banners' : travel ? 'journey' : bundle ? 'guild' : 'map';
     const price = veteran ? 79 : hearts ? 45 : flags ? 27 : travel ? 139 : bundle ? 219 : progress ? 79 : 199;

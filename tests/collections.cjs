@@ -1,5 +1,5 @@
 'use strict';
-// Measure the cold menu, including both collections, without loading a battle.
+// Measure both collections, then launch a first battle in a separate clean context.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -70,6 +70,36 @@ async function main() {
     for (const key of ['assets/roster.webp', 'assets/armory.webp']) assert.ok(files.includes(key));
     for (const key of ['bridge', 'horde', 'relics']) assert.ok(!files.includes('assets/' + key + '.webp'));
     assert.ok(bytes < 3 * 1024 * 1024, 'Menu downloaded full-size battle sheets');
+    const fresh = await browser.newPage({ viewport: { width: 375, height: 812 } });
+    fresh.on('pageerror', (e) => errors.push(e.message));
+    await fresh.goto(p.url(), { waitUntil: 'networkidle' });
+    await fresh.click('[data-act=start]');
+    await fresh.waitForSelector('#arena:visible');
+    await fresh.waitForLoadState('networkidle');
+    const first = await fresh.evaluate(() =>
+      [
+        ...new Set(
+          performance
+            .getEntriesByType('resource')
+            .map((e) => new URL(e.name).pathname.slice(1))
+            .filter((s) => s.endsWith('.webp')),
+        ),
+      ].sort(),
+    );
+    console.log(
+      'First battle including menu WebP:',
+      first.reduce((sum, key) => sum + fs.statSync(key).size, 0),
+      first.join(' '),
+    );
+    assert.deepEqual(
+      first,
+      ['bridge', 'cover', 'guard', 'horde', 'lobby', 'relics'].map((n) => 'assets/' + n + '.webp'),
+    );
+    assert.equal(await fresh.locator('#vitals .lobby').count(), 1);
+    assert.equal(await fresh.locator('#cast .relics').count(), 1);
+    assert.equal(await fresh.locator('#squad .relics').count(), 3);
+    assert.deepEqual(errors, []);
+    await fresh.close();
   } finally {
     await browser?.close();
     server.close();

@@ -1839,6 +1839,85 @@ const Paint = (() => {
     const r = unit * 0.48;
     c.drawImage(warningHead, px - r, py - r, r * 2, r * 2);
   }
+  // Distant warnings do not move along the bridge. Build each outline once
+  // and group the dashed strokes under a single canvas state change.
+  const futureRings = new WeakMap(),
+    dash = [5, 6];
+  function warnings(b) {
+    const hits = b.threats,
+      combos = b.level.chapter >= 50;
+    let pending = false;
+    if (combos)
+      for (const a of hits) {
+        if (a.life <= 1.5) continue;
+        if (!pending) {
+          pending = true;
+          c.save();
+          c.lineWidth = 1.5;
+          c.strokeStyle = '#ffd895aa';
+          c.setLineDash(dash);
+        }
+        let m = futureRings.get(a);
+        if (!m || m.w !== W || m.h !== H || m.x !== a.x || m.r !== a.radius) {
+          const ring = new Path2D();
+          ring.ellipse(
+            screenX(a.x, 0.84),
+            screenY(0.84),
+            half(0.84) * a.radius,
+            unit * 0.21,
+            0,
+            0,
+            Math.PI * 2,
+          );
+          m = { ring, w: W, h: H, x: a.x, r: a.radius };
+          futureRings.set(a, m);
+        }
+        c.stroke(m.ring);
+      }
+    if (pending) c.restore();
+    for (const a of hits) if (!combos || a.life <= 1.5) threat(a, b);
+  }
+  // Mark the closest paired strike, never a later lane or an overlapping
+  // hazard. Draw above the formation so the route is visible in a crowd.
+  function openLane(b) {
+    let left, right;
+    for (const a of b.threats) {
+      if (!left || a.life < left.life) {
+        left = a;
+        right = null;
+      } else if (a.life === left.life) right = a;
+    }
+    if (!right || left.life > 1.2 || left.source !== right.source || Math.abs(left.x - right.x) < 1.03)
+      return;
+    if (left.x > right.x) [left, right] = [right, left];
+    const lo = left.x + left.radius,
+      hi = right.x - right.radius;
+    if (hi - lo < 0.25) return;
+    for (const a of b.threats) if (a !== left && a !== right && a.life - left.life < 0.35) return;
+    const px = screenX((lo + hi) * 0.5, 0.84),
+      py = screenY(0.84),
+      w = half(0.84) * (hi - lo) * 0.48;
+    const inside = b.x >= lo && b.x <= hi,
+      ink = inside ? '#5effca' : '#ffdd7d';
+    c.save();
+    c.lineCap = 'round';
+    oval(px, py, w, 0.155 * unit, '#05232bd6');
+    c.lineWidth = 0.026 * unit;
+    oval(px, py, w, 0.155 * unit, ink, true);
+    const dir = inside ? 0 : b.x < lo ? 1 : -1;
+    if (!dir) {
+      line(px - 0.11 * unit, py, px - 0.03 * unit, py + 0.071 * unit, ink, 0.047 * unit);
+      line(px - 0.03 * unit, py + 0.071 * unit, px + 0.11 * unit, py - 0.077 * unit, ink, 0.047 * unit);
+    } else {
+      const k = Math.min(unit, w * 2.7);
+      for (const d of [-1, 1]) {
+        const x = px + d * 0.11 * k;
+        for (const sign of [-1, 1])
+          line(x - dir * 0.065 * k, py + sign * 0.077 * k, x + dir * 0.035 * k, py, ink, 0.042 * k);
+      }
+    }
+    c.restore();
+  }
   function threat(a, b) {
     const x = screenX(a.x, 0.84),
       y = screenY(0.84),
@@ -1847,14 +1926,6 @@ const Paint = (() => {
       originY = a.source?.y ?? 0;
     // Long combos show a fine outline for later strikes. Only approaching
     // hazards fill the road, so the current escape route stays visible.
-    if (a.life > 1.5 && b.level.chapter >= 50) {
-      c.save();
-      c.lineWidth = 1.5;
-      c.setLineDash([5, 6]);
-      oval(x, y, r, unit * 0.21, '#ffd895aa', true);
-      c.restore();
-      return;
-    }
     const charge = 1 - a.life / (b.level.chapter >= 50 ? Math.min(1.5, a.max) : a.max);
     const top = originY * H;
     let marker = markers.get(a);
@@ -6961,7 +7032,7 @@ const Paint = (() => {
     else if (b.hero >= 44) celestialField(b);
     else if (b.hero >= 40) solsticeField(b);
     if (b.tideFlash > 0) tidalWave(b);
-    for (const a of b.threats) threat(a, b);
+    if (b.threats.length) warnings(b);
     aftermath(dt);
     const still = reduced.matches;
     let nearest = 0,
@@ -7027,6 +7098,7 @@ const Paint = (() => {
     if (b.gustLife > 0 || b.tailwind > 0) windField(b);
     if (b.plumeLife > 0 || b.carry > 0 || b.plumeFlash > 0) plumeField(b);
     if (b.seedLife > 0 || b.seedFlash > 0) seedField(b);
+    if (b.level.chapter >= 114 && b.threats.length > 1) openLane(b);
     if (b.beacon) signal(b);
     if (b.crystal) heartDrop(b);
     if (b.lantern || b.lanternFlash > 0) lanterns(b);
