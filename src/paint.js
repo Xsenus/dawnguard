@@ -51,12 +51,13 @@ const Paint = (() => {
     'corona',
     'prism',
     'gale',
+    'plume',
   ];
   const heroSheet = (id) => editions[id >> 2];
   const heroCell = (id) => (id >= 8 ? 4 + (id % 4) : id >= 4 ? id - 4 : id + 12);
   const weaponSheet = (id) => (id >= 12 ? editions[(id - 8) >> 2] : 'relics');
   // Match the exact loan, hero and gate rolls for this battle, including older checkpoints.
-  function sheets(level, save = {}, version = 25, practice = false) {
+  function sheets(level, save = {}, version = 26, practice = false) {
     const l = World.stage(level);
     const weapon = level > save.next ? World.expedition(level, version).weapon : save.weapon;
     const requested = new Set([
@@ -72,7 +73,7 @@ const Paint = (() => {
       }
     return requested;
   }
-  async function prepare(level, save = {}, version = 25, practice = false) {
+  async function prepare(level, save = {}, version = 26, practice = false) {
     const request = ++generation;
     const requested = sheets(level, save, version, practice);
     await Promise.all([...requested].map(load));
@@ -306,6 +307,10 @@ const Paint = (() => {
             '#ff862a',
             '#ebaaff',
             '#ffefaa',
+            '#5bfbe5',
+            '#bcff79',
+            '#ff81ff',
+            '#ffb24c',
           ][ch - 10]
         : ch === 4
           ? '#e1faff'
@@ -315,13 +320,15 @@ const Paint = (() => {
 
     const starlight = [
       45, 46, 48, 49, 53, 58, 60, 61, 62, 65, 67, 68, 73, 77, 80, 81, 82, 85, 87, 88, 90, 92, 95, 96, 99, 101,
-      103, 105, 108, 109,
+      103, 105, 108, 109, 112, 113,
     ].includes(ch);
     const falling = [
       1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33, 34, 35, 37, 40, 41, 43, 45, 47, 48, 51, 52, 54, 56,
       58, 59, 64, 65, 66, 69, 70, 71, 75, 78, 79, 83, 84, 86, 89, 91, 93, 94, 97, 98, 100, 102, 104, 106, 107,
+      110, 111,
     ].includes(ch);
     const diamond =
+      ch === 112 ||
       ch === 108 ||
       ch === 105 ||
       ch === 101 ||
@@ -489,6 +496,7 @@ const Paint = (() => {
     corona: 400,
     prism: 416,
     gale: 432,
+    plume: 448,
   };
   // Most soldiers occupy a small number of physical pixels. Cache one
   // antialiased raster per size band and draw it at native scale on the hot path.
@@ -975,6 +983,7 @@ const Paint = (() => {
   }
   function bossSheet(l) {
     if (l.tier !== 3 || l.chapter === 9) return 'horde';
+    if (l.chapter >= 110) return 'plume';
     if (l.chapter >= 106) return 'gale';
     if (l.chapter >= 102) return 'prism';
     if (l.chapter >= 98) return 'corona';
@@ -1135,6 +1144,10 @@ const Paint = (() => {
               '#ff4505',
               '#dc77ff',
               '#ffc025',
+              '#00fdea',
+              '#36ef72',
+              '#b263fc',
+              '#ff4200',
             ][l.chapter - 14] || '#ff7300';
       light(x, y - s * 0.48, s * 0.78, aura, 0.52);
     }
@@ -1506,6 +1519,10 @@ const Paint = (() => {
     forgeaxe: 101,
     moonrod: 102,
     skyarc: 103,
+    sandblade: 104,
+    oasis: 105,
+    starstaff: 106,
+    sunwing: 107,
   };
   const spins = new Uint8Array(editions.length * 4);
   for (const kind of [
@@ -1542,6 +1559,8 @@ const Paint = (() => {
     'nightfang',
     'seaedge',
     'forgeaxe',
+    'sandblade',
+    'sunwing',
   ])
     spins[specials[kind]] = 1;
   // Hide duplicate icons only when a volley converges. Keep individual trails on
@@ -3483,6 +3502,164 @@ const Paint = (() => {
           c.fillStyle = i === 0 ? '#fff5b8' : '#87ffed';
           c.fill();
         }
+    }
+    c.restore();
+  }
+  // Feather and halo share an anchor. Keep the pickup radius tied to the
+  // simulation even when motion and particles are disabled.
+  function quill(x, y, s, a, col) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(a);
+    c.scale(s, s);
+    c.beginPath();
+    c.moveTo(0, 0.35);
+    c.bezierCurveTo(-0.48, 0.02, -0.11, -0.46, 0.17, -0.56);
+    c.quadraticCurveTo(0.32, -0.1, 0.13, 0.06);
+    c.lineTo(0.19, 0.035);
+    c.quadraticCurveTo(0.18, 0.24, 0, 0.35);
+    c.fillStyle = col;
+    c.fill();
+    c.beginPath();
+    c.moveTo(-0.06, 0.53);
+    c.quadraticCurveTo(0.03, -0.21, 0.16, -0.51);
+    c.strokeStyle = '#ffffdb';
+    c.lineWidth = 0.032;
+    c.stroke();
+    for (let i = 0; i < 4; i++) {
+      const y = 0.23 - i * 0.108;
+      line(0.014 + i * 0.014, y, -0.132 + i * 0.006, y - 0.12, '#fff6b8', 0.027);
+    }
+    c.restore();
+  }
+  function plumeField(b) {
+    const u = unit,
+      t = reduced.matches ? 0 : b.time,
+      y = H * 0.75,
+      mid = screenX(0, 0.82);
+    c.save();
+    c.lineCap = 'round';
+    if (b.plumeLife > 0 || b.carry > 0) {
+      const carrying = b.carry > 0,
+        x = screenX(carrying ? b.x : b.plumeX, 0.82);
+      const r = u * 0.36,
+        fill = carrying ? b.carry / b.plumeDelay : b.plumeLife / 2.4;
+      if (carrying) {
+        const w = half(0.82) * 0.2;
+        light(mid, y, w * 1.35, '#30f2f4', 0.66);
+        oval(mid, y, w, 0.29 * u, '#08243edb');
+        c.lineWidth = 0.026 * u;
+        oval(mid, y, w, 0.29 * u, '#7affff', true);
+        caption('Щит', mid, y, 0.26 * u, w * 1.6);
+        for (let i = 1; i <= 3; i++)
+          starGem(x + (mid - x) * i * 0.25, y - Math.sin(i * 0.785) * 0.14 * u, 0.065 * u, '#97ffea');
+      } else {
+        const w = half(0.82) * 0.19;
+        oval(x, y + u * 0.32, w, 0.1 * u, '#29132bba');
+        c.lineWidth = 0.025 * u;
+        oval(x, y + u * 0.32, w, 0.1 * u, '#ffec85', true);
+      }
+      light(x, y, u * 0.84, '#ff9b1c', 0.75);
+      oval(x, y, r, r, '#37170dde');
+      c.beginPath();
+      c.arc(x, y, r, -Math.PI / 2, Math.PI * (2 * fill - 0.5));
+      c.strokeStyle = '#ffec87';
+      c.lineWidth = 0.044 * u;
+      c.stroke();
+      quill(x, y + 0.028 * u * Math.sin(t * 7), 0.55 * u, 0.38 + 0.1 * Math.sin(t * 5), '#ffb429');
+    } else {
+      const k = b.plumeFlash / 0.72,
+        ward = b.plumeWard;
+      c.globalAlpha = Math.min(1, k * 2);
+      const x = ward ? mid : screenX(b.x, 0.82);
+      const p = reduced.matches ? 0.5 : 1 - k;
+      light(x, y, u * 1.65, ward ? '#44fff2' : '#ff7519', 0.84 * k);
+      for (let j = 0; j < 12; j++) {
+        const a = (j - 5.5) * 0.24;
+        quill(
+          x + Math.sin(a) * u * (0.65 + p * 2.35),
+          y - Math.cos(a) * u * (0.82 + p * 1.8),
+          u * 0.62,
+          a,
+          ward ? '#6bfdfb' : '#ff8122',
+        );
+      }
+    }
+    c.restore();
+  }
+  function desertField(b) {
+    if (!b.spellLife && !b.spellFlash) return;
+    const h = b.hero,
+      ink = World.heroes[h][7],
+      u = unit,
+      still = reduced.matches;
+    const t = still ? 0 : b.time,
+      y = H * 0.59,
+      f = b.spellFlash / 0.62;
+    c.save();
+    c.lineCap = 'round';
+    c.globalAlpha = Math.min(1, Math.max(b.spellLife, b.spellFlash) * 4);
+    if (h === 104) {
+      const mid = screenX(0, 0.59);
+      for (const d of [-1, 1]) {
+        const x = screenX(0.5 * d, 0.59),
+          py = y + b.scales * d * 0.22 * u;
+        line(mid, y - 0.45 * u, x, py - 0.45 * u, '#ffd768', 0.04 * u);
+        for (const q of [-1, 1]) line(x, py - 0.45 * u, x + q * 0.4 * u, py, ink, 0.02 * u);
+        if (!b.scales || b.scales === d) {
+          light(x, py, u * (0.98 + f), ink, 0.44 + f * 0.42);
+          starGem(x, py - u * 0.19, 0.14 * u, ink);
+        }
+        c.beginPath();
+        c.arc(x, py - u * 0.27, u * 0.48, 0.18 * Math.PI, 0.82 * Math.PI);
+        c.strokeStyle = '#fff5a8';
+        c.lineWidth = 0.065 * u;
+        c.stroke();
+      }
+      starGem(mid, y - 0.45 * u, 0.19 * u, ink);
+    } else if (h === 105) {
+      const x = screenX(b.sigilX, 0.59);
+      light(x, y, u * 1.64, ink, 0.65);
+      for (let i = 0; i < 3; i++) {
+        c.lineWidth = (0.035 + 0.026 * f) * u;
+        const radius = u * (0.32 + i * 0.34 + f * 0.3);
+        oval(x, y, radius, 0.41 * radius, i === 0 ? '#ffffdd' : ink, true);
+      }
+      for (let j = 0; j < 9; j++) {
+        const phase = j * 2.4 + t * 3;
+        starGem(x + Math.sin(phase) * u * 0.65, y + u * (Math.cos(phase) * 0.34 - 0.46 - f), u * 0.072, ink);
+      }
+    } else if (h === 106) {
+      const stars = b.constellation;
+      for (let j = 0; j < stars.length; j++) {
+        const x = screenX(stars[j], 0.59),
+          py = y - u * j * 0.49;
+        if (j > 0) line(x, py, screenX(stars[j - 1], 0.59), py + 0.49 * u, ink, 0.026 * u);
+        const focus = j === 5 - b.spellHits,
+          hit = j === 6 - b.spellHits;
+        if (focus || hit) {
+          const a = screenX(stars[j], 0.82);
+          line(x, py, a, 0.82 * H, focus ? '#ffecca' : ink, 0.028 * u);
+          light(a, H * 0.8, u * (0.6 + f), ink, 0.56);
+        }
+        starGem(x, py, (focus ? 0.29 : hit ? 0.17 + f * 0.18 : 0.13) * u, focus ? '#ffd56a' : ink);
+      }
+    } else {
+      const x = screenX(b.spellLife ? b.x : b.sigilX, 0.59);
+      const sweep = still ? 0 : Math.sin(t * 5) * 0.17 - f * 0.42;
+      for (const d of [-1, 1])
+        for (let j = 0; j < 7; j++) {
+          const a = 0.27 + j * 0.147 + sweep;
+          const dist = u * (1.85 - 0.15 * j + f * 0.47);
+          quill(
+            x + d * Math.cos(a) * dist,
+            y - Math.sin(a) * dist,
+            dist * 0.72,
+            d * (1.3 - a),
+            j % 2 ? '#ff8b23' : '#ffce5c',
+          );
+        }
+      starGem(x, y - u * 0.6, u * (0.18 + f * 0.16), ink);
     }
     c.restore();
   }
@@ -6567,7 +6744,8 @@ const Paint = (() => {
     background(b);
     if (b.iceTime > 0) frostTrail(b);
     if (b.eddy > 0 || b.reflection > 0 || b.thunder > 0) currents(b);
-    if (b.hero >= 100) skyField(b);
+    if (b.hero >= 104) desertField(b);
+    else if (b.hero >= 100) skyField(b);
     else if (b.hero >= 96) glassField(b);
     else if (b.hero >= 92) coronaField(b);
     else if (b.hero >= 88) carillonField(b);
@@ -6648,6 +6826,7 @@ const Paint = (() => {
     if (b.sunLife || b.sunFlash) dialField(b);
     if (b.facetLife || b.facetFlash) facetField(b);
     if (b.gustLife > 0 || b.tailwind > 0) windField(b);
+    if (b.plumeLife > 0 || b.carry > 0 || b.plumeFlash > 0) plumeField(b);
     if (b.beacon) signal(b);
     if (b.crystal) heartDrop(b);
     if (b.lantern || b.lanternFlash > 0) lanterns(b);

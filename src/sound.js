@@ -85,6 +85,10 @@ const Sound = (() => {
     forgeaxe: [16.11, 0.67],
     moonrod: [15.377, 0.59],
     skyarc: [9.948, 0.64],
+    sandblade: [13.31, 0.45],
+    oasis: [9.948, 0.64],
+    starstaff: [15.377, 0.59],
+    sunwing: [16.11, 0.67],
     sunlance: [16.11, 0.67],
     ghostedge: [15.377, 0.59],
     skyfoil: [12.59, 0.48],
@@ -245,6 +249,10 @@ const Sound = (() => {
     'forgeaxe',
     'moonrod',
     'skyarc',
+    'sandblade',
+    'oasis',
+    'starstaff',
+    'sunwing',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -489,6 +497,10 @@ const Sound = (() => {
         forgeaxe: 0.87,
         moonrod: 1.04,
         skyarc: 1.17,
+        sandblade: 0.88,
+        oasis: 0.85,
+        starstaff: 1.28,
+        sunwing: 1.14,
         caldera: 0.84,
         daybreak: 1.31,
         volta: 0.96,
@@ -639,6 +651,10 @@ const Sound = (() => {
     forgeaxe: 0.19,
     moonrod: 0.14,
     skyarc: 0.16,
+    sandblade: 0.17,
+    oasis: 0.18,
+    starstaff: 0.16,
+    sunwing: 0.18,
     caldera: 0.18,
     daybreak: 0.15,
     volta: 0.17,
@@ -706,6 +722,20 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'plumeCatch':
+        play('halo', 0.31, x, 0.1, 'quill', 1.45);
+        break;
+      case 'plumeGuard':
+        play('starstaff', 0.55, x, 0.14, 'quill', 0.85);
+        play('halo', 0.26, x, 0.1, 'aegis', 1.22);
+        break;
+      case 'plumeFire':
+        play('sunwing', 0.4, x, 0.13, 'quill', 0.83);
+        play('daybreak', 0.44, x, 0.12, 'flare', 1.28);
+        break;
+      case 'plumeCast':
+        play(['sandblade', 'oasis', 'starstaff', 'sunwing'][v - 104], 0.38, x, 0.2, 'spell', 1.03);
         break;
       case 'galeReady':
         play('halo', 0.24, x, 0.12, 'breeze', 0.73);

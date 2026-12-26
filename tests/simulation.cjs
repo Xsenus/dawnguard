@@ -3,7 +3,7 @@
 // constructors can bias the timings, even for identical copies of the same source.
 const { execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict');
-const tag = 'v1.26.0';
+const tag = 'v1.27.0';
 if (process.argv[2] === '--sample') {
   const W = process.argv[3] === 'old' ? {} : require('../src/world');
   if (process.argv[3] === 'old') {
