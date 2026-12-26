@@ -71,6 +71,10 @@ const Sound = (() => {
     icefall: [9.948, 0.64],
     cinder: [15.377, 0.59],
     orrery: [16.11, 0.67],
+    zephyr: [12.59, 0.48],
+    caldera: [9.948, 0.64],
+    daybreak: [15.377, 0.59],
+    volta: [16.11, 0.67],
     wingbow: [12.59, 0.48],
     cog: [9.948, 0.64],
     lotus: [15.377, 0.59],
@@ -185,6 +189,10 @@ const Sound = (() => {
     'brass',
     'madrepore',
     'moonwake',
+    'zephyr',
+    'caldera',
+    'daybreak',
+    'volta',
     'wingbow',
     'cog',
     'lotus',
@@ -408,6 +416,10 @@ const Sound = (() => {
         orrery: 1.52,
         cutlass: 0.83,
         wingbow: 1.55,
+        zephyr: 1.28,
+        caldera: 0.84,
+        daybreak: 1.31,
+        volta: 0.96,
         cog: 0.72,
         lotus: 1.15,
         dreamblade: 1.32,
@@ -530,6 +542,10 @@ const Sound = (() => {
     orrery: 0.15,
     cutlass: 0.13,
     wingbow: 0.14,
+    zephyr: 0.14,
+    caldera: 0.18,
+    daybreak: 0.15,
+    volta: 0.17,
     cog: 0.18,
     lotus: 0.16,
     dreamblade: 0.18,
@@ -594,6 +610,15 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'assault':
+        play('zephyr', 0.43, x, 0.14, 'seal', 0.94);
+        break;
+      case 'refuge':
+        play('halo', 0.48, x, 0.12, 'seal', 1.22);
+        break;
+      case 'discharge':
+        play('volta', 0.45, x, 0.26, 'arc', 0.82);
         break;
       case 'thread':
         play('pick', 0.3, x, 0.25, 'thread', 1.18);

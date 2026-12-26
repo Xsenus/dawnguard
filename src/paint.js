@@ -44,12 +44,13 @@ const Paint = (() => {
     'meridian',
     'tides',
     'dream',
+    'spire',
   ];
   const heroSheet = (id) => editions[id >> 2];
   const heroCell = (id) => (id >= 8 ? 4 + (id % 4) : id >= 4 ? id - 4 : id + 12);
   const weaponSheet = (id) => (id >= 12 ? editions[(id - 8) >> 2] : 'relics');
   // Match the exact loan, hero and gate rolls for this battle, including older checkpoints.
-  function sheets(level, save = {}, version = 18, practice = false) {
+  function sheets(level, save = {}, version = 19, practice = false) {
     const l = World.stage(level);
     const weapon = level > save.next ? World.expedition(level, version).weapon : save.weapon;
     const requested = new Set([
@@ -65,7 +66,7 @@ const Paint = (() => {
       }
     return requested;
   }
-  async function prepare(level, save = {}, version = 18, practice = false) {
+  async function prepare(level, save = {}, version = 19, practice = false) {
     const request = ++generation;
     const requested = sheets(level, save, version, practice);
     await Promise.all([...requested].map(load));
@@ -267,6 +268,10 @@ const Paint = (() => {
             '#ffba4b',
             '#ff96f5',
             '#69deff',
+            '#73ffec',
+            '#ff993c',
+            '#a0eaff',
+            '#db9fff',
           ][ch - 10]
         : ch === 4
           ? '#e1faff'
@@ -274,12 +279,14 @@ const Paint = (() => {
             ? '#aeff82'
             : '#ffd788';
 
-    const starlight = [45, 46, 48, 49, 53, 58, 60, 61, 62, 65, 67, 68, 73, 77, 80, 81].includes(ch);
+    const starlight = [45, 46, 48, 49, 53, 58, 60, 61, 62, 65, 67, 68, 73, 77, 80, 81, 82, 85].includes(ch);
     const falling = [
       1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33, 34, 35, 37, 40, 41, 43, 45, 47, 48, 51, 52, 54, 56,
-      58, 59, 64, 65, 66, 69, 70, 71, 75, 78, 79,
+      58, 59, 64, 65, 66, 69, 70, 71, 75, 78, 79, 83, 84,
     ].includes(ch);
     const diamond =
+      ch === 84 ||
+      ch === 85 ||
       ch === 79 ||
       ch === 80 ||
       ch === 70 ||
@@ -422,6 +429,7 @@ const Paint = (() => {
     meridian: 288,
     tides: 304,
     dream: 320,
+    spire: 336,
   };
   // Most soldiers occupy a small number of physical pixels. Cache one
   // antialiased raster per size band and draw it at native scale on the hot path.
@@ -829,6 +837,9 @@ const Paint = (() => {
       }
       c.restore();
     });
+    if (g.pact)
+      for (const side of [-1, 1])
+        pactIcon(W / 2 + side * h * 0.31, y - h * 0.78, Math.min(h * 0.28, unit * 0.33), side);
     if (g.thread) threadSeal(W / 2, y - h * 0.72, Math.min(h * 0.35, unit * 0.38), '#ffb0fa');
     if (g.tidal) {
       c.save();
@@ -892,6 +903,7 @@ const Paint = (() => {
   }
   function bossSheet(l) {
     if (l.tier !== 3 || l.chapter === 9) return 'horde';
+    if (l.chapter >= 82) return 'spire';
     if (l.chapter >= 78) return 'dream';
     if (l.chapter >= 74) return 'tides';
     if (l.chapter >= 70) return 'meridian';
@@ -1008,6 +1020,10 @@ const Paint = (() => {
               '#ff922b',
               '#ff58ff',
               '#6bd9ff',
+              '#48fdd9',
+              '#ff6c24',
+              '#92eaff',
+              '#d788ff',
             ][l.chapter - 14] || '#ff7300';
       light(x, y - s * 0.48, s * 0.78, aura, 0.52);
     }
@@ -1357,6 +1373,10 @@ const Paint = (() => {
     cog: 73,
     lotus: 74,
     dreamblade: 75,
+    zephyr: 76,
+    caldera: 77,
+    daybreak: 78,
+    volta: 79,
   };
   // Hide duplicate icons only when a volley converges. Keep individual trails on
   // approach. A fixed grid bounds the cost of the closest volleys on narrow screens.
@@ -1708,6 +1728,9 @@ const Paint = (() => {
       burst(0, 0.41, '#ffe294', 30);
       ring(0, 0.43, '#ffb83c', 3.65);
     }
+    if (event === 'assault' || event === 'refuge')
+      burst(b.x, 0.76, event === 'assault' ? '#ffca65' : '#83ffef', 18);
+    if (event === 'discharge') ring(b.sigilX, 0.58, '#edc3ff', 2.4);
     if (event === 'loop') burst(b.loopX, 0.78, '#93ffda', 16);
     if (event === 'rewind' || event === 'slash') {
       ring(b.x, 0.82, event === 'rewind' ? '#ffdc62' : '#6bffe1', 2.35);
@@ -2908,6 +2931,217 @@ const Paint = (() => {
     c.strokeStyle = '#ffedb4';
     c.lineWidth = 3.6;
     c.stroke();
+    c.restore();
+  }
+  // Keep the pact symbols in screen space, just above the two selectable lanes.
+  function pactIcon(x, y, r, side, progress = 0) {
+    const ink = side < 0 ? '#ffc766' : '#7bfff3';
+    c.save();
+    c.translate(x, y);
+    light(0, 0, r * 2.15, ink, 0.47);
+    c.lineWidth = 1.6;
+    oval(0, 0, r, r, side < 0 ? '#43180b' : '#052d46');
+    oval(0, 0, r, r, ink, true);
+    if (progress > 0) {
+      c.beginPath();
+      c.arc(0, 0, r + 4, -Math.PI / 2, Math.PI * (progress * 2 - 0.5));
+      c.strokeStyle = '#fff9ce';
+      c.lineWidth = 3.5;
+      c.stroke();
+    }
+    c.scale(r / 20, r / 20);
+    c.lineJoin = 'round';
+    c.lineWidth = 1.4;
+    c.strokeStyle = '#fff4c4';
+    if (side < 0) {
+      c.rotate(0.68);
+      c.fillStyle = '#ffae3c';
+      c.beginPath();
+      c.moveTo(0, -16);
+      c.lineTo(3, -9);
+      c.lineTo(2.5, 6);
+      c.lineTo(-2.5, 6);
+      c.lineTo(-3, -9);
+      c.closePath();
+      c.fill();
+      c.stroke();
+      line(-8, 6, 8, 6, '#ffe7ac', 3);
+      line(0, 6, 0, 13, '#fff5b4', 3);
+      oval(0, 14, 2.4, 2.4, '#ffb251');
+    } else {
+      c.beginPath();
+      c.moveTo(0, -13);
+      c.lineTo(11, -9);
+      c.quadraticCurveTo(11, 7, 0, 14);
+      c.quadraticCurveTo(-11, 7, -11, -9);
+      c.closePath();
+      c.fillStyle = '#138991';
+      c.fill();
+      c.stroke();
+      line(-6, -1, 6, -1, '#e1fff6', 3);
+      line(0, -7, 0, 5, '#e1fff6', 3);
+    }
+    c.restore();
+  }
+  function pactField(b) {
+    const t = b.pact,
+      r = unit,
+      py = H * 0.81,
+      y = py - r * 1.65;
+    c.save();
+    const imminent = b.threats.some((q) => q.life < 1.1);
+    for (const side of [-1, 1]) {
+      if (!t && side !== b.sealSide) continue;
+      const active = t?.side === side;
+      const x = screenX(0.59 * side, 0.81),
+        w = half(0.81) * 0.28;
+      const ink = side < 0 ? '#ffbf57' : '#61ffea';
+      c.globalAlpha = (imminent ? 0.43 : 1) * (t ? Math.min(1, t.life * 4) : b.sealFlash / 0.55);
+      if (!t) {
+        const f = 1 - b.sealFlash / 0.55;
+        light(x, py, r * 2, ink, 0.4);
+        c.lineWidth = 3;
+        oval(x, py, w * (1 + f), r * (0.2 + 0.65 * f), ink, true);
+        continue;
+      }
+      if (!imminent) {
+        oval(x, py, w, r * 0.25, side < 0 ? '#ffaa3636' : '#68ffea36');
+        c.lineWidth = active ? 3 : 1.5;
+        oval(x, py, w, r * 0.25, ink, true);
+        line(x, y + r * 0.32, x, py - r * 0.23, ink, 1.4);
+      }
+      pactIcon(x, y, r * (active ? 0.395 : 0.34), side, active ? t.held / b.sealHold : 0);
+    }
+    c.restore();
+  }
+  function spireField(b) {
+    if (!b.spellLife && !b.spellFlash) return;
+    const t = reduced.matches ? 0 : b.time,
+      r = unit,
+      x = screenX(b.x, 0.81);
+    const flash = reduced.matches ? 0 : b.spellFlash / 0.32;
+    c.save();
+    c.globalAlpha = Math.min(1, (b.spellLife + b.spellFlash) * 4);
+    if (b.hero === 76) {
+      // A stream of feather barbs travels in the direction of the next gust.
+      const dir = b.spellDir;
+      c.translate(W / 2, H * 0.54);
+      c.scale(dir, 1);
+      const L = half(0.54);
+      for (let j = 0; j < (economy ? 4 : 9); j++) {
+        const f = (t * 0.82 + j * 0.381) % 1,
+          y = r * ((j % 5) - 2) * 0.44;
+        const u = (f * 2 - 1) * L,
+          d = r * (0.48 + 0.38 * (j % 3));
+        c.strokeStyle = j % 3 ? '#79f8ffae' : '#fff1c8';
+        c.lineWidth = j % 3 ? 2 : 3;
+        c.beginPath();
+        c.moveTo(u - d, y);
+        c.bezierCurveTo(u - 0.5 * d, y + r * 0.34, u - 0.45 * d, y - r * 0.23, u, y - r * 0.1);
+        c.stroke();
+        if (j % 3 === 0) starGem(u, y - r * 0.1, r * 0.07, '#baffef');
+      }
+      const p = r * 0.55;
+      for (let i = 0; i < 3; i++) {
+        const q = (i - 1) * p * 0.92;
+        light(q, 0, r * 0.8, '#50ffe6', 0.4 + flash * 0.2);
+        for (const j of [-1, 1]) {
+          line(q - p * 0.4, p * 0.58 * j, q + p * 0.24, 0, '#006c73', r * 0.21);
+          line(q - p * 0.4, p * 0.58 * j, q + p * 0.24, 0, '#cffff0', r * 0.105);
+        }
+      }
+    } else if (b.hero === 77) {
+      const size = r * 0.96,
+        y = H * 0.46,
+        heat = Math.min(3, b.volley - b.spellOrigin);
+      c.translate(W / 2, y);
+      light(0, 0, size * 2.4, '#ff7728', 0.36 + flash * 0.54);
+      for (let i = 0; i < 3; i++) {
+        c.beginPath();
+        c.arc(0, 0, size, 2.094 * i + 0.12, 2.094 * (i + 1) - 0.12);
+        c.lineWidth = 7;
+        c.strokeStyle = '#631d04';
+        c.stroke();
+        c.lineWidth = 4;
+        c.strokeStyle = i < heat ? '#ffed86' : '#df6825';
+        c.stroke();
+      }
+      for (let i = 0; i < (economy ? 6 : 15); i++) {
+        const a = i * 2.4 + t * 0.6,
+          d = size * (1.12 + (i % 6) / 9 + flash * 0.4);
+        line(
+          Math.sin(a) * d,
+          Math.cos(a) * d,
+          Math.sin(a) * (d + r * 0.22),
+          Math.cos(a) * (d + r * 0.22),
+          '#ffd062',
+          2,
+        );
+      }
+      c.rotate(-0.8 + flash * 0.82);
+      tile('spire', 9, 0, r * (0.58 + flash * 0.19), r * 1.39);
+      if (flash > 0) {
+        c.globalAlpha *= flash;
+        oval(0, 0, r * (3 - flash), r * (3 - flash), '#ffbd50', true);
+      }
+    } else if (b.hero === 78) {
+      for (const [j, lane] of b.spikes.entries()) {
+        const y = 0.67 - j * 0.132,
+          px = screenX(lane, y),
+          py = screenY(y),
+          s = r * (1 - j * 0.07);
+        light(px, py - s * 0.4, s * 1.5, '#8dcfff', 0.51);
+        oval(px, py, half(y) * 0.29, s * 0.19, '#9befff55');
+        for (const k of [-1, 1, 0]) {
+          c.save();
+          c.translate(px, py);
+          c.rotate(k * 0.49);
+          const h = s * (k ? 0.76 : 1.17) * (1 + 0.3 * flash);
+          c.beginPath();
+          c.moveTo(0, -h);
+          c.lineTo(-s * 0.22, -s * 0.24);
+          c.lineTo(0, 0);
+          c.lineTo(s * 0.19, -s * 0.16);
+          c.closePath();
+          c.fillStyle = '#4999efce';
+          c.fill();
+          c.strokeStyle = '#c4faff';
+          c.lineWidth = 1.6;
+          c.stroke();
+          c.beginPath();
+          c.moveTo(0, -h);
+          c.lineTo(-s * 0.22, -s * 0.24);
+          c.lineTo(0, 0);
+          c.fillStyle = '#dcffffdb';
+          c.fill();
+          c.restore();
+        }
+        starGem(px, py - s * 1.15, s * 0.14, '#dcffff');
+      }
+      const px = screenX(b.x, 0.67);
+      oval(px, H * 0.67, half(0.67) * 0.29, r * 0.17, '#defaff', true);
+    } else {
+      const k = b.stormCharge,
+        y = H * 0.58,
+        d = r * (0.37 + k * 0.32);
+      const ball = flash ? screenX(b.sigilX, 0.81) : x;
+      light(ball, y, d * 2.85, '#ba65ff', 0.66);
+      oval(ball, y, d, d, '#381671cb');
+      for (let j = 0; j < (economy ? 3 : 6); j++) {
+        const a = t * 2 + (j * Math.PI) / 3;
+        lightning(ball, y, ball + Math.sin(a) * d, y + Math.cos(a) * d, t + j);
+      }
+      c.beginPath();
+      c.arc(ball, y, d, -Math.PI / 2, Math.PI * (2 * k - 0.5));
+      c.lineWidth = 3.5;
+      c.strokeStyle = '#ffe592';
+      c.stroke();
+      starGem(ball, y, r * 0.2, '#fff7ff');
+      if (flash > 0) {
+        c.globalAlpha *= flash;
+        for (let i = -1; i <= 1; i++) lightning(ball, y, screenX(i * 0.67, 0.22), H * 0.22, t);
+      }
+    }
     c.restore();
   }
   function dreamThread(b) {
@@ -4953,7 +5187,8 @@ const Paint = (() => {
     background(b);
     if (b.iceTime > 0) frostTrail(b);
     if (b.eddy > 0 || b.reflection > 0 || b.thunder > 0) currents(b);
-    if (b.hero >= 72) dreamField(b);
+    if (b.hero >= 76) spireField(b);
+    else if (b.hero >= 72) dreamField(b);
     else if (b.hero >= 68) seaField(b);
     else if (b.hero >= 64) meridianField(b);
     else if (b.hero >= 60) jadeField(b);
@@ -5016,6 +5251,7 @@ const Paint = (() => {
     if (b.boss?.hp > 0 && (b.shatter > 0 || (b.canDawn() && b.interruptWindow()))) bossTarget(b);
     friends(b);
     if (b.thread || b.loopFlash > 0) dreamThread(b);
+    if (b.pact || b.sealFlash > 0) pactField(b);
     if (b.beacon) signal(b);
     if (b.crystal) heartDrop(b);
     if (b.lantern || b.lanternFlash > 0) lanterns(b);

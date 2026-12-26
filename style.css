@@ -3209,6 +3209,11 @@ body.low #modal {
 @media (max-height: 490px) {
   #arena.gate-message:not(.duel) #loot { top: 54%; }
 }
+.sprite.spire, .face.spire {
+  background-image: url('assets/spire.webp');
+  background-size: 400% 400%;
+}
+.face.spire { border:0;box-shadow:none;border-radius:50%; }
 .sprite.dream, .face.dream {
   background-image: url('assets/dream.webp');
   background-size: 400% 400%;

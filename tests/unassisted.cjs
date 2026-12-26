@@ -6,6 +6,9 @@ const W = require('../src/world'),
   { spend, simulate } = require('./balance');
 const s = W.fresh(),
   losses = [];
+Battle.prototype.holdSeal = function () {
+  this.pact = null;
+};
 Battle.prototype.followThread = function () {
   this.thread = null;
 };
@@ -41,7 +44,9 @@ for (let n = 1; n <= W.limit; n++) {
       b.summons +
       b.surges +
       b.threads +
-      b.loops,
+      b.loops +
+      b.assaults +
+      b.refuges,
     0,
   );
   if (b.status !== 'won') {
@@ -54,5 +59,5 @@ for (let n = 1; n <= W.limit; n++) {
 assert.deepEqual(losses, []);
 console.log(
   s.stars.length,
-  'campaign wins without precise gates, wall beacons, stars pearls lanterns falcons tides or loops',
+  'campaign wins without precise gates, wall beacons, stars pearls lanterns falcons tides loops or pacts',
 );
