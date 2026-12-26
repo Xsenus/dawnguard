@@ -16,6 +16,22 @@ const Battle = (({
 }) => {
   const { abs } = Math;
   const silent = () => {};
+  // A retry or a second validation usually starts on the same bridge.
+  // Cache only its read-only spawn data. Neither live units nor player
+  // progress belong here. Each consumer gets its own packed buffer.
+  let previousPlan;
+  function schedule(level) {
+    if (previousPlan?.n !== level.n) previousPlan = { n: level.n, data: formation(level) };
+    const { time, lane, order, types, life } = previousPlan.data;
+    const copy = time.buffer.slice(0);
+    return {
+      time: new Float64Array(copy, time.byteOffset, time.length),
+      lane: new Float64Array(copy, lane.byteOffset, lane.length),
+      order: new Uint16Array(copy, order.byteOffset, order.length),
+      types: new Uint8Array(copy, types.byteOffset, types.length),
+      life: life.slice(),
+    };
+  }
   const paperPaths = [
     [-1, 0, 1, 0, -1],
     [1, -1, 1, -1, 0],
@@ -199,7 +215,7 @@ const Battle = (({
       this.wardUsed = false;
       this.hazardTimer = 8;
       this.hazardCount = 0;
-      this.schedule = formation(l);
+      this.schedule = schedule(l);
       this.gateIndex = 0;
       this.r = random(l.seed ^ 1736);
       this.emit = emit;

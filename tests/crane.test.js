@@ -201,3 +201,16 @@ test('volley effects respect motion, armor ceiling, center, and individual charg
   assert.equal(bonus.b.fireArrows, 0);
   assert.ok(Math.abs(bonus.max - 4 * shoot(123, 1).max) < 1e-7);
 });
+test('a restart reuses the plan but no battle can mutate the next party or spawn data', () => {
+  const make = () => new Battle(W.limit, W.fresh());
+  const a = make(),
+    b = make(),
+    expected = W.formation(W.stage(W.limit));
+  assert.deepEqual(a.schedule, expected);
+  assert.notEqual(a.schedule.order.buffer, b.schedule.order.buffer);
+  for (const key of Object.keys(a.schedule)) a.schedule[key].fill(0);
+  assert.deepEqual(b.schedule, expected);
+  assert.deepEqual(make().schedule, expected);
+  assert.deepEqual(new Battle(1, W.fresh()).schedule, W.formation(W.stage(1)));
+  assert.deepEqual(make().schedule, expected);
+});
