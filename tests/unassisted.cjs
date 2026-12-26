@@ -6,6 +6,7 @@ const W = require('../src/world'),
   { spend, simulate } = require('./balance');
 const s = W.fresh(),
   losses = [];
+Battle.prototype.atUnion = () => false;
 Battle.prototype.onSeal = () => false;
 Battle.prototype.signal = function () {
   this.nextBeacon = Infinity;
@@ -14,7 +15,7 @@ for (let n = 1; n <= W.limit; n++) {
   spend(s);
   s.weapon = W.weapons.findLastIndex((w) => w[1] <= n);
   const b = simulate(n, s, true, 1 / 60);
-  assert.equal(b.precision + b.walls + b.beacons, 0);
+  assert.equal(b.unions + b.precision + b.walls + b.beacons, 0);
   if (b.status !== 'won') {
     losses.push(n);
     s.stars.push(1);

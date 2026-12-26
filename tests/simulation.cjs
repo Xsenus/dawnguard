@@ -3,7 +3,7 @@
 // constructors can bias the timings, even for identical copies of the same source.
 const { execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict');
-const tag = 'v1.12.0';
+const tag = 'v1.13.0';
 if (process.argv[2] === '--sample') {
   const W = require('../src/world');
   const source =
@@ -17,7 +17,7 @@ if (process.argv[2] === '--sample') {
   function simulate(Engine) {
     let record = [];
     for (const n of [1500, 1600, 1721, 1800, 1900, 2012, 2400, 2600]) {
-      const b = new Engine(n, save, undefined, 10);
+      const b = new Engine(n, save, undefined, 11);
       while (b.status === 'battle' && b.time < 160) {
         if (b.skill === 0) b.skillCast();
         b.move(Math.sin(b.time * 0.77) * 0.67);

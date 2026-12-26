@@ -34,7 +34,7 @@ test('legacy saves and loans retain the old final weapon in v8 replays', () => {
   assert.equal(legacy.next, 4201);
   const s = W.fresh(),
     run = Replay.create(4200, s, randomUUID());
-  assert.equal(run.v, 11);
+  assert.equal(run.v, 12);
   const restore = (r) => Replay.restore(r, s, undefined, ['map']);
   assert.equal(restore({ ...run, v: 8 }).startWeapon, 43);
   assert.equal(restore(run).startWeapon, 47);
@@ -188,7 +188,8 @@ test('heart price tracks each star milestone independently of cosmetic and guild
     const id = db.register(name, name, 'x', 'y', { ...W.fresh(), stars: Array(stars).fill(1) });
     const p = db.profile(id),
       products = db.shop.options(id).products;
-    for (const i of [2, 3, 4, 6]) assert.deepEqual(products[i], W.products[i]);
+    for (const i of [2, 3, 4]) assert.deepEqual(products[i], W.products[i]);
+    if (stars < 60) assert.equal(products[6][3], W.bannerOffer(p.state).price);
     assert.equal(W.heartOffer(p.state).price, price);
     if (!price) {
       assert.throws(() => db.shop.checkout(p, 'hearts'), { code: 'owned' });

@@ -3175,3 +3175,10 @@ body.low #modal {
     width: 23px;
   }
 }
+.sprite.dragon,
+.face.dragon {
+  background-image: url('assets/dragon.webp');
+  background-size: 400% 406%;
+}
+.sprite.dragon { background-position: var(--px) 66.2%; }
+.face.dragon { border:0;box-shadow:none;border-radius:50%;background-size:400% 421% }

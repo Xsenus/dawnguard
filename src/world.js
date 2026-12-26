@@ -379,6 +379,34 @@ const World = (() => {
       3,
       'Пройдите между лучами рогов и уйдите с середины перед падением последней звезды.',
     ],
+    [
+      'Долина глициний',
+      'Лиан, лунный журавль',
+      'regions14',
+      0,
+      'Пройдите между перьями журавля. Когда крылья сомкнутся, отойдите к краю.',
+    ],
+    [
+      'Врата исполинов',
+      'Дургат, бронзовый исполин',
+      'regions14',
+      1,
+      'Следите за кулаками. После двойного удара бегите к правому краю.',
+    ],
+    [
+      'Грозовая верфь',
+      'Вольтар, грозовой скат',
+      'regions14',
+      2,
+      'Держитесь между разрядами. Хвост ската ударит там, где вы стояли в начале атаки.',
+    ],
+    [
+      'Сердце вулкана',
+      'Рагнарис, пепельный дракон',
+      'regions14',
+      3,
+      'Пересеките мост вслед за огнём, вернитесь к середине и уклонитесь от последнего выдоха.',
+    ],
   ];
   const heroes = [
     [
@@ -861,6 +889,46 @@ const World = (() => {
       59,
       '#90bbff',
     ],
+    [
+      'Лавиния',
+      'Лучница сумерек',
+      11,
+      'Сиреневая тропа',
+      'На 7 с оставляет за собой след из лепестков. Каждые полсекунды на пройденном пути распускается цветок. Он ранит орков в своей полосе и замедляет их на 2 с.',
+      0,
+      60,
+      '#efb1ff',
+    ],
+    [
+      'Бродир',
+      'Кузнец исполинов',
+      245,
+      'Живая наковальня',
+      'На 8 с ставит наковальню. Стойте рядом 1 с, чтобы выковать удар по всему мосту и получить щит на 2 с. Можно выковать три удара.',
+      0,
+      61,
+      '#ffb152',
+    ],
+    [
+      'Айша',
+      'Капитан грозы',
+      980,
+      'Громовой парус',
+      'В течение 8 с каждое пересечение середины с разгона вызывает молнию в новой полосе и даёт 15% заряда. До пяти раз. Для разгона доберитесь до боковой трети моста.',
+      0,
+      62,
+      '#55e4ff',
+    ],
+    [
+      'Арден',
+      'Рыцарь пепла',
+      2050,
+      'Дыхание дракона',
+      'Огненный луч 6 с следует за отрядом. Каждые четверть секунды он поджигает врагов в своей полосе и наносит двойной урон уже горящим.',
+      0,
+      63,
+      '#ff6646',
+    ],
   ];
   // name, unlock level, effect, attacks/second, simultaneous bolts, tint, effect type
   const weapons = [
@@ -1296,6 +1364,42 @@ const World = (() => {
       '#aacbff',
       'orbit',
     ],
+    [
+      'Лук глициний',
+      5050,
+      'Каждый третий залп замедляет врагов на 2 с. При точном наведении в полосу цели урон удваивается.',
+      5.8,
+      7,
+      '#e1a3ff',
+      'wisteria',
+    ],
+    [
+      'Молот исполина',
+      5150,
+      'Каждый четвёртый залп оглушает орков на 1 с и наносит тройной урон. Удар задевает 16 соседних целей.',
+      5.4,
+      6,
+      '#ffb048',
+      'anvil',
+    ],
+    [
+      'Пистоль шторма',
+      5250,
+      'Разряд перескакивает на 17 врагов. Каждый четвёртый залп сокращает ожидание умения на полсекунды.',
+      6.2,
+      6,
+      '#54e6ff',
+      'squall',
+    ],
+    [
+      'Клык вулкана',
+      5350,
+      'Поджигает до 16 соседних целей. Каждый пятый залп наносит тройной урон и восстанавливает 3% здоровья.',
+      5.8,
+      7,
+      '#ff684b',
+      'dragonfire',
+    ],
   ];
   const troops = [
     ['Орк', 1, 1, 1],
@@ -1363,6 +1467,10 @@ const World = (() => {
     ['Коготь ягуара', 'В начале боя отряд получает шесть орлов и заряженный Рубеж', 57],
     ['Корона Шары', 'При двойном залпе восстанавливает 20% здоровья', 58],
     ['Рог Элиона', 'Каждое умение даёт 30% заряда Залпа рассвета и одну ячейку Рубежа', 59],
+    ['Перо Лиана', 'Каждый проход через середину двойных врат даёт двух орлов', 60],
+    ['Знак исполина', 'В начале боя отряд получает четырёх гномов и 5 с защиты', 61],
+    ['Искра Вольтара', 'Каждый Залп рассвета сокращает ожидание умения на 2 с', 62],
+    ['Сердце дракона', 'Каждое умение даёт 40 звёздных стрел и лечит отряд на 10%', 63],
   ];
   const upgrades = [
     ['Сила оружия', '+7% к урону отряда', 0, 80, 60, 55],
@@ -1412,6 +1520,16 @@ const World = (() => {
     ['Закалка', 990, 'Парирование восстанавливает 18% здоровья и сокращает ожидание умения на 4 с.'],
     ['Двойник', 30, 'Второй луч Залпа рассвета бьёт в полную силу и оглушает орков на 2 с.'],
     ['Путеводная звезда', 1100, 'После двойного залпа немедленно возвращает 40% заряда и две ячейки Рубежа.'],
+    [
+      'Слияние',
+      36,
+      'Центральный проход двойных врат вдвое шире. За обе награды вы также получите щит на 3 с.',
+    ],
+    [
+      'Крылатый строй',
+      1250,
+      'За проход через середину двойных врат получите трёх орлов и 25% заряда Залпа рассвета.',
+    ],
   ];
   // The heart is equipped independently of weapon runes and engravings.
   const hearts = [
@@ -1432,17 +1550,20 @@ const World = (() => {
     return { last: now, wins: 0, shown: adDay(stats.last) === adDay(now) ? (stats.shown || 0) + 1 : 1 };
   }
   const adLimit = (stars) => (stars >= 150 ? 0 : stars >= 100 ? 1 : stars >= 50 ? 2 : adPolicy.daily);
+  // Increase both the time and victory gap as stars accumulate.
+  const adInterval = (stars) => (stars >= 100 ? 480000 : stars >= 50 ? 300000 : adPolicy.interval);
+  const adWins = (stars) => (stars >= 100 ? 8 : stars >= 50 ? 6 : adPolicy.wins);
   const dueAd = (stats, now, stars = 0) =>
     adLimit(stars) > 0 &&
-    stats.wins >= adPolicy.wins &&
-    now - stats.last >= adPolicy.interval &&
+    stats.wins >= adWins(stars) &&
+    now - stats.last >= adInterval(stars) &&
     (adDay(stats.last) !== adDay(now) || (stats.shown || 0) < adLimit(stars));
   const adBreak = (n) => n > 0 && n < limit && n % 10 !== 0 && (n + 1) % 10 !== 0;
   const products = [
     ['ads', 'Тихий поход', 'Отключить рекламные паузы', 99, 150],
-    ['map', 'Вольный путь', 'Экспедиции на любой из 5 400 уровней', 199, 100],
-    ['arms', 'Арсенал', '56 видов оружия, 6 рун и 20 гравировок', 149, 0],
-    ['heroes', 'Совет героев', 'Все 48 героев и их умения', 129, 0],
+    ['map', 'Вольный путь', 'Экспедиции на любой из 5 800 уровней', 199, 100],
+    ['arms', 'Арсенал', '60 видов оружия, 6 рун и 22 гравировки', 149, 0],
+    ['heroes', 'Совет героев', 'Все 52 героя и их умения', 129, 0],
     ['guild', 'Союз стражей', 'Совет героев и Арсенал вместе', 219, 0],
     ['journey', 'Дальний поход', 'Все экспедиции и отключение рекламы навсегда', 239, 0],
     ['banners', 'Знамёна рассвета', 'Три стиля знамён и следа отряда. Только оформление', 79, 60],
@@ -1513,7 +1634,7 @@ const World = (() => {
   // gold only. No account purchases, random drops or retries enter this table.
   const loans = [[0, 0, 0, 0, 0]];
   let balance = 0;
-  function expedition(n, version = 11) {
+  function expedition(n, version = 12) {
     while (loans.length < n) {
       const prev = loans.length;
       const levels = loans[prev - 1].slice(),
@@ -1632,6 +1753,10 @@ const World = (() => {
               'Когти чащи',
               'Ядовитая змейка',
               'Каскад звёзд',
+              'Листопад',
+              'Камнепад',
+              'Цепь разрядов',
+              'Пепельная волна',
             ][chapter - 10],
       count: 75 + n,
       seconds: 24 + Math.sqrt(n) * 1.03,
@@ -1718,6 +1843,8 @@ const World = (() => {
     [2540000, 'Владыка солнца'],
     [2650000, 'Жемчужный рыцарь'],
     [2750000, 'Страж созвездий'],
+    [2850000, 'Хранитель грозы'],
+    [2950000, 'Повелитель драконов'],
   ];
   function baseScore(n, stars) {
     return stars ? 100 + stars * 100 + (n % 100 === 0 ? 300 : n % 10 === 0 ? 100 : 0) : 0;
@@ -1757,6 +1884,14 @@ const World = (() => {
     volumes: { music: 55, fx: 75, menu: 70, ambient: 42 },
     quality: 'auto',
   });
+  const bannerGoals = [0, 20, 40, 60];
+  const bannerOpen = (s, rights, id) =>
+    bannerGoals[id] !== undefined && (!id || rights.includes('banners') || starsOf(s) >= bannerGoals[id]);
+  function bannerOffer(s) {
+    const stars = starsOf(s),
+      earned = bannerGoals.findLastIndex((goal) => stars >= goal);
+    return { earned, remaining: 3 - earned, price: [79, 53, 27, 0][earned] };
+  }
   const heartOpen = (s, rights, id) =>
     !!hearts[id] && (rights.includes('hearts') || !id || starsOf(s) >= hearts[id][1]);
   const ranked = (s) =>
@@ -1774,7 +1909,7 @@ const World = (() => {
   function portable(s, rights = []) {
     const data = { ...s };
     if (s.heart && !heartOpen(s, rights, s.heart)) data.heart = 0;
-    if (s.banner && !access(s, rights, 'banners')) data.banner = 0;
+    if (s.banner && !bannerOpen(s, rights, s.banner)) data.banner = 0;
     if (!rights.includes('guild') && !rights.includes('heroes') && heroes[s.hero]?.[2] > s.next)
       data.hero = 0;
     if (rights.includes('guild') || rights.includes('arms')) return data;
@@ -1803,7 +1938,7 @@ const World = (() => {
     data.heart = valid(o.heart ?? 0, hearts.length - 1);
     if (!heartOpen(data, rights, data.heart)) throw Error('Недоступное сердце');
     data.banner = valid(o.banner ?? 0, 3);
-    if (data.banner && !access(data, rights, 'banners')) throw Error('Недоступное знамя');
+    if (data.banner && !bannerOpen(data, rights, data.banner)) throw Error('Недоступное знамя');
     data.rune = valid(o.rune ?? 0, runes.length - 1);
     for (const [key, val] of Object.entries(o.expeditions ?? {})) {
       const n = valid(Number(key), limit, 1);
@@ -1856,6 +1991,11 @@ const World = (() => {
     travelOffer,
     heartOffer,
     heartOpen,
+    bannerOpen,
+    bannerOffer,
+    bannerGoals,
+    adWins,
+    adInterval,
     training,
     adPolicy,
     adLimit,

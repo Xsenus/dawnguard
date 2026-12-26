@@ -88,7 +88,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     if ((query('SELECT until_ms FROM ad_quiet WHERE player=?').get(id)?.until_ms || 0) > Date.now()) return;
     query('INSERT INTO ad_pacing VALUES(?,1,0) ON CONFLICT(player) DO UPDATE SET wins=min(wins+1,?)').run(
       id,
-      World.adPolicy.wins,
+      World.adWins(World.starsOf(state)),
     );
   }
   function quiet(id) {
@@ -97,7 +97,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       query(
         'INSERT INTO ad_quiet VALUES(?,?) ON CONFLICT(player) DO UPDATE SET until_ms=excluded.until_ms',
       ).run(id, until);
-      // A player who has opted out starts a fresh four-win interval tomorrow.
+      // A player who has opted out starts a fresh interval tomorrow.
       query('UPDATE ad_pacing SET wins=0 WHERE player=?').run(id);
       return until;
     });
@@ -160,14 +160,16 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     // The authenticated save determines the discount, even for first-time buyers.
     const progress = state || savedState(id);
     const gear = gearQuote(progress);
-    const offer = World.heartOffer(progress);
+    const hearts = World.heartOffer(progress),
+      banners = World.bannerOffer(progress);
     const travel = World.travelOffer(progress);
     return World.products.map((item) => {
       const sku = item[0];
       const existing = orders.find((o) => o.sku === sku);
       // A pending invoice keeps its original receipt and total when the shop is reopened.
       if (existing) return [sku, item[1], item[2], existing.price, item[4]];
-      if (sku === 'hearts' && offer.earned && offer.remaining) {
+      const offer = sku === 'hearts' ? hearts : sku === 'banners' ? banners : null;
+      if (offer?.earned && offer.remaining) {
         return [
           sku,
           item[1],
@@ -316,7 +318,8 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       checkpoint = JSON.parse(player.checkpoint);
     let cancel = false;
     if (status === 'revoked') {
-      if (order.sku === 'banners' && !World.access(state, rights(order.player), 'banners')) state.banner = 0;
+      if (order.sku === 'banners' && !World.bannerOpen(state, rights(order.player), state.banner))
+        state.banner = 0;
       if (['arms', 'heroes', 'guild', 'hearts'].includes(order.sku)) {
         const sanitized = World.portable(state, rights(order.player));
         cancel = ['hero', 'weapon', 'rune', 'engraving', 'heart'].some((k) => sanitized[k] !== state[k]);

@@ -84,7 +84,10 @@ function openProfiles(file, options = {}) {
         fail(400, 'save');
       }
       // Legacy stars and records are personal only. Keep the economy within campaign bounds.
-      if (state.gold > 10000000 || state.kills > 100000000) fail(400, 'save');
+      // A complete first clear alone now earns >11M. Allow loot and repeats
+      // while keeping the existing cumulative kill limit and a bounded import.
+      const ceiling = 10000000 + state.stars.length * 2600;
+      if (state.gold > ceiling || state.kills > 100000000) fail(400, 'save');
     }
     const id = randomUUID();
     if (
@@ -162,9 +165,9 @@ function openProfiles(file, options = {}) {
       if (p.revision !== op.revision) fail(409, 'changed');
       return p;
     }
-    let result;
+    let result, snapshot;
     if (kind === 'fight' || kind === 'checkpoint') {
-      const snapshot = inspect();
+      snapshot = inspect();
       if (snapshot.duplicate) return snapshot;
       if (!run || typeof run.id !== 'string' || (kind === 'fight' && run.id !== op.id)) fail(400, 'replay');
       if (sql('SELECT id FROM commands WHERE player=? AND id=?').get(id, run.id)) fail(409, 'finished');
@@ -182,38 +185,46 @@ function openProfiles(file, options = {}) {
     }
     return atomic(() => {
       // Another device may have finished, bought gear, or saved while we simulated.
+      if (kind === 'checkpoint') {
+        // A checkpoint never changes inventory, gold or medals. Only reuse the validated
+        // profile while the exact same revision is locked by this write transaction.
+        const current = revision(id);
+        if (!current) fail(401, 'login');
+        if (current.revision !== snapshot.revision) return inspect(); // duplicate or conflict
+        if (snapshot.checkpoint?.id === run.id && snapshot.checkpoint.steps > run.steps) fail(409, 'changed');
+        const { id: runId, v, setup, n, steps, moves } = run;
+        const checkpoint = { id: runId, v, setup, n, steps, moves };
+        const modified = Date.now();
+        sql('UPDATE players SET checkpoint=?,revision=revision+1,modified=? WHERE id=?').run(
+          JSON.stringify(checkpoint),
+          modified,
+          id,
+        );
+        sql('INSERT INTO commands VALUES(?,?,?)').run(id, op.id, current.revision + 1);
+        // Opt-outs and ad claims can change without a profile revision.
+        const adDue = !World.access(snapshot.state, snapshot.rights, 'ads') && shop.due(id, snapshot.state);
+        return { ...snapshot, checkpoint, modified, revision: current.revision + 1, adDue };
+      }
       const p = inspect();
       if (p.duplicate) return p;
       const s = result?.state ?? p.state;
       let checkpoint = p.checkpoint;
-      if (kind === 'fight' || kind === 'checkpoint') {
-        if (kind === 'checkpoint') {
-          if (checkpoint?.id === run.id && checkpoint.steps > run.steps) fail(409, 'changed');
-          checkpoint = {
-            id: run.id,
-            v: run.v,
-            setup: run.setup,
-            n: run.n,
-            steps: run.steps,
-            moves: run.moves,
-          };
-        } else {
-          if (result.won) shop.victory(id, s);
-          if (result.won && World.ranked(p.state)) {
-            const best = sql('SELECT score FROM results WHERE player=? AND level=?').get(id, run.n);
-            if (!best || best.score < result.score) {
-              sql(
-                'INSERT INTO results VALUES(?,?,?) ON CONFLICT(player,level) DO UPDATE SET score=excluded.score',
-              ).run(id, run.n, result.score);
-              sql('UPDATE players SET score=score+?,victories=victories+? WHERE id=?').run(
-                result.score - (best?.score || 0),
-                best ? 0 : 1,
-                id,
-              );
-            }
+      if (kind === 'fight') {
+        if (result.won) shop.victory(id, s);
+        if (result.won && World.ranked(p.state)) {
+          const best = sql('SELECT score FROM results WHERE player=? AND level=?').get(id, run.n);
+          if (!best || best.score < result.score) {
+            sql(
+              'INSERT INTO results VALUES(?,?,?) ON CONFLICT(player,level) DO UPDATE SET score=excluded.score',
+            ).run(id, run.n, result.score);
+            sql('UPDATE players SET score=score+?,victories=victories+? WHERE id=?').run(
+              result.score - (best?.score || 0),
+              best ? 0 : 1,
+              id,
+            );
           }
-          checkpoint = null;
         }
+        checkpoint = null;
       } else if (kind === 'buy') {
         const i = op.index;
         if (!Number.isInteger(i) || !World.upgrades[i]) fail(400, 'command');

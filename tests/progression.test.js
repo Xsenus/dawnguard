@@ -55,17 +55,17 @@ test('one best run per level, no double reward, tiebreaker favours the faster cl
 });
 test('full roster of personal records fits export limit and rejects invalid imports', () => {
   const save = World.fresh();
-  save.stars = Array(5400).fill(3);
-  save.next = 5400;
-  for (let n = 1; n <= 5400; n++) save.records[n] = [World.baseScore(n, 3) + 100, 47, 55, 101000, 75 + n];
+  save.stars = Array(5800).fill(3);
+  save.next = 5800;
+  for (let n = 1; n <= 5800; n++) save.records[n] = [World.baseScore(n, 3) + 100, 51, 59, 1000000000, 10000000];
   for (let n = 2; n <= World.limit; n++) save.expeditions[n] = 3;
   const text = JSON.stringify(save);
-  assert.ok(text.length < 250000);
+  assert.ok(text.length < 320000);
   assert.deepEqual(World.read(JSON.parse(text)), save);
-  assert.equal(World.rating(save).score, 2764800);
+  assert.equal(World.rating(save).score, 2969600);
   assert.equal(World.rating(save).next, undefined);
   for (const records of [
-    { 5401: [1, 1, 1, 1, 1] },
+    { 5801: [1, 1, 1, 1, 1] },
     { 3: [501, 0, 1, 2, 3] },
     { 1: [500, 0, World.weapons.length, 100, 100] },
     { 1: [500, World.heroes.length, 0, 100, 100] },
@@ -166,7 +166,7 @@ test('out-of-order background decoding cannot evict the latest battlefield', asy
       }
   }
 });
-test('sound bank covers all 56 weapons, prevents overlapping bursts and stops marching when paused', async () => {
+test('sound bank covers all 60 weapons, prevents overlapping bursts and stops marching when paused', async () => {
   const sources = [];
   const param = () => ({ setTargetAtTime() {} });
   const node = () => ({ connect() {}, disconnect() {}, gain: param(), pan: param() });

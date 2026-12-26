@@ -1,7 +1,7 @@
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-const previous = execFileSync('git', ['show', 'v1.12.0:src/paint.js']);
+const previous = execFileSync('git', ['show', 'v1.13.0:src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -11,7 +11,7 @@ const server = createServer({ file: ':memory:', origin: '' });
       (require('node:fs').existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
     headless: true,
   });
-  const output = Array.from({ length: 5 }, () => [[], []]);
+  const output = Array.from({ length: 7 }, () => [[], []]);
   for (const i of [0, 1, 1, 0, 0, 1]) {
     const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     if (!i)
@@ -31,7 +31,7 @@ const server = createServer({ file: ':memory:', origin: '' });
       await Paint.prepare(900, { next: 900, hero: 0, weapon: 14 });
       Paint.quality('high');
       const s = { ...World.fresh(), next: 900, levels: [80, 30, 25, 45, 10], weapon: 9 };
-      const b = new Battle(900, s, undefined, 10);
+      const b = new Battle(900, s, undefined, 11);
       for (let n = 0; n < 300; n++) b.tick(1 / 60);
       if (!b.gate) throw Error('Missing gate');
       if (!b.units.length) throw Error('Missing enemies');
@@ -43,9 +43,18 @@ const server = createServer({ file: ':memory:', origin: '' });
         x: ((n * 47) % 263) / 141 - 0.93,
       }));
       b.shots.length = 0;
-      const samples = [[], [], [], [], []];
-      for (const sparks of [0, 1, 2, 3, 4]) {
+      const samples = Array.from({ length: 7 }, () => []);
+      for (const sparks of [0, 1, 2, 3, 4, 5, 6]) {
         Paint.clear();
+        // A broad impact can light up several ranks in one frame.
+        if (sparks >= 5) {
+          b.threats.length = 0;
+          for (const [index, u] of b.units.entries()) {
+            u.freeze = u.dot = 0;
+            u.flash = sparks === 5 && index % 2 === 0 ? 0.054 : 0;
+          }
+          if (sparks === 6) for (let k = 0; k < 6; k++) b.warn((k - 2.5) * 0.29, 0.17, 1.3, 1, null);
+        }
         // Freeze one flank and set the other alight. The same 135 units remain visible.
         if (sparks === 4) {
           b.shots.length = 0;
@@ -94,15 +103,21 @@ const server = createServer({ file: ':memory:', origin: '' });
       }
       return samples;
     });
-    for (const mode of [0, 1, 2, 3, 4]) output[mode][i].push(...result[mode]);
+    for (const mode of [0, 1, 2, 3, 4, 5, 6]) output[mode][i].push(...result[mode]);
     await p.close();
   }
   for (const [mode, samples] of output.entries())
     console.log(
-      ['Basic scene', 'Heavy particles', 'Chain volley', 'Converging volley', 'Frozen and burning army'][
-        mode
-      ],
-      'median paint time in ms, v1.12.0 and current build',
+      [
+        'Basic scene',
+        'Heavy particles',
+        'Chain volley',
+        'Converging volley',
+        'Frozen and burning army',
+        'Mass impact',
+        'Six concurrent telegraphs',
+      ][mode],
+      'median paint time in ms, v1.13.0 and current build',
       samples.map((arr) => {
         arr.sort((a, b) => a - b);
         return (arr[8] + arr[9]) / 2;

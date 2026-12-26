@@ -181,8 +181,8 @@ test('paid and earned banners preserve checkpoints, scores and inventory on refu
       db.apply(id, { id: randomUUID(), player: id, revision: profile().revision, type, ...props });
     let order;
     if (stars === 59) {
-      await assert.rejects(send('banner', { value: 1 }), { code: 'save' });
-      order = shop.checkout(profile(), 'banners', null, 79);
+      await assert.rejects(send('banner', { value: 3 }), { code: 'save' });
+      order = shop.checkout(profile(), 'banners', null, 27);
       assert.equal(profile().rights.length, 0);
       shop.demoConfirm(id, order.ref);
     }

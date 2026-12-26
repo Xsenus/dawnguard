@@ -51,6 +51,10 @@ const Sound = (() => {
     chakram: [13.965, 0.58],
     shamshir: [17.516, 0.49],
     orbit: [16.11, 0.72],
+    wisteria: [11.225, 0.64],
+    anvil: [15.377, 0.53],
+    squall: [17.516, 0.49],
+    dragonfire: [16.11, 0.72],
     fan: [18.25, 0.78],
     trident: [9.96, 0.97],
     glaive: [12.59, 0.66],
@@ -133,6 +137,10 @@ const Sound = (() => {
     'chakram',
     'shamshir',
     'orbit',
+    'wisteria',
+    'anvil',
+    'squall',
+    'dragonfire',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -330,6 +338,10 @@ const Sound = (() => {
         chakram: 1.55,
         shamshir: 1.23,
         orbit: 1.34,
+        wisteria: 1.55,
+        anvil: 0.72,
+        squall: 1.51,
+        dragonfire: 0.78,
         fan: 1.41,
         trident: 0.64,
         glaive: 1.43,
@@ -424,6 +436,10 @@ const Sound = (() => {
     chakram: 0.13,
     shamshir: 0.13,
     orbit: 0.15,
+    wisteria: 0.14,
+    anvil: 0.16,
+    squall: 0.12,
+    dragonfire: 0.15,
     fan: 0.13,
     trident: 0.17,
     glaive: 0.15,
@@ -482,6 +498,16 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'union':
+        play('bell', 0.43, 0, 0.5, 'union', 1.14);
+        play('halo', 0.31, 0, 0.5, 'unionecho', 1.67);
+        break;
+      case 'forged':
+        play('anvil', 0.56, x, 0.5, 'forged', 0.84);
+        break;
+      case 'crossbolt':
+        play('squall', 0.43, v, 0.4, 'crossbolt', 0.88);
         break;
       case 'twin':
         play('orbit', 0.46, v, 0.5, 'twin', 1.64);
