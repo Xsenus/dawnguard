@@ -1705,7 +1705,7 @@ const Paint = (() => {
     light(px, py, unit * 0.48, '#ff4200');
     oval(px, py, unit * 0.075, unit * 0.112, '#ffeaa0');
   }
-  const chainFrame = new Map(),
+  const activeArcs = new Map(),
     bolts = [];
   let arcs = 0;
   const sparkHeads = Array(8).fill(null);
@@ -1728,6 +1728,18 @@ const Paint = (() => {
       c.fill();
     }
   }
+  // Recycle expired particles and those displaced by the global effects cap.
+  function recycle(p) {
+    if (p.spark && sparks.length < 360) sparks.push(p);
+    if (p.pooledArc) {
+      if (activeArcs.get(p.from) === p) activeArcs.delete(p.from);
+      arcs--;
+      p.from = p.to = null;
+      bolts.push(p);
+    }
+  }
+  const impactTimes = new Float64Array(64 * 48),
+    impactColors = new Array(64 * 48);
   let lastBoss, lastSpark;
   function fx(event, v, b, effects) {
     function ring(px, py, col, s = 1) {
@@ -1870,6 +1882,16 @@ const Paint = (() => {
         if (u === lastBoss && b.time - lastSpark < 0.065) return;
         lastBoss = u;
         lastSpark = b.time;
+      } else if (particles.length >= 100) {
+        // Only merge same-colour flashes that overlap in space AND time.
+        const col = Math.floor((u.x + 1) * 32),
+          row = Math.floor(u.y * 48);
+        if (col >= 0 && col < 64 && row >= 0 && row < 48) {
+          const slot = row * 64 + col;
+          if (impactColors[slot] === p.color && impactTimes[slot] > b.time) return;
+          impactTimes[slot] = b.time + 0.045;
+          impactColors[slot] = p.color;
+        }
       }
       if (
         [
@@ -1937,15 +1959,20 @@ const Paint = (() => {
       ring(b.x, 0.83, '#9bffd5', 2.2);
     }
     if (event === 'chain' && particles.length < (economy ? 120 : 396)) {
-      // Volleys can strike the same pair several times. One arc per pair per frame.
-      if (chainFrame.get(v.from) === v.to || arcs >= (economy ? 14 : 48)) return;
-      chainFrame.set(v.from, v.to);
+      // Refresh a visible bolt rather than overdrawing the same path each frame.
+      const current = activeArcs.get(v.from);
+      if (current && current.to === v.to && current.color === v.color) {
+        current.life = current.max;
+        return;
+      }
+      if (arcs >= (economy ? 14 : 48)) return;
       const arc = bolts.pop() || { zap: true, pooledArc: true, max: 0.19 };
       arc.life = 0.19;
       arc.from = v.from;
       arc.to = v.to;
       arc.color = v.color;
       arc.seed = (v.from.id * 3 + v.to.id * 7) | 0;
+      activeArcs.set(arc.from, arc);
       particles.push(arc);
       arcs++;
     }
@@ -1980,7 +2007,11 @@ const Paint = (() => {
       particles.push({ cover: true, life: 0.55, max: 0.55, col: v[7] });
     }
     if (!effects || reduced.matches) shakes = 0;
-    if (particles.length > 460) particles.splice(0, particles.length - 460);
+    if (particles.length > 460) {
+      const excess = particles.length - 460;
+      for (let i = 0; i < excess; i++) recycle(particles[i]);
+      particles.splice(0, excess);
+    }
   }
   function aftermath(dt) {
     let write = 0;
@@ -3242,18 +3273,23 @@ const Paint = (() => {
         c.scale(side * r, r);
         c.rotate(-strength * 0.24 + (still ? 0 : 0.09 * Math.sin(t * 4)));
         const span = Math.min((W * 0.39) / r, 3.8);
+        const sheen = c.createLinearGradient(0, 0.15, span, -1.35);
+        sheen.addColorStop(0, '#ffec96');
+        sheen.addColorStop(0.4, '#ff982e');
+        sheen.addColorStop(0.72, '#e43c13');
+        sheen.addColorStop(1, '#ffed86');
         for (let j = 0; j < wings; j++) {
           const k = j / wings,
-            dx = (1 - k * 0.68) * span * (0.88 + 0.12 * strength),
-            dy = -1.87 + k * 2.32 + 0.14 * Math.sin(k * 4 + t * 3);
+            dx = (1 - k * 0.46) * span * (0.88 + 0.12 * strength),
+            dy = -1.68 + k * 2.68 + 0.14 * Math.sin(k * 4 + t * 3);
           c.beginPath();
           c.moveTo(0, 0.15);
           c.quadraticCurveTo(dx * 0.52, dy * 0.31 - 0.65, dx, dy);
           c.quadraticCurveTo(dx * 0.78, dy * 0.82 + 0.64, 0, 0.15);
-          c.fillStyle = j % 2 ? '#ff8b23df' : '#cc3615e0';
+          c.fillStyle = j % 2 ? sheen : '#cf3314ef';
           c.fill();
           c.strokeStyle = '#ffde63';
-          c.lineWidth = 0.024;
+          c.lineWidth = 0.015;
           c.stroke();
           c.beginPath();
           c.moveTo(0.13, 0.12);
@@ -5528,7 +5564,6 @@ const Paint = (() => {
       c.restore();
     } else if (!castBehindGate) magic(dt);
     c.globalCompositeOperation = 'lighter';
-    if (chainFrame.size) chainFrame.clear();
     // Additive sparks of a common colour can share one path at each of eight
     // brightness levels. Keep their true sizes and trajectories. Reuse the linked
     // lists each frame and leave small bursts on the unquantised path.
@@ -5549,12 +5584,7 @@ const Paint = (() => {
     for (const p of particles) {
       p.life -= dt;
       if (p.life <= 0) {
-        if (p.spark && sparks.length < 360) sparks.push(p);
-        if (p.pooledArc) {
-          arcs--;
-          p.from = p.to = null;
-          bolts.push(p);
-        }
+        recycle(p);
         continue;
       }
       particles[live++] = p;
@@ -5658,9 +5688,12 @@ const Paint = (() => {
     }
   }
   function clear() {
+    for (const p of particles) recycle(p);
     particles.length = corpses.length = 0;
     arcs = 0;
-    chainFrame.clear();
+    activeArcs.clear();
+    impactColors.fill(null);
+    lastBoss = null;
     layerSize.fill(0);
     for (const row of layers) row.length = 0;
     cast = null;
