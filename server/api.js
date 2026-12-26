@@ -121,7 +121,7 @@ function api(store, origin) {
       if (url === '/api/shop/orders') {
         if (!id || data.player !== id) fail(401, 'login');
         limit('history:' + id, 45);
-        return send(200, store.shop.orderHistory(id, data.before ?? null));
+        return send(200, store.shop.orderHistory(id, data.before ?? null, data.status));
       }
       if (url === '/api/shop/limits') {
         if (!id || data.player !== id) fail(401, 'login');

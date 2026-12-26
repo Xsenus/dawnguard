@@ -252,6 +252,14 @@ test('invoice pages isolate players, hide provider references and keep their cur
   assert.equal(first.orders.length, 12);
   assert.ok(first.orders.every((o) => o.status === 'revoked' && !('ref' in o)));
   shop.checkout(db.profile(a), 'map');
+  const revoked = shop.orderHistory(a, null, 'revoked');
+  assert.deepEqual(revoked, first);
+  assert.equal(shop.orderHistory(a, revoked.next, 'revoked').orders.length, 3);
+  assert.equal(shop.orderHistory(a, null, 'pending').orders.length, 1);
+  assert.equal(shop.orderHistory(b, null, 'pending').orders.length, 0);
+  assert.equal(shop.orderHistory(a, null, 'paid').orders.length, 0);
+  for (const status of [true, 'cancelled', 0, []])
+    assert.throws(() => shop.orderHistory(a, null, status), { code: 'command' });
   const last = shop.orderHistory(a, first.next);
   assert.equal(last.orders.length, 3);
   assert.equal(last.next, null);

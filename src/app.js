@@ -440,7 +440,7 @@
         (purchase
           ? checkoutPaused()
             ? pauseMessage()
-            : '<label>Пауза в покупках<select name="lockDays"><option value="0">Без паузы</option><option value="1">На 24 часа</option><option value="7">На 7 дней</option></select></label>' +
+            : '<label>Пауза в покупках<select name="lockDays"><option value="0">Без паузы</option><option value="1">На 24 часа</option><option value="7">На 7 дней</option><option value="30">На 30 дней</option></select></label>' +
               (ad
                 ? '<p class="hint">На время паузы отключим рекламу бесплатно. Если она уже отключена дольше, сохраним срок.</p>'
                 : '') +
@@ -706,7 +706,7 @@
             (quietHere()
               ? '<span>' + quietLabel() + '</span>'
               : adSchedule() + btn('quietToday', 'Без рекламы на 24 часа · бесплатно', 'action trial')) +
-            '<small>Первая победа на уровнях 5, 15, 25 и далее даёт 15 минут без рекламы. На каждом 10-м уровне — час, на каждом 100-м — сутки.</small>' +
+            '<small>Первая победа на уровнях 5, 15, 25 и далее даёт 15 минут без рекламы. На каждом 10-м уровне — час, на каждом 100-м — сутки. Улучшите результат пройденного уровня и получите 10 минут без рекламы за каждую новую звезду.</small>' +
             (stars < World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
               ? '<small>До бесплатной паузы на неделю · ещё ' + (World.adWeekStars - stars) + ' ★</small>'
               : stars >= World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
@@ -735,11 +735,17 @@
         seller(),
     );
   }
-  function orderBook(before = null) {
+  const orderFilters = [
+    ['all', 'Все'],
+    ['pending', 'Ожидают'],
+    ['paid', 'Оплачены'],
+    ['revoked', 'Возвраты'],
+  ];
+  function orderBook(before = null, status = 'all') {
     const player = cloud.player?.id;
     if (!player) return;
     work(async () => {
-      const { orders, next } = await Cloud.request('shop/orders', { player, before });
+      const { orders, next } = await Cloud.request('shop/orders', { player, before, status });
       if (cloud.player?.id !== player || !['shop', 'orders'].includes(screen)) return;
       const date = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
       const cards = orders
@@ -775,10 +781,34 @@
           '<p class="hint">' +
           escapeHtml(cloud.player.name) +
           ' · время этого устройства</p>' +
-          (cards || '<p class="hint">Заказов пока нет</p>') +
+          '<div class="filter-kit order-filters" role="group" aria-label="Статус заказа">' +
+          orderFilters
+            .map(([value, label], i) =>
+              btn('orderFilter', label, '', 'data-id="' + i + '" aria-pressed="' + (value === status) + '"'),
+            )
+            .join('') +
+          '</div>' +
+          (cards ||
+            '<p class="hint" role="status">' +
+              (status === 'all' ? 'Заказов пока нет' : 'Нет заказов с таким статусом') +
+              '</p>') +
           '<div class="actions">' +
-          (before ? btn('orders', 'К последним', 'link') : '') +
-          (next ? btn('olderOrders', 'Более ранние', 'action trial', 'data-id="' + next + '"') : '') +
+          (before
+            ? btn(
+                'orderFilter',
+                'К последним',
+                'link',
+                'data-id="' + orderFilters.findIndex((f) => f[0] === status) + '"',
+              )
+            : '') +
+          (next
+            ? btn(
+                'olderOrders',
+                'Более ранние',
+                'action trial',
+                'data-filter="' + status + '" data-id="' + next + '"',
+              )
+            : '') +
           btn('restoreBuys', 'Проверить покупки и вернуться', 'action primary') +
           '</div>' +
           seller(),
@@ -3398,7 +3428,7 @@
       return;
     }
     const final = level === World.limit && a.won && !a.away;
-    const quietMinutes = World.victoryQuietMinutes(level, a.first);
+    const quietMinutes = World.victoryQuietMinutes(level, a.first, a.gainedStars);
     const earnedBreak = quietMinutes && commerce?.ad && !access('ads') && !a.away;
     if (earnedBreak && !cloud.player) {
       try {
@@ -3546,8 +3576,10 @@
           : '') +
         prize +
         (earnedBreak
-          ? '<p class="hint">Первая победа · без рекламы ' +
-            (quietMinutes === 15 ? '15 минут' : quietMinutes === 1440 ? '24 часа' : '1 час') +
+          ? '<p class="hint">' +
+            (a.first ? 'Первая победа' : 'Новые звёзды · +' + a.gainedStars + ' ★') +
+            ' · без рекламы ' +
+            (quietMinutes < 60 ? quietMinutes + ' минут' : quietMinutes === 1440 ? '24 часа' : '1 час') +
             '. Более долгая пауза сохраняется.</p>'
           : '') +
         (newHeart > 0
@@ -3630,8 +3662,11 @@
       case 'orders':
         orderBook();
         break;
+      case 'orderFilter':
+        orderBook(null, orderFilters[id][0]);
+        break;
       case 'olderOrders':
-        orderBook(id);
+        orderBook(id, node.dataset.filter);
         break;
       case 'restoreBuys':
         loadShop(true);
@@ -4110,8 +4145,10 @@
         if (practice) settlement = { won: false };
         else {
           const starsBefore = World.starsOf(save);
+          const stageBest = save.stars[level - 1] || 0;
           settlement = match.finish(save);
           settlement.starsBefore = starsBefore;
+          settlement.gainedStars = (save.stars[level - 1] || 0) - stageBest;
           settlement.perks = World.products.filter(
             ([sku, , , , goal]) =>
               goal > starsBefore &&

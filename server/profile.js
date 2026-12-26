@@ -259,7 +259,11 @@ function openProfiles(file, options = {}) {
       const s = result?.state ?? p.state;
       let checkpoint = p.checkpoint;
       if (kind === 'fight') {
-        if (result.won) shop.victory(id, s, run.n, run.n > p.state.stars.length);
+        if (result.won) {
+          // Only the difference between verified personal bests earns a replay break.
+          const prior = p.state.stars[run.n - 1] || 0;
+          shop.victory(id, s, run.n, run.n > p.state.stars.length, s.stars[run.n - 1] - prior);
+        }
         if (result.won && World.ranked(p.state)) {
           const best = sql('SELECT score FROM results WHERE player=? AND level=?').get(id, run.n);
           if (!best || best.score < result.score) {

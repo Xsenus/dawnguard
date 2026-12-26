@@ -3304,6 +3304,8 @@ body.low #modal {
 }
 .spend-summary div + div { border-left:1px solid #977b48; }
 .spend-summary b { display:block; font-size:21px; color:#ffe3a2; margin-top:5px; }
+.order-filters { flex-wrap:wrap; }
+.order-filters button { padding:8px 6px; min-height:40px; }
 .order-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

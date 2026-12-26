@@ -156,7 +156,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       (weekly !== undefined && typeof weekly !== 'boolean') ||
       (perOrder != null && (!Number.isSafeInteger(perOrder) || perOrder < 0 || perOrder > 9999)) ||
       typeof lockDay !== 'boolean' ||
-      ![0, 1, 7].includes(lockDays) ||
+      ![0, 1, 7, 30].includes(lockDays) ||
       (lockDay && lockDays !== 0) ||
       (budget !== null && (!Number.isSafeInteger(budget) || budget < 0 || budget > 9999))
     )
@@ -192,9 +192,9 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     return options(id);
   }
   // Count only verified campaign wins, in the same transaction as the reward.
-  function victory(id, state, level = 0, first = false) {
+  function victory(id, state, level = 0, first = false, gainedStars = 0) {
     if (!ad || World.access(state, rights(id), 'ads')) return;
-    const minutes = World.victoryQuietMinutes(level, first);
+    const minutes = World.victoryQuietMinutes(level, first, gainedStars);
     if (minutes) return extendQuiet(id, Date.now() + minutes * 60000);
     if (quietUntil(id) > Date.now()) return;
     query('INSERT INTO ad_pacing VALUES(?,1,0) ON CONFLICT(player) DO UPDATE SET wins=min(wins+1,?)').run(
@@ -630,11 +630,18 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       transition(query('SELECT * FROM orders WHERE invoice=? AND mode=?').get(invoice, ledger), 'revoked'),
     );
   }
-  function orderHistory(id, before = null) {
+  function orderHistory(id, before = null, status = 'all') {
+    if (!['all', 'paid', 'pending', 'revoked'].includes(status)) fail(400, 'command');
     if (before !== null && (!Number.isSafeInteger(before) || before < 1)) fail(400, 'command');
-    const rows = query(
-      'SELECT invoice,sku,price,status,created,updated FROM orders WHERE player=? AND mode=? AND invoice<? ORDER BY invoice DESC LIMIT 13',
-    ).all(id, ledger, before ?? Number.MAX_SAFE_INTEGER);
+    const cursor = before ?? Number.MAX_SAFE_INTEGER;
+    const select =
+      'SELECT invoice,sku,price,status,created,updated FROM orders WHERE player=? AND mode=? AND invoice<?';
+    const page = ' ORDER BY invoice DESC LIMIT 13';
+    // Filter in SQLite before slicing. Cursors stay stable when a new invoice is issued.
+    const rows =
+      status === 'all'
+        ? query(select + page).all(id, ledger, cursor)
+        : query(select + ' AND status=?' + page).all(id, ledger, cursor, status);
     const orders = rows.slice(0, 12);
     return { orders, next: rows.length > 12 ? orders.at(-1).invoice : null };
   }

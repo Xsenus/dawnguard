@@ -2679,9 +2679,12 @@ const World = (() => {
     stats.wins >= adWins(stars) &&
     now - stats.last >= adInterval(stars) &&
     (adDay(stats.last) !== adDay(now) || (stats.shown || 0) < dailyAds(stars, stats.oneAd));
-  // Use minutes to support a short break at the halfway point of each march.
-  const victoryQuietMinutes = (level, first) =>
-    bossQuietHours(level, first) * 60 || (first && level > 0 && level % 10 === 5 ? 15 : 0);
+  // A replay can improve an existing result by one or two stars only.
+  function victoryQuietMinutes(level, first, gainedStars = 0) {
+    if (level < 1 || level > limit) return 0;
+    if (!first) return gainedStars === 1 || gainedStars === 2 ? 10 * gainedStars : 0;
+    return bossQuietHours(level, first) * 60 || (level % 10 === 5 ? 15 : 0);
+  }
   // The campaign awards a break once, at the same time as the first-clear reward.
   const bossQuietHours = (level, first) =>
     first && level > 0 && level % 10 === 0 ? (level % 100 === 0 ? 24 : 1) : 0;

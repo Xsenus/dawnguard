@@ -221,3 +221,55 @@ test('a first win halfway to the next commander clears queued ads for 15 minutes
   db.shop.victory(player, s, 25, true);
   assert.equal(db.shop.quietUntil(player), long);
 });
+test('a verified star improvement clears queued ads once, unchanged personal best never extends the break', async (t) => {
+  const W = require('../src/world'),
+    Battle = require('../src/battle'),
+    Replay = require('../src/replay');
+  const { randomUUID } = require('node:crypto');
+  let now = Date.UTC(2026, 1, 7);
+  t.mock.method(Date, 'now', () => now);
+  const db = openProfiles(':memory:', { env: { DAWN_PAY_MODE: 'demo' } });
+  t.after(() => db.close());
+  const s = { ...W.fresh(), stars: [1], levels: W.upgrades.map((u) => u[3]) };
+  const player = db.register('Test', 'test', 'x', 'y', s);
+  for (let i = 0; i < 4; i++) db.shop.victory(player, s);
+  assert.ok(db.shop.due(player));
+  const win = async () => {
+    const { revision, state } = db.profile(player),
+      b = new Battle(1, state),
+      run = Replay.create(1, state, randomUUID());
+    while (b.status === 'battle' && run.steps < 7200) Replay.step(b, run, b.skill <= 0);
+    assert.equal(b.status, 'won');
+    return db.apply(player, { player, revision, id: run.id, type: 'fight', run });
+  };
+  const improved = await win();
+  assert.equal(improved.state.stars[0], 3);
+  assert.equal(improved.adDue, false);
+  const deadline = now + 1200000;
+  assert.equal(db.shop.quietUntil(player), deadline);
+  now += 60000;
+  await win();
+  assert.equal(db.shop.quietUntil(player), deadline);
+  now = deadline + 1;
+  assert.equal(db.shop.claim(player), null);
+  assert.equal(W.victoryQuietMinutes(3, false, 1), 10);
+  assert.equal(W.victoryQuietMinutes(3, false, 0), 0);
+  assert.equal(W.victoryQuietMinutes(3, true, 3), 0);
+  assert.equal(W.victoryQuietMinutes(5, true, 3), 15);
+});
+test('30 day purchase pause survives shorter requests, stops checkout and ads, and allows settlement', (t) => {
+  let now = Date.UTC(2026, 1, 7);
+  t.mock.method(Date, 'now', () => now);
+  const { id, shop, profile } = ledger(t);
+  const old = shop.checkout(profile, 'banners');
+  const until = now + 30 * 86400000;
+  const view = shop.configure(id, { ...settings, lockDays: 30 });
+  assert.equal(view.limits.lockedUntil, until);
+  assert.equal(view.quietUntil, until);
+  now += 86400000;
+  assert.equal(shop.configure(id, { ...settings, revision: 1, lockDays: 1 }).limits.lockedUntil, until);
+  assert.throws(() => shop.checkout(profile, 'banners'), { code: 'checkoutLocked' });
+  shop.demoConfirm(id, old.ref);
+  assert.ok(shop.rights(id).includes('banners'));
+  assert.equal(shop.quietUntil(id), until);
+});

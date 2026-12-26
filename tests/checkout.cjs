@@ -314,6 +314,12 @@ async function test() {
       await page.setViewportSize({ width: 375, height: 812 });
       await page.click('#paper [data-act=orders]');
       await page.waitForSelector('.order-row');
+      await page.click('[data-act=orderFilter][data-id="1"]');
+      await page.waitForSelector('[data-act=orderFilter][data-id="1"][aria-pressed=true]');
+      assert.match(await page.textContent('#paper'), /Нет заказов с таким статусом/);
+      await page.click('[data-act=orderFilter][data-id="2"]');
+      await page.waitForSelector('.order-row .order-paid');
+      assert.ok(await page.locator('#paper').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
       assert.match(await page.textContent('.order-row'), /Оплачен/);
       assert.ok((await page.textContent('.order-row')).includes('№ ' + InvId));
       if (process.env.SCREENSHOTS)
