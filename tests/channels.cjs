@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {chromium} = require('playwright');
+const World = require('../src/world');
+const Replay = require('../src/replay');
 const root = path.resolve(__dirname, '../dist/channels');
 const fake = () => {
   const signals = {};
@@ -55,10 +57,19 @@ const fake = () => {
   };
 };
 
-async function test(browser, channel, payments = false, offline = false) {
+async function test(browser, channel, payments = false, offline = false, recovery = false) {
   const folder = path.join(root, channel);
   const errors = [], bought = [], remote = {};
   let attempts = 0;
+  let lookupFailed = recovery;
+  if (recovery) {
+    const save = {...World.fresh(), hero:20, stars:[3,3], next:3};
+    const run = Replay.create(100, save, 'test-expedition-100');
+    run.steps = 15;
+    Replay.restore(run, save, undefined, ['map','heroes']);
+    remote.dawn_v1 = 'J' + JSON.stringify({v:1, ts:1, save:JSON.stringify(save), run:JSON.stringify(run)});
+    bought.push('heroes', 'map');
+  }
   async function open(mobile) {
     const page = await browser.newPage({viewport:mobile ? {width:390,height:844} : {width:1366,height:820}});
     page.setDefaultTimeout(9000);
@@ -68,7 +79,10 @@ async function test(browser, channel, payments = false, offline = false) {
       if (offline) throw Error('Quota');
       Object.assign(remote, data);
     });
-    await page.exposeFunction('readOrders', () => bought.map((productID) => ({productID})));
+    await page.exposeFunction('readOrders', () => {
+      if (lookupFailed) throw Error('No entitlement service');
+      return bought.map((productID) => ({productID}));
+    });
     await page.exposeFunction('makeOrder', (id) => {
       attempts++;
       if (id === 'map') bought.push(id);
@@ -98,6 +112,28 @@ async function test(browser, channel, payments = false, offline = false) {
     return page;
   }
   const page = await open(false);
+  if (recovery) {
+    const initial = remote.dawn_v1;
+    await page.getByRole('button',{name:'Выключить звук'}).click();
+    await page.waitForTimeout(420);
+    assert.equal(remote.dawn_v1, initial, 'failed purchase lookup must not replace the campaign');
+    lookupFailed = false;
+    await page.reload();
+    await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+    await page.getByRole('region',{name:'Бой'}).waitFor();
+    await page.waitForTimeout(520);
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await page.waitForTimeout(500);
+    assert.notEqual(remote.dawn_v1, initial, 'exit must capture and flush before the regular throttle');
+    const snapshot = JSON.parse(require('node:zlib').gunzipSync(Buffer.from(remote.dawn_v1.slice(1),'base64')));
+    assert.equal(JSON.parse(snapshot.run).n, 100);
+    assert.ok(JSON.parse(snapshot.run).steps > 15);
+    assert.equal(JSON.parse(snapshot.save).hero, 20);
+    await page.close();
+    assert.deepEqual(errors,[]);
+    console.log(channel,'inventory failure, expedition resume and exit checkpoint passed');
+    return;
+  }
   if (channel === 'yandex') {
     await page.locator('#links [data-act="shop"]').click();
     const buttons = page.locator('[data-act="platformBuy"]');
@@ -148,6 +184,7 @@ async function test(browser, channel, payments = false, offline = false) {
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.CHROMIUM});
   try {
+    await test(browser,'yandex',true,false,true);
     await test(browser,'yandex',true);
     await test(browser,'yandex',false,true);
     for (const channel of ['vk','ok','rustore','xsenplay']) await test(browser,channel);

@@ -108,11 +108,30 @@
     resumeRun = null;
     try {
       const data = storage().getItem(KEY);
-      save = data ? World.read(JSON.parse(data), portal?.rights) : World.fresh();
+      if (data) {
+        const parsed = JSON.parse(data);
+        try {
+          save = World.read(parsed, portal?.rights);
+        } catch (error) {
+          if (!portal) throw error;
+          // Unverified paid gear must neither unlock nor reset the campaign.
+          // Use free equipment in memory until the inventory can be checked.
+          save = World.read({
+            ...parsed, hero: 0, weapon: 0, engraving: 0, rune: 0, banner: 0, heart: 0,
+          }, portal.rights);
+          if (!portal.verified) throw error;
+        }
+      }
       resumeRun = JSON.parse(storage().getItem(guestRunKey) || 'null');
-      if (resumeRun && Replay.restore(resumeRun, save).status !== 'battle') resumeRun = null;
+      if (resumeRun && Replay.restore(resumeRun, save, undefined, portal?.rights).status !== 'battle')
+        resumeRun = null;
     } catch {
       resumeRun = null;
+      if (portal && !portal.verified) {
+        portal.protectedSave = true;
+        toast('Запись приостановлена. Проверьте покупки в лавке или перезапустите игру.');
+        return;
+      }
       toast('Проверьте локальное сохранение в настройках.');
     }
   }
@@ -939,7 +958,13 @@
       try {
         if (index === undefined) {
           await portal.restore();
-          save = World.read(save, rights());
+          if (portal.protectedSave) {
+            portal.protectedSave = false;
+            readGuest();
+            level = resumeRun?.n || save.next;
+            Paint.quality(save.quality);
+            refresh();
+          } else save = World.read(save, rights());
           toast('Покупки проверены.');
         } else {
           const sku = World.products[index]?.[0];
@@ -4468,6 +4493,7 @@
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && screen === 'battle') pause();
+    if (document.hidden) portal?.flush();
     syncMusic();
   });
   function loop(now) {
@@ -4561,7 +4587,10 @@
   }
   Paint.quality(save.quality);
   refresh();
-  window.addEventListener('pagehide', checkpoint);
+  window.addEventListener('pagehide', () => {
+    checkpoint();
+    portal?.flush();
+  });
   paintCloud();
   initCloud();
   portal?.ready((hidden) => {

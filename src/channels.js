@@ -3,7 +3,7 @@
 const DawnPortal = await (async function connect(channel) {
   const SAVE = 'dawn.guards.save.v1', RUN = SAVE + '.run';
   const ROOT = 'dawn_v1';
-  const portal = { hidden: false, rights: [], prices: new Map(), ads: false };
+  const portal = { hidden: false, rights: [], prices: new Map(), ads: false, protectedSave: false };
   let sdk, player, bridge, payments, owner = 'local', remote, current = '', generation = 0;
   let notify, active = false;
   const visible = (hidden) => {
@@ -34,16 +34,17 @@ const DawnPortal = await (async function connect(channel) {
   // query parameters, the purchase UI closing, or an unconfirmed order.
   const products = ['map', 'arms', 'heroes', 'banners', 'hearts'];
   async function restore() {
+    payments ??= await deadline(sdk.getPayments());
     const owned = await deadline(payments.getPurchases());
     if (!Array.isArray(owned)) throw Error('No purchase list');
     portal.rights = products.filter((id) => owned.some((item) => item.productID === id));
+    portal.verified = true;
   }
   async function connectPayments() {
     if (!dawnPurchases || !sdk?.getPayments) return;
+    portal.restore = restore;
     try {
-      payments = await deadline(sdk.getPayments());
       await restore();
-      portal.restore = restore;
       const catalog = await deadline(payments.getCatalog());
       for (const {id, price} of catalog) {
         if (products.includes(id) && typeof price === 'string' && price.trim()) portal.prices.set(id, price);
@@ -62,8 +63,8 @@ const DawnPortal = await (async function connect(channel) {
   }
   const call = (name, data, timeout) => deadline(bridge.send('VKWebApp' + name, data), timeout);
   function vkStorage() {
-    // Write a complete snapshot to the inactive slot, then switch one small
-    // pointer. Interrupted updates cannot mix a checkpoint with an older save.
+    // Publish a single value for small saves. Larger ones get immutable,
+    // per-write chunk names. Two clients can never write the same chunk.
     const chunk = 3000, max = 32;
     const key = (slot, i) => ROOT + '_' + slot + '_' + i;
     async function read(keys) {
@@ -75,26 +76,57 @@ const DawnPortal = await (async function connect(channel) {
       if ((await call('StorageSet', {key, value}))?.result !== true) throw Error('Storage rejected');
     }
     let pointer = '';
-    const head = async () => (await read([ROOT])).get(ROOT) || '';
+    const head = async () => {
+      const values = await read([ROOT]);
+      if (!values.has(ROOT)) throw Error('Missing pointer');
+      return values.get(ROOT) || '';
+    };
+    function keys(value) {
+      if (!value || /^[GJ]/.test(value)) return [];
+      const {slot, n} = JSON.parse(value);
+      // Numeric 0/1 are the original two slots from 1.30.1.
+      if ((!([0, 1].includes(slot)) && !/^[0-9a-f]{24}$/.test(slot)) ||
+          !Number.isInteger(n) || n < 1 || n > max) throw Error('Invalid slot');
+      return Array.from({length:n}, (_, i) => key(slot, i));
+    }
+    async function discard(names) {
+      for (const name of names) {
+        try { await write(name, ''); } catch { break; }
+      }
+    }
     return {
       async load() {
-        pointer = await head();
-        if (!pointer) return '';
-        const {slot, n} = JSON.parse(pointer);
-        if (![0, 1].includes(slot) || !Number.isInteger(n) || n < 1 || n > max) throw Error('Invalid slot');
-        const names = Array.from({length:n}, (_, i) => key(slot, i));
-        const parts = await read(names);
-        if (names.some((name) => !parts.get(name))) throw Error('Missing snapshot');
-        return names.map((name) => parts.get(name)).join('');
+        for (let attempt = 0; attempt < 3; attempt++) {
+          pointer = await head();
+          const names = keys(pointer);
+          if (!names.length) return pointer;
+          const parts = await read(names);
+          if ((await head()) !== pointer) continue;
+          if (names.some((name) => !parts.get(name))) throw Error('Missing snapshot');
+          return names.map((name) => parts.get(name)).join('');
+        }
+        throw Error('Save changed during read');
       },
       async save(value) {
-        const slot = pointer ? 1 - JSON.parse(pointer).slot : 0;
         const n = Math.ceil(value.length / chunk);
         if (n > max || (await head()) !== pointer) throw Error('Storage full or changed');
-        for (let i = 0; i < n; i++) await write(key(slot, i), value.slice(i * chunk, (i + 1) * chunk));
-        const next = JSON.stringify({slot, n, id:Date.now()});
+        const previous = keys(pointer);
+        let next = value;
+        if (n > 1) {
+          const slot = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) =>
+            b.toString(16).padStart(2, '0')).join('');
+          next = JSON.stringify({slot, n});
+          try {
+            for (let i = 0; i < n; i++) await write(key(slot, i), value.slice(i * chunk, (i + 1) * chunk));
+            if ((await head()) !== pointer) throw Error('Concurrent save');
+          } catch (error) {
+            void discard(keys(next));
+            throw error;
+          }
+        }
         await write(ROOT, next);
         pointer = next;
+        void discard(previous);
       },
     };
   }
@@ -193,52 +225,78 @@ const DawnPortal = await (async function connect(channel) {
       throw Error('Invalid save');
     return data;
   }
-  let timer, running = false, lastWrite = 0;
+  let timer, running = false, lastWrite = 0, urgent = false;
+  // Keep an exact base with the unacknowledged local state. A wall clock
+  // cannot say whether another device completed a battle after this one loaded.
+  let base = get('base');
+  function journal() {
+    put('pending', JSON.stringify({base, ...snapshot()}));
+  }
   function schedule() {
     if (timer || running || !remote || !generation) return;
     timer = setTimeout(flush, Math.max(240, lastWrite + 5000 - Date.now()));
   }
-  async function flush() {
+  async function flush(force = false) {
     clearTimeout(timer);
     timer = null;
-    if (running || !remote || !generation) return;
-    if (Date.now() - lastWrite < 5000) return schedule();
+    if (!remote || !generation || portal.protectedSave) return;
+    if (running) { urgent ||= force; return; }
+    if (!force && Date.now() - lastWrite < 5000) return schedule();
     running = true;
     lastWrite = Date.now();
     const revision = generation;
     try {
       const value = await pack(snapshot());
       await remote.save(value);
-      current = value;
+      current = base = value;
+      put('base', value);
       synced = true;
-      if (generation === revision) generation = 0;
+      if (generation === revision) {
+        generation = 0;
+        put('pending', null);
+      } else journal();
     } catch {
       // A timeout, conflict or quota error is not permission to replace remote data.
       remote = null;
       synced = false;
     } finally {
       running = false;
-      schedule();
+      if (urgent) {
+        urgent = false;
+        void flush(true);
+      } else schedule();
     }
   }
   if (remote) {
     try {
       current = await remote.load();
       const data = current ? await unpack(current) : null;
-      if (data && data.ts >= snapshot().ts) {
-        put(SAVE, data.save);
-        put(RUN, data.run);
-        put('ts', String(data.ts));
+      const pending = JSON.parse(get('pending') || 'null');
+      if (pending && pending.base === current) {
+        put(SAVE, pending.save);
+        put(RUN, pending.run);
+        generation++;
+      } else if (data || base) {
+        if (pending) put('recovery', JSON.stringify(pending));
+        put(SAVE, data?.save ?? null);
+        put(RUN, data?.run ?? null);
+        put('ts', String(data?.ts || 0));
+        put('pending', null);
       } else if (snapshot().ts) generation++;
+      base = current;
+      put('base', current);
+      if (generation) journal();
       synced = true;
       schedule();
     } catch { remote = null; }
   }
   const update = (key, value) => {
+    if (portal.protectedSave && (key === SAVE || key === RUN)) return;
     if (get(key) === value) return;
     put(key, value);
     if (key !== SAVE && key !== RUN) return;
     put('ts', String(Date.now()));
+    if (channel !== 'rustore') journal();
     generation++;
     schedule();
   };
@@ -247,9 +305,9 @@ const DawnPortal = await (async function connect(channel) {
     setItem: (key, value) => update(key, String(value)),
     removeItem: (key) => update(key, null),
   };
-  portal.status = () => synced ? 'Прогресс синхронизируется с площадкой.'
+  portal.status = () => portal.protectedSave ? 'Сохранение защищено. Проверьте покупки и перезапустите игру.'
+    : synced ? 'Прогресс синхронизируется с площадкой.'
     : local ? 'Прогресс хранится на этом устройстве.' : 'Хранилище недоступно. Прогресс останется только до выхода.';
-  window.addEventListener('pagehide', flush);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+  portal.flush = () => flush(true);
   return portal;
 })(dawnChannel);
