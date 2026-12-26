@@ -459,8 +459,7 @@ const Paint = (() => {
     const id = key * 16 + kind;
     const glint = kind >> 2;
     kind &= 3;
-    let halo = auras.data[id];
-    if (halo) return halo;
+    let halo;
     const edge = px / 4;
     const canvas =
       typeof OffscreenCanvas === 'function'
@@ -499,10 +498,14 @@ const Paint = (() => {
     if (s * ratio > 112) return tile(sheet, idx, x, y, s);
     const px = Math.max(8, Math.round((s * ratio) / 4) * 4);
     const key = (offsets[sheet] + idx) * 32 + (px >> 2);
-    let stamp = soldiers.data[key];
-    if (!stamp) stamp = makeSoldier(sheet, idx, px, key);
+    // A cached burning/frozen unit already contains its base frame. Keep the
+    // normal sprite out of the hot cache until we actually need it.
+    let stamp = aura ? auras.data[key * 16 + aura] : soldiers.data[key];
+    if (!stamp) {
+      stamp = soldiers.data[key] || makeSoldier(sheet, idx, px, key);
+      if (aura) stamp = auraStamp(stamp, px, key, aura);
+    }
     const pad = aura ? px / 4 : 0;
-    if (aura) stamp = auraStamp(stamp, px, key, aura);
     const tx = Math.round(x * ratio - px / 2) - pad,
       ty = Math.round(y * ratio - px) - pad;
     if (ratio === 1) c.drawImage(stamp, tx, ty);
@@ -760,13 +763,13 @@ const Paint = (() => {
     const h = Math.min(Math.max(54, u * 1.42), H * 0.17);
     // Both halves share the same drifting trail geometry.
     const trails = new Path2D();
-    for (const side of [-1, 1])
-      for (let j = 0; j < (economy ? 3 : 7); j++) {
-        const f = (j * 0.147 + b.time * 0.89) % 1;
-        const px = side * (w * 0.5 - 3 - Math.sin(j * 19 + b.time) * 4),
-          py = -h * f * 0.9;
-        trails.rect(px - 1, py - 1.6, 2, 3.2);
-      }
+    for (let j = 0; j < (economy ? 3 : 7); j++) {
+      const f = (j * 0.147 + b.time * 0.89) % 1;
+      const px = w * 0.5 - 3 - Math.sin(j * 19 + b.time) * 4,
+        py = -h * f * 0.9 - 1.6;
+      trails.rect(-px - 1, py, 2, 3.2);
+      trails.rect(px - 1, py, 2, 3.2);
+    }
     g.options.forEach((o, i) => {
       const x = W / 2 + (i === 0 ? -1 : 1) * r * 0.49;
       // Labels and palette stay fixed throughout a crossing. Cache them on the
@@ -1701,6 +1704,11 @@ const Paint = (() => {
       ring(v.x, v.y - 0.12, '#9bfff2', 2.4);
       burst(v.x, v.y - 0.1, '#a9ffe6', 38);
     }
+    if (event === 'unwind') {
+      burst(0, 0.41, '#ffe294', 30);
+      ring(0, 0.43, '#ffb83c', 3.65);
+    }
+    if (event === 'loop') burst(b.loopX, 0.78, '#93ffda', 16);
     if (event === 'rewind' || event === 'slash') {
       ring(b.x, 0.82, event === 'rewind' ? '#ffdc62' : '#6bffe1', 2.35);
       burst(b.x, 0.78, '#edffff', 19);

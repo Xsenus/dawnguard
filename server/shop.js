@@ -82,7 +82,20 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     player TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
     until_ms INTEGER NOT NULL
   ) STRICT;
-  PRAGMA user_version=7;
+  -- Keep the large record book out of the hot row that changes on every autosave.
+  -- Existing saves move atomically. The legacy NOT NULL column remains a placeholder.
+  CREATE TABLE IF NOT EXISTS campaigns(
+    player TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
+    state TEXT NOT NULL
+  ) STRICT;
+  ${
+    db.prepare('PRAGMA user_version').get().user_version < 8
+      ? `
+  INSERT INTO campaigns(player,state) SELECT id,state FROM players WHERE state<>'{}';
+  UPDATE players SET state='{}' WHERE state<>'{}';`
+      : ''
+  }
+  PRAGMA user_version=8;
   COMMIT;`);
   // Statements contain only static SQL. Bind values on each call, and keep each
   // cache local to its database handle (all reads finish before returning).
@@ -181,7 +194,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     query(
       'SELECT wins,last,COALESCE(shown,0) as shown, COALESCE(until_ms,0) AS until_ms,COALESCE(one_ad,0) AS oneAd FROM ad_pacing LEFT JOIN ad_daily USING(player) LEFT JOIN ad_quiet USING(player) LEFT JOIN shop_settings USING(player) WHERE player=?',
     ).get(id);
-  const savedState = (id) => JSON.parse(query('SELECT state FROM players WHERE id=?').get(id).state);
+  const savedState = (id) => JSON.parse(query('SELECT state FROM campaigns WHERE player=?').get(id).state);
   function due(id, state) {
     if (!ad || !id) return false;
     const stat = pacing(id);
@@ -194,7 +207,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   function canShow(id, state) {
     if (!ad) return false;
     if (!id) return true;
-    const profile = state || query('SELECT state FROM players WHERE id=?').get(id);
+    const profile = state || query('SELECT state FROM campaigns WHERE player=?').get(id);
     return !!profile && !World.access(state || JSON.parse(profile.state), rights(id), 'ads');
   }
   function claim(id) {
@@ -464,28 +477,33 @@ function setup(db, atomic, fail, { env = {}, origin }) {
     // notification or reversal never changes its expiration.
     if (status === 'paid' && ad && !['ads', 'journey'].includes(order.sku))
       extendQuiet(order.player, now + 7 * 86400000);
-    const player = query('SELECT state,checkpoint FROM players WHERE id=?').get(order.player);
+    if (status === 'paid') {
+      query('UPDATE players SET revision=revision+1,modified=? WHERE id=?').run(now, order.player);
+      return;
+    }
+    const player = query(
+      'SELECT c.state,checkpoint FROM players JOIN campaigns c ON c.player=id WHERE id=?',
+    ).get(order.player);
     const state = JSON.parse(player.state),
       checkpoint = JSON.parse(player.checkpoint);
     let cancel = false;
-    if (status === 'revoked') {
-      if (order.sku === 'banners' && !World.bannerOpen(state, rights(order.player), state.banner))
-        state.banner = 0;
-      if (['arms', 'heroes', 'guild', 'hearts'].includes(order.sku)) {
-        const sanitized = World.portable(state, rights(order.player));
-        cancel = ['hero', 'weapon', 'rune', 'engraving', 'heart'].some((k) => sanitized[k] !== state[k]);
-        Object.assign(state, sanitized);
-      }
-      if (
-        ['map', 'journey'].includes(order.sku) &&
-        checkpoint?.n > state.next &&
-        !World.access(state, rights(order.player), 'map')
-      )
-        cancel = true;
+    if (order.sku === 'banners' && !World.bannerOpen(state, rights(order.player), state.banner))
+      state.banner = 0;
+    if (['arms', 'heroes', 'guild', 'hearts'].includes(order.sku)) {
+      const sanitized = World.portable(state, rights(order.player));
+      cancel = ['hero', 'weapon', 'rune', 'engraving', 'heart'].some((k) => sanitized[k] !== state[k]);
+      Object.assign(state, sanitized);
     }
+    if (
+      ['map', 'journey'].includes(order.sku) &&
+      checkpoint?.n > state.next &&
+      !World.access(state, rights(order.player), 'map')
+    )
+      cancel = true;
+    query('UPDATE campaigns SET state=? WHERE player=?').run(JSON.stringify(state), order.player);
     query(
-      'UPDATE players SET revision=revision+1,modified=?,state=?,checkpoint=CASE WHEN ? THEN NULL ELSE checkpoint END WHERE id=?',
-    ).run(now, JSON.stringify(state), Number(cancel), order.player);
+      'UPDATE players SET revision=revision+1,modified=?,checkpoint=CASE WHEN ? THEN NULL ELSE checkpoint END WHERE id=?',
+    ).run(now, Number(cancel), order.player);
   }
   function demoConfirm(id, ref) {
     if (!demo) fail(404, 'route');

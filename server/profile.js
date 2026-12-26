@@ -14,7 +14,7 @@ function openProfiles(file, options = {}) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(file);
   db.exec('PRAGMA foreign_keys=ON;PRAGMA busy_timeout=3000;PRAGMA journal_mode=WAL;PRAGMA synchronous=FULL;');
-  if (db.prepare('PRAGMA user_version').get().user_version > 7)
+  if (db.prepare('PRAGMA user_version').get().user_version > 8)
     throw Error('Database schema newer than server');
   db.exec(`BEGIN IMMEDIATE;
  CREATE TABLE IF NOT EXISTS players(
@@ -72,7 +72,7 @@ function openProfiles(file, options = {}) {
   const find = (key) => sql('SELECT id,password,recovery FROM players WHERE folded=?').get(key);
   function profile(id) {
     const row = sql(
-      'SELECT id,name,revision,modified,score,victories,state,checkpoint FROM players WHERE id=?',
+      'SELECT id,name,revision,modified,score,victories,c.state,checkpoint FROM players JOIN campaigns c ON c.player=id WHERE id=?',
     ).get(id);
     if (!row) fail(401, 'login');
     const rights = shop.rights(id);
@@ -100,13 +100,16 @@ function openProfiles(file, options = {}) {
       if (state.gold > ceiling || state.kills > 100000000) fail(400, 'save');
     }
     const id = randomUUID();
-    if (
-      !sql(
-        'INSERT OR IGNORE INTO players(id,name,folded,password,recovery,state,modified) VALUES(?,?,?,?,?,?,?)',
-      ).run(id, name, folded, password, recovery, JSON.stringify(state), Date.now()).changes
-    )
-      fail(409, 'taken');
-    return id;
+    return atomic(() => {
+      if (
+        !sql(
+          'INSERT OR IGNORE INTO players(id,name,folded,password,recovery,state,modified) VALUES(?,?,?,?,?,?,?)',
+        ).run(id, name, folded, password, recovery, '{}', Date.now()).changes
+      )
+        fail(409, 'taken');
+      sql('INSERT INTO campaigns(player,state) VALUES(?,?)').run(id, JSON.stringify(state));
+      return id;
+    });
   }
   function recover(id, previous, password, recovery) {
     atomic(() => {
@@ -302,8 +305,8 @@ function openProfiles(file, options = {}) {
       } catch {
         fail(400, 'save');
       }
-      sql('UPDATE players SET state=?,checkpoint=?,revision=revision+1,modified=? WHERE id=?').run(
-        JSON.stringify(canonical),
+      sql('UPDATE campaigns SET state=? WHERE player=?').run(JSON.stringify(canonical), id);
+      sql('UPDATE players SET checkpoint=?,revision=revision+1,modified=? WHERE id=?').run(
         checkpoint ? JSON.stringify(checkpoint) : null,
         Date.now(),
         id,

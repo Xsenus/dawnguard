@@ -2442,6 +2442,7 @@
   }
   let lastHud = 0,
     frameTime = 0,
+    paintElapsed = 0,
     acc = 0;
   function canReplaceRun() {
     return (
@@ -2621,6 +2622,7 @@
     $('#loot').textContent = '';
     syncMusic();
     frameTime = performance.now();
+    paintElapsed = 0;
     acc = 0;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     hud();
@@ -3050,6 +3052,7 @@
     paused = false;
     hideModal();
     frameTime = performance.now();
+    paintElapsed = 0;
     syncMusic();
   }
   function results() {
@@ -3737,6 +3740,13 @@
     } else if (screen === 'battle' && match) {
       acc += elapsed;
       const dt = 1 / 60;
+      // Input and replays are fixed at 60 Hz. Keep sub-step time for the next visible
+      // frame instead of redrawing the same army on every 120/144 Hz callback.
+      paintElapsed += elapsed;
+      if (acc < dt && match.status === 'battle') {
+        requestAnimationFrame(loop);
+        return;
+      }
       while (acc >= dt && match.status === 'battle') {
         const dir =
           Number(pressed.has('KeyD') || pressed.has('ArrowRight')) -
@@ -3763,7 +3773,8 @@
         if (match.status === 'battle' && run.steps % 600 === 0) checkpoint();
         acc -= dt;
       }
-      Paint.paint(match, elapsed);
+      Paint.paint(match, paintElapsed);
+      paintElapsed = 0;
       if (match.status !== 'battle' || now - lastHud >= 32) {
         hud();
         lastHud = now;

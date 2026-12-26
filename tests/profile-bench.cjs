@@ -5,10 +5,14 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const previous = execFileSync('git', ['show', 'v1.19.0:server/profile.js'], { encoding: 'utf8' });
+// The historical shop initializes its own matching schema. Keep the simulation identical.
+const previousShop = execFileSync('git', ['show', 'v1.19.0:server/shop.js'], { encoding: 'utf8' });
+const oldShop = { exports: {} };
+const localRequire = require('node:module').createRequire(require.resolve('../server/profile'));
+require('node:vm').compileFunction(previousShop, ['module', 'require'])(oldShop, localRequire);
 const loaded = { exports: {} };
-require('node:vm').compileFunction(previous, ['module', 'require'])(
-  loaded,
-  require('node:module').createRequire(require.resolve('../server/profile')),
+require('node:vm').compileFunction(previous, ['module', 'require'])(loaded, (key) =>
+  key === './shop' ? oldShop.exports : localRequire(key),
 );
 const W = require('../src/world'),
   Replay = require('../src/replay');
@@ -21,6 +25,41 @@ for (let i = 1; i <= 7800; i++) {
 data.levels = W.upgrades.map((u) => u[3]);
 data.weapon = 55;
 const samples = [[], []];
+// The amount of WAL produced matters more than an in-memory UPDATE timing on low-end servers.
+async function logBytes(api) {
+  const fs = require('node:fs'),
+    path = require('node:path');
+  const folder = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'dawn-log-'));
+  const file = path.join(folder, 'db.sqlite');
+  const db = api.openProfiles(file);
+  try {
+    const player = db.register('Test', 'test', 'x', 'y', data);
+    const run = Replay.create(7800, db.profile(player).state, randomUUID());
+    run.v = 17;
+    const observer = new (require('node:sqlite').DatabaseSync)(file);
+    try {
+      observer.exec('PRAGMA wal_checkpoint(TRUNCATE); BEGIN; SELECT count(*) FROM players;');
+      for (let revision = 0; revision < 10; revision++) {
+        const result = await db.apply(player, {
+          player,
+          id: randomUUID(),
+          type: 'checkpoint',
+          ack: true,
+          revision,
+          run: { ...run, steps: 120 + revision * 12 },
+        });
+        assert.equal(result.revision, revision + 1);
+      }
+      assert.equal(db.profile(player).checkpoint.steps, 228);
+      return fs.statSync(file + '-wal').size;
+    } finally {
+      observer.close();
+    }
+  } finally {
+    db.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+}
 async function batch(index) {
   const db = (index ? require('../server/profile') : loaded.exports).openProfiles(':memory:');
   try {
@@ -54,6 +93,11 @@ async function batch(index) {
   }
 }
 (async () => {
+  console.log(
+    'SQLite WAL bytes for ten checkpoints, v1.19.0 and current',
+    await logBytes(loaded.exports),
+    await logBytes(require('../server/profile')),
+  );
   for (const index of [0, 1, 1, 0]) await batch(index);
   console.log(
     'Compact checkpoint on mature profile ms, v1.19.0 and current database path',

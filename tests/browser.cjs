@@ -35,10 +35,10 @@ async function main() {
         let cb,
           now = 0;
         window.requestAnimationFrame = (f) => (cb = f);
-        window.framesGame = (n) => {
+        window.framesGame = (n, ms = 83.334) => {
           now = Math.max(now, performance.now());
           for (let i = 0; i < n; i++) {
-            now += 83.334;
+            now += ms;
             cb(now);
           }
         };
@@ -304,7 +304,28 @@ async function main() {
     await a.p.locator('[data-act=inspectSeal][data-id="33"]').click();
     await a.click('train');
     await a.wait('#arena:not([hidden])');
-    await a.tick(18);
+    const counts = await a.p.evaluate(() => {
+      const ctx = document.querySelector('#field').getContext('2d');
+      const original = ctx.clearRect;
+      let calls = 0;
+      ctx.clearRect = function (...args) {
+        calls++;
+        return original.apply(this, args);
+      };
+      try {
+        const result = [];
+        for (const hz of [60, 120, 144]) {
+          calls = 0;
+          window.framesGame(hz / 2, 1000 / hz);
+          result.push(calls);
+        }
+        return result;
+      } finally {
+        ctx.clearRect = original;
+      }
+    });
+    console.log('Half-second paint counts at 60/120/144 Hz', counts);
+    for (const n of counts) assert.ok(n >= 28 && n <= 32);
     await a.snap('thread-gate');
     await a.p.setViewportSize({ width: 375, height: 812 });
     await a.tick(16);
