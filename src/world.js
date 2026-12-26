@@ -2354,47 +2354,66 @@ const World = (() => {
       rank: Math.floor((n - 1) / 5) + 1,
     };
   }
-  function army(l) {
+  // Keep the waiting army in contiguous arrays. The seed fixes the order of
+  // random draws. Coordinates and times stay double-precision for old replays.
+  function formation(l) {
     const rand = random(l.seed),
-      timeline = [];
+      count = l.count;
+    const time = new Float64Array(count),
+      lane = new Float64Array(count);
+    const types = new Uint8Array(count),
+      order = new Uint16Array(count);
     let sum = 0;
-    const rows = Math.ceil(l.count / (7 + Math.floor(Math.sqrt(l.n) / 8)));
-    for (let i = 0; i < l.count; i++) {
-      const row = Math.floor((i * rows) / l.count);
-      const first = Math.ceil((row * l.count) / rows),
-        last = Math.ceil(((row + 1) * l.count) / rows);
-      let type = rand() < 0.48 ? 0 : 1 + Math.floor(rand() * Math.min(8, Math.ceil(l.n / 2)));
-      if (l.mode === 1 && i % 4 === 0) type = 4;
-      if (l.mode === 2 && i % 5 === 0) type = 1;
-      if (l.mode === 5 && i % 7 === 0) type = 7;
-      if (l.mode === 7 && i % 6 === 0) type = 3;
+    const rows = Math.ceil(count / (7 + Math.floor(Math.sqrt(l.n) / 8)));
+    const kinds = Math.min(8, Math.ceil(l.n / 2));
+    for (let row = 0, first = 0; row < rows; row++) {
+      const last = Math.ceil(((row + 1) * count) / rows);
       const shape = (l.n + Math.floor(row / 3)) % 5;
-      const s = ((i - first + 0.5) / (last - first) - 0.5) * 1.8;
-      let x =
-        shape === 0
-          ? 0.52 * s + Math.sin(row * 0.85) * 0.41
-          : shape === 2
-            ? s * 0.52 + (row % 2 ? 0.42 : -0.42)
-            : s;
-      if (l.mode === 6) x = 0.35 * s + (row % 2 ? 0.54 : -0.54);
-      const t =
-        row < 2
-          ? -1.65 + row * 0.88 + rand() * 0.16
-          : 0.25 +
-            ((row - 2) / (rows - 3)) * (l.seconds - 0.25) +
-            (shape === 1 ? Math.abs(s) * 0.7 : shape === 3 ? (0.95 + s) * 0.38 : rand() * 0.28);
-      timeline.push({
-        id: i,
-        t,
-        x: clamp((row < 2 ? s + (row === 1 ? 0.06 : 0) : x) + (rand() - 0.5) * 0.06, -0.91, 0.91),
-        type,
-        life: troops[type][1],
-      });
-      sum += troops[type][1];
+      const offset = shape === 0 ? Math.sin(row * 0.85) * 0.41 : row % 2 ? 0.42 : -0.42;
+      const start = 0.25 + ((row - 2) / (rows - 3)) * (l.seconds - 0.25);
+      for (let i = first; i < last; i++) {
+        let type = rand() < 0.48 ? 0 : 1 + Math.floor(rand() * kinds);
+        if (l.mode === 1 && i % 4 === 0) type = 4;
+        if (l.mode === 2 && i % 5 === 0) type = 1;
+        if (l.mode === 5 && i % 7 === 0) type = 7;
+        if (l.mode === 7 && i % 6 === 0) type = 3;
+
+        const s = ((i - first + 0.5) / (last - first) - 0.5) * 1.8;
+        let x = shape === 0 ? 0.52 * s + offset : shape === 2 ? s * 0.52 + offset : s;
+        if (l.mode === 6) x = 0.35 * s + (row % 2 ? 0.54 : -0.54);
+        const t =
+          row < 2
+            ? -1.65 + row * 0.88 + rand() * 0.16
+            : start + (shape === 1 ? Math.abs(s) * 0.7 : shape === 3 ? (0.95 + s) * 0.38 : rand() * 0.28);
+        time[i] = t;
+        lane[i] = clamp((row < 2 ? s + (row === 1 ? 0.06 : 0) : x) + (rand() - 0.5) * 0.06, -0.91, 0.91);
+        types[i] = type;
+        sum += troops[type][1];
+        // Jitter can only overtake a few neighbouring ranks. Stable insertion
+        // preserves the ID tie-breaker without sorting thousands of objects.
+        let j = i;
+        while (j > 0 && time[order[j - 1]] > t) {
+          order[j] = order[j - 1];
+          j--;
+        }
+        order[j] = i;
+      }
+      first = last;
     }
-    // Preserve the rising health budget even when the unit composition changes.
-    for (const unit of timeline) unit.life *= (l.hp * l.count) / sum;
-    return timeline.sort((a, b) => a.t - b.t);
+    const factor = (l.hp * count) / sum;
+    const life = troops.map((spec) => spec[1] * factor);
+    return { order, types, lane, time, life };
+  }
+  // The public inspection API keeps its original array of spawn records.
+  function army(l) {
+    const { order, types, lane, time, life } = formation(l);
+    return Array.from(order, (id) => ({
+      id,
+      t: time[id],
+      x: lane[id],
+      type: types[id],
+      life: life[types[id]],
+    }));
   }
   // The rating is derived from the best clear on each level, never the number of retries.
   const ranks = [
@@ -2628,6 +2647,7 @@ const World = (() => {
     cost,
     stage,
     army,
+    formation,
     random,
     clamp,
     troops,

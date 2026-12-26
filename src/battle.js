@@ -5,7 +5,7 @@ const Battle = (({
   weaponFloor,
   clamp,
   stage,
-  army,
+  formation,
   random,
   weapons,
   heroes,
@@ -193,7 +193,7 @@ const Battle = (({
       this.wardUsed = false;
       this.hazardTimer = 8;
       this.hazardCount = 0;
-      this.schedule = army(l);
+      this.schedule = formation(l);
       this.gateIndex = 0;
       this.r = random(l.seed ^ 1736);
       this.emit = emit;
@@ -516,29 +516,36 @@ const Battle = (({
     }
     spawn() {
       const l = this.level;
-      while (this.next < l.count && this.schedule[this.next].t <= this.time + 0.32) {
-        const u = this.schedule[this.next];
-        // Once spawned, nothing reads the timeline entry again. Release its reference.
-        this.schedule[this.next++] = null;
-        this.units.push(
-          new Unit(
-            u.id,
-            u.type,
-            u.x,
-            u.t < 0 ? 0.045 - u.t * 0.109 : 0.02,
-            u.life,
-            l.speed * troops[u.type][2],
-            0.66 + this.r() * 0.7,
-            u.t,
-          ),
-        );
+      const plan = this.schedule;
+      if (plan) {
+        const horizon = this.time + 0.32;
+        while (this.next < l.count) {
+          const id = plan.order[this.next],
+            t = plan.time[id];
+          if (t > horizon) break;
+          const type = plan.types[id];
+          this.next++;
+          this.units.push(
+            new Unit(
+              id,
+              type,
+              plan.lane[id],
+              t < 0 ? 0.045 - t * 0.109 : 0.02,
+              plan.life[type],
+              l.speed * troops[type][2],
+              0.66 + this.r() * 0.7,
+              t,
+            ),
+          );
+        }
+        if (this.next === l.count) this.schedule = null;
       }
       if (this.next === l.count && !this.boss && this.time >= l.seconds + 1.6) this.spawnBoss();
     }
     startDrill() {
       this.units.length = 0;
       this.next = this.level.count;
-      this.schedule.length = 0;
+      this.schedule = null;
       this.choices = [];
       this.gate = null;
       this.nextBeacon = Infinity;

@@ -417,18 +417,41 @@ const Paint = (() => {
   };
   // Most soldiers occupy a small number of physical pixels. Cache one
   // antialiased raster per size band and draw it at native scale on the hot path.
-  const soldiers = new Map();
+  // Only infantry and escort use stamps. Direct indexing saves a Map lookup
+  // per draw. FIFO rings bound the number of live bitmaps after DPI changes.
+  function stampCache(capacity, slots) {
+    const data = new Array(slots);
+    const order = new Uint16Array(capacity);
+    let cursor = 0,
+      count = 0;
+    return {
+      data,
+      store(key, image) {
+        if (count === capacity) {
+          const id = order[cursor];
+          data[id].close?.();
+          data[id] = undefined;
+        } else count++;
+        order[cursor] = key;
+        cursor = (cursor + 1) % capacity;
+        data[key] = image;
+        return image;
+      },
+    };
+  }
+  const soldiers = stampCache(160, 32 * 32);
+
   // A burning or frozen troop uses the same depth order as the rest of the army.
   // Bake its coloured rim and halo into the size-band stamp to avoid changing
   // blend mode twice per soldier. Keep these larger stamps in their own bounded cache.
-  const auras = new Map();
+  const auras = stampCache(192, 32 * 32 * 16);
   function auraStamp(stamp, px, key, kind) {
     // Low two bits encode frost/fire. The next two select a bright or
     // fading impact, so hit glints stay at the correct depth in a crowd.
     const id = key * 16 + kind;
     const glint = kind >> 2;
     kind &= 3;
-    let halo = auras.get(id);
+    let halo = auras.data[id];
     if (halo) return halo;
     const edge = px / 4;
     const canvas =
@@ -462,19 +485,13 @@ const Paint = (() => {
       q.fillRect(0, 0, canvas.width, canvas.height);
     }
     halo = canvas.transferToImageBitmap?.() || canvas;
-    if (auras.size >= 192) {
-      const first = auras.keys().next().value;
-      auras.get(first).close?.();
-      auras.delete(first);
-    }
-    auras.set(id, halo);
-    return halo;
+    return auras.store(id, halo);
   }
   function soldier(sheet, idx, x, y, s, aura = 0) {
     if (s * ratio > 112) return tile(sheet, idx, x, y, s);
     const px = Math.max(8, Math.round((s * ratio) / 4) * 4);
-    const key = (offsets[sheet] + idx) * 128 + px;
-    let stamp = soldiers.get(key);
+    const key = (offsets[sheet] + idx) * 32 + (px >> 2);
+    let stamp = soldiers.data[key];
     if (!stamp) stamp = makeSoldier(sheet, idx, px, key);
     const pad = aura ? px / 4 : 0;
     if (aura) stamp = auraStamp(stamp, px, key, aura);
@@ -516,13 +533,7 @@ const Paint = (() => {
       px,
     );
     if (stamp.transferToImageBitmap) stamp = stamp.transferToImageBitmap();
-    if (soldiers.size >= 160) {
-      const first = soldiers.keys().next().value;
-      soldiers.get(first).close?.();
-      soldiers.delete(first);
-    }
-    soldiers.set(key, stamp);
-    return stamp;
+    return soldiers.store(key, stamp);
   }
   function tile(sheet, idx, x, y, s) {
     const i = images[sheet],
@@ -627,7 +638,7 @@ const Paint = (() => {
     c.lineTo(x2, y2);
     c.stroke();
   }
-  function light(x, y, r, col, amt = 0.72) {
+  function haloTexture(col) {
     // Reuse a 64-pixel light texture per colour for all projectiles and impacts.
     let sprite = lights.get(col);
     if (!sprite) {
@@ -641,6 +652,10 @@ const Paint = (() => {
       ctx.fillRect(0, 0, 64, 64);
       lights.set(col, sprite);
     }
+    return sprite;
+  }
+  function light(x, y, r, col, amt = 0.72) {
+    const sprite = haloTexture(col);
     const alpha = c.globalAlpha,
       operation = c.globalCompositeOperation;
     c.globalAlpha = Math.min(1, alpha * amt);
@@ -897,6 +912,7 @@ const Paint = (() => {
       (big ? 2.55 + 0.45 * l.tier : u.type === 8 || u.type === 5 ? 1.24 : u.type === 4 ? 0.75 : 0.96);
     const x = screenX(u.x, u.y),
       y = screenY(u.y);
+    if (!big && (x + s < 0 || x - s > W || y < -s * 0.35 || y - s * 1.5 > H)) return;
     const phase = still || u.freeze > 0 ? 0 : b.time * (u.type === 4 ? 16 : 10) + u.id * 7;
     const step = Math.abs(Math.sin(phase));
     const idx = big ? l.bossSprite : u.type ? u.type + 3 : Math.floor(phase * 0.68) % 4;
@@ -1055,9 +1071,9 @@ const Paint = (() => {
           ((i % cols) - (Math.min(cols, amount - row * cols) - 1) * 0.5 + (row % 2) * 0.12) * step * ratio;
         const y = (unit * (0.25 + row * 0.34) + Math.sin(i + frame * 0.5) * 1.5) * ratio + px;
         const index = (frame + i) & 3;
-        const key = index * 128 + px;
+        const key = index * 32 + (px >> 2);
         q.drawImage(
-          soldiers.get(key) || makeSoldier('guard', index, px, key),
+          soldiers.data[key] || makeSoldier('guard', index, px, key),
           Math.round(x - px * 0.5),
           Math.round(y - px),
         );
@@ -1323,7 +1339,8 @@ const Paint = (() => {
   };
   // Hide duplicate icons only when a volley converges. Keep individual trails on
   // approach. A fixed grid bounds the cost of the closest volleys on narrow screens.
-  const shotCells = new Uint8Array(128 * 128);
+  const shotCells = new Uint16Array(128 * 128);
+  let shotStamp = 0;
   // Dense volleys share nearby angles. Rasterise once per angle,
   // then blit each blade at native resolution. Leave the direction of its trail continuous.
   const blades = new Map();
@@ -1366,7 +1383,10 @@ const Paint = (() => {
   }
   function volley(b) {
     const dense = b.shots.length > 16;
-    if (dense) shotCells.fill(0);
+    if (dense && ++shotStamp > 65535) {
+      shotCells.fill(0);
+      shotStamp = 1;
+    }
     const cellSize = dense ? Math.max(8, unit * (economy ? 0.42 : 0.23), W / 127, H / 127) : 0;
     // Dense ranks share a trail colour. Submit one stroke per contiguous
     // colour run, then draw the icons above the trails. Reuse the projected
@@ -1384,8 +1404,8 @@ const Paint = (() => {
       const x = screenX(p.startX + (p.u.x - p.startX) * f, py),
         y = screenY(py) - unit * scale(py) * 0.48;
       const cell = ((y / cellSize) | 0) * 128 + ((x / cellSize) | 0);
-      if (shotCells[cell]) continue;
-      shotCells[cell] = 1;
+      if (shotCells[cell] === shotStamp) continue;
+      shotCells[cell] = shotStamp;
       const dx = x - screenX(p.u.x, p.u.y),
         dy = y - (screenY(p.u.y) - unit * 0.38);
       const k = length / (Math.sqrt(dx * dx + dy * dy) || 1);
@@ -1410,11 +1430,16 @@ const Paint = (() => {
     if (n && !economy) {
       c.save();
       c.globalCompositeOperation = 'lighter';
+      let color, glow, alpha;
+      const r = length * 0.8;
       for (let i = 0; i < n; i++) {
         const v = trails[i],
           p = v.p;
         if (p.origin === 'hero' && specials[p.kind]) {
-          light(v.x, v.y, length * 0.8, p.color, p.u.boss ? 0.16 : 0.34);
+          if (p.color !== color) glow = haloTexture((color = p.color));
+          const intensity = p.u.boss ? 0.16 : 0.34;
+          if (intensity !== alpha) c.globalAlpha = alpha = intensity;
+          c.drawImage(glow, v.x - r, v.y - r, 2 * r, 2 * r);
         }
       }
       c.restore();

@@ -5,7 +5,13 @@ const { execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 const tag = 'v1.18.0';
 if (process.argv[2] === '--sample') {
-  const W = require('../src/world');
+  const W = process.argv[3] === 'old' ? {} : require('../src/world');
+  if (process.argv[3] === 'old') {
+    const original = { exports: {} };
+    const world = execFileSync('git', ['show', tag + ':src/world.js'], { encoding: 'utf8' });
+    require('node:vm').compileFunction(world, ['module'])(original);
+    Object.assign(W, original.exports);
+  }
   const source =
     process.argv[3] === 'old'
       ? execFileSync('git', ['show', tag + ':src/battle.js'], { encoding: 'utf8' })
