@@ -2575,7 +2575,6 @@ const Battle = (({
       const slow = this.slowUntil > this.time ? 0.42 : 1;
       const infantryFast = this.iceTime <= 0 && dt <= 1 / 30,
         berserk = this.level.mode === 4;
-      let inReach = false;
       for (let i = 0; i < this.units.length; i++) {
         const u = this.units[i];
         if (
@@ -2598,10 +2597,7 @@ const Battle = (({
           }
           u.y += dt * u.speed * slow;
         } else this.fight(u, dt);
-        if (u.y >= this.range) inReach = true;
       }
-      // Between advancing the wave and picking targets, strikes only push enemies back.
-      return inReach || !!this.boss;
     }
     regionalWaves(dt) {
       // Give the player time to exit a wide wave before the next regional pattern.
@@ -2921,7 +2917,7 @@ const Battle = (({
         if (l.n > 150 && l.mode % 2) this.warn(this.x * 0.6, 0.29, 2.1, 18, null);
         this.waveTimer = (l.mode === 3 ? 4 : 6.7) - Math.min(1000, l.n) * 0.0019;
       }
-      const inReach = this.advanceUnits(dt);
+      this.advanceUnits(dt);
       if (this.threats.length) this.resolveThreats(dt);
       if (this.drops.length)
         retain(this.drops, (o) => {
@@ -2938,8 +2934,7 @@ const Battle = (({
         });
       if (this.shots.length) this.advanceShots(dt);
       // Targets stay alive and stationary from compaction through the last volley in this tick.
-      const firing =
-        (inReach && (this.shot <= dt || this.allyTimer <= dt)) || (this.rainCount && this.rainTimer <= dt);
+      const firing = this.shot <= dt || this.allyTimer <= dt || (this.rainCount && this.rainTimer <= dt);
       const candidates = this.inRange;
       let readyCount = 0;
       let active = false,
