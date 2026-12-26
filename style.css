@@ -3209,3 +3209,26 @@ body.low #modal {
 @media (max-height: 490px) {
   #arena.gate-message:not(.duel) #loot { top: 54%; }
 }
+.sprite.tempest,
+.face.tempest {
+  background-image: url('assets/tempest.webp');
+  background-size: 400% 400%;
+}
+.face.tempest {
+  border: 0;
+  box-shadow: none;
+  border-radius: 50%;
+}
+.ad-control small { display:block; margin-top:7px; color:#f5dc9a; }
+.ad-control button { margin:4px; }
+#paper .order-choice {
+  margin: 12px auto;
+  padding: 10px 12px;
+  max-width: 470px;
+  background: #0e2230;
+  border: 1px solid #6f653e;
+  border-radius: 9px;
+  font-size: 14px;
+  color: #ffe3a2;
+}
+.order-choice .link { display:block; margin:4px auto 0; white-space: normal; }

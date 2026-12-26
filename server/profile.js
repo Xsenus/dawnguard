@@ -133,8 +133,10 @@ function openProfiles(file, options = {}) {
     atomic(() => {
       if (!sql('SELECT id FROM players WHERE id=? AND password=?').get(id, password) || resolve(token) !== id)
         fail(401, 'login');
-      if (remove) sql('DELETE FROM players WHERE id=?').run(id);
-      else sql('DELETE FROM sessions WHERE player=? AND token<>?').run(id, token);
+      if (remove) {
+        resumeStates.delete(id);
+        sql('DELETE FROM players WHERE id=?').run(id);
+      } else sql('DELETE FROM sessions WHERE player=? AND token<>?').run(id, token);
     });
   }
   function leaderboard(id) {
@@ -152,6 +154,9 @@ function openProfiles(file, options = {}) {
       : null;
     return { top, place, me: me ? { name: me.name, score: me.score, victories: me.victories } : null };
   }
+  // Only short checkpoint replies can use this cache. Inventory, purchases and
+  // progress always bump the revision. Keep neither the record book nor the input log.
+  const resumeStates = new Map();
   async function apply(id, op) {
     if (op.player !== id) fail(409, 'account');
     if (typeof op.id !== 'string' || !/^[a-z0-9-]{16,64}$/.test(op.id) || !Number.isSafeInteger(op.revision))
@@ -159,9 +164,13 @@ function openProfiles(file, options = {}) {
     const kind = op.type,
       run = op.run;
     function inspect() {
-      const p = profile(id);
       const seen = sql('SELECT revision FROM commands WHERE player=? AND id=?').get(id, op.id);
-      if (seen) return { ...p, duplicate: true, applied: seen.revision };
+      if (seen) return { ...profile(id), duplicate: true, applied: seen.revision };
+      if (kind === 'checkpoint' && op.ack === true) {
+        const cached = resumeStates.get(id);
+        if (cached?.revision === op.revision && revision(id)?.revision === op.revision) return cached;
+      }
+      const p = profile(id);
       if (p.revision !== op.revision) fail(409, 'changed');
       return p;
     }
@@ -203,7 +212,18 @@ function openProfiles(file, options = {}) {
         sql('INSERT INTO commands VALUES(?,?,?)').run(id, op.id, current.revision + 1);
         // Opt-outs and ad claims can change without a profile revision.
         const adDue = !World.access(snapshot.state, snapshot.rights, 'ads') && shop.due(id, snapshot.state);
-        return { ...snapshot, checkpoint, modified, revision: current.revision + 1, adDue };
+        const result = { id, modified, revision: current.revision + 1, adDue };
+        if (op.ack === true) {
+          if (resumeStates.size >= 64) resumeStates.delete(resumeStates.keys().next().value);
+          resumeStates.set(id, {
+            ...result,
+            rights: snapshot.rights,
+            state: { ...snapshot.state, records: {}, expeditions: {} },
+            checkpoint: { id: runId, steps },
+          });
+          return result;
+        }
+        return { ...snapshot, checkpoint, ...result };
       }
       const p = inspect();
       if (p.duplicate) return p;

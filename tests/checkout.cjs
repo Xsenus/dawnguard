@@ -69,6 +69,16 @@ async function test() {
       assert.ok(until - Date.now() > 86390000);
       await page.waitForSelector('.ad-control span');
       assert.ok((await (await page.request.get(root + '/api/shop')).json()).quietUntil > Date.now());
+      if (progress) {
+        const upgrade = page.waitForResponse((r) => r.url().endsWith('/api/ad/quiet'));
+        await page.click('[data-act=quietWeek]');
+        const active = await upgrade;
+        assert.equal(active.status(), 200);
+        assert.ok((await active.json()).until > Date.now() + 604790000);
+        await page.waitForSelector('[data-act=quietWeek]', { state: 'detached' });
+        if (process.env.SCREENSHOTS)
+          await page.screenshot({ path: process.env.SCREENSHOTS + '/week.jpg', quality: 90 });
+      }
     }
     const bundle = veteran || process.argv.includes('--bundle');
     const travel = process.argv.includes('--journey');
@@ -86,6 +96,11 @@ async function test() {
     else if (travel) await page.click('.journey [data-act=order]');
     else if (bundle) await page.click('.guild [data-act=order]');
     else await page.click('[data-act=order][data-id="1"]');
+    if (sku === 'map' && !progress) {
+      assert.match(await page.textContent('.order-choice'), /40 ₽/);
+      if (process.env.SCREENSHOTS)
+        await page.screenshot({ path: process.env.SCREENSHOTS + '/compare.jpg', quality: 90 });
+    }
     const milestone = await page.textContent('.next-price');
     if (flags) assert.match(milestone, /20.*откроется бесплатно/);
     if (hearts) assert.match(milestone, /21.*23 ₽/);
@@ -123,6 +138,23 @@ async function test() {
     assert.deepEqual(await rights(), []);
     await page.getByText('Ожидает оплаты', { exact: false }).first().waitFor({ state: 'attached' });
     const { OutSum, InvId, Shp_order } = fields;
+    if (sku === 'map' && !progress) {
+      const player = (await (await page.request.get(root + '/api/me')).json()).profile.id;
+      for (const data of [
+        { player, sku, email: 'qa@example.org' },
+        { player, sku, email: 'qa@example.org', price, invoice: null },
+      ]) {
+        const stale = await page.request.post(root + '/api/checkout', { headers: { 'X-Dawn': '1' }, data });
+        assert.equal(stale.status(), 409);
+      }
+      await page.click('.offers [data-act=order][data-id="1"]');
+      await page.waitForSelector('#purchase');
+      assert.equal(await page.getAttribute('#purchase', 'data-invoice'), InvId);
+      if (process.env.SCREENSHOTS)
+        await page.screenshot({ path: process.env.SCREENSHOTS + '/pending.jpg', quality: 90 });
+      await page.click('[data-act=restoreBuys]');
+      await page.waitForSelector('.offers');
+    }
     const SignatureValue = createHash('sha256')
       .update([OutSum, InvId, env.DAWN_RK_TEST_PASSWORD2, 'Shp_order=' + Shp_order].join(':'))
       .digest('hex');

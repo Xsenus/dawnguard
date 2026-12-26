@@ -59,6 +59,10 @@ const Sound = (() => {
     asp: [11.225, 0.47],
     sundial: [17.516, 0.55],
     umbra: [16.11, 0.69],
+    surftip: [15.32, 0.64],
+    kiln: [16.11, 0.74],
+    sprig: [8.51, 0.5],
+    fulgur: [13.965, 0.62],
     fan: [18.25, 0.78],
     trident: [9.96, 0.97],
     glaive: [12.59, 0.66],
@@ -149,6 +153,10 @@ const Sound = (() => {
     'asp',
     'sundial',
     'umbra',
+    'surftip',
+    'kiln',
+    'sprig',
+    'fulgur',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -354,6 +362,10 @@ const Sound = (() => {
         asp: 1.72,
         sundial: 0.78,
         umbra: 0.7,
+        surftip: 0.91,
+        kiln: 0.62,
+        sprig: 1.35,
+        fulgur: 1.41,
         fan: 1.41,
         trident: 0.64,
         glaive: 1.43,
@@ -456,6 +468,10 @@ const Sound = (() => {
     asp: 0.13,
     sundial: 0.14,
     umbra: 0.15,
+    surftip: 0.14,
+    kiln: 0.18,
+    sprig: 0.13,
+    fulgur: 0.15,
     fan: 0.13,
     trident: 0.17,
     glaive: 0.15,
@@ -514,6 +530,9 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'pearl':
+        play('pick', 0.36, x, 0, 'pearl', v === 2 ? 1.52 : 1.12);
         break;
       case 'starCatch':
         play('bell', 0.43, v, 0.5, 'catch', 1.42);

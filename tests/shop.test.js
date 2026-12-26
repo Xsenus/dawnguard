@@ -94,7 +94,11 @@ test('demo checkout persists on the account and grants no free wins or ranking',
   const creds = { name: 'Мастер', password: randomUUID() };
   let { profile: p } = await call('register', creds);
   for (const sku of ['map', 'arms', 'ads']) {
-    const { ref } = await call('checkout', { player: p.id, sku });
+    const { ref } = await call('checkout', {
+      player: p.id,
+      sku,
+      price: { map: 199, arms: 149, ads: 40 }[sku],
+    });
     await call('demo', { player: p.id, ref });
   }
   cookie = '';
@@ -164,7 +168,7 @@ test('form callbacks, redirects and repeated notifications over HTTP', async (t)
     await fetch(root + 'checkout', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ player, sku: 'map', email: 'qa@example.org' }),
+      body: JSON.stringify({ player, sku: 'map', price: 199, email: 'qa@example.org' }),
     })
   ).json();
   const notify = (route, body) =>

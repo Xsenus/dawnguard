@@ -24,7 +24,7 @@ async function body(req) {
   let total = 0;
   for await (const chunk of req) {
     total += chunk.length;
-    if (total > 360000) fail(413, 'size');
+    if (total > Math.max(360000, World.saveBytes + 4096)) fail(413, 'size');
     chunks.push(chunk);
   }
   let value;
@@ -121,7 +121,7 @@ function api(store, origin) {
       if (url === '/api/ad/quiet') {
         if (!id || data.player !== id) fail(401, 'login');
         limit('ad:' + id, 15);
-        if (data.hours !== undefined && data.hours !== 24) fail(400, 'command');
+        if (data.hours !== undefined && data.hours !== 24 && data.hours !== 168) fail(400, 'command');
         return send(200, { until: store.shop.quiet(id, data.hours) });
       }
       if (url === '/api/ad') {
@@ -134,8 +134,15 @@ function api(store, origin) {
       if (url === '/api/checkout' || url === '/api/demo') {
         if (!id || data.player !== id) fail(401, 'login');
         limit('order:' + id, 15);
-        if (url === '/api/checkout')
-          return send(200, store.shop.checkout(store.profile(id), data.sku, data.email, data.price));
+        if (url === '/api/checkout') {
+          if (!Number.isSafeInteger(data.price) || data.price <= 0) fail(409, 'price');
+          if (data.invoice != null && (!Number.isSafeInteger(data.invoice) || data.invoice < 1))
+            fail(400, 'command');
+          return send(
+            200,
+            store.shop.checkout(store.profile(id), data.sku, data.email, data.price, data.invoice ?? null),
+          );
+        }
         store.shop.demoConfirm(id, data.ref);
         return send(200, { profile: store.profile(id) });
       }

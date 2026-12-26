@@ -1,7 +1,7 @@
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-const previous = execFileSync('git', ['show', 'v1.14.0:src/paint.js']);
+const previous = execFileSync('git', ['show', 'v1.15.0:src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -11,7 +11,7 @@ const server = createServer({ file: ':memory:', origin: '' });
       (require('node:fs').existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
     headless: true,
   });
-  const output = Array.from({ length: 7 }, () => [[], []]);
+  const output = Array.from({ length: 8 }, () => [[], []]);
   for (const i of [0, 1, 1, 0, 0, 1]) {
     const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     if (!i)
@@ -28,7 +28,7 @@ const server = createServer({ file: ':memory:', origin: '' });
       let seed = 4421;
       Math.random = () => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
       await Paint.ready;
-      await Paint.prepare(900, { next: 900, hero: 0, weapon: 14 });
+      await Paint.prepare(900, { next: 900, hero: 4, weapon: 62 });
       Paint.quality('high');
       const s = { ...World.fresh(), next: 900, levels: [80, 30, 25, 45, 10], weapon: 9 };
       const b = new Battle(900, s, undefined, 11);
@@ -43,8 +43,8 @@ const server = createServer({ file: ':memory:', origin: '' });
         x: ((n * 47) % 263) / 141 - 0.93,
       }));
       b.shots.length = 0;
-      const samples = Array.from({ length: 7 }, () => []);
-      for (const sparks of [0, 1, 2, 3, 4, 5, 6]) {
+      const samples = Array.from({ length: 8 }, () => []);
+      for (const sparks of [0, 1, 2, 3, 4, 5, 6, 7]) {
         Paint.clear();
         // A broad impact can light up several ranks in one frame.
         if (sparks >= 5) {
@@ -63,9 +63,9 @@ const server = createServer({ file: ':memory:', origin: '' });
             else u.dot = 5;
         }
         // Seven tightly spaced ranks of twelve shots each, flying towards the central ogre.
-        if (sparks === 3) {
+        if (sparks === 3 || sparks === 7) {
           b.shots = Array.from({ length: 84 }, (_, j) => ({
-            kind: 'halo',
+            kind: sparks === 7 ? 'sundial' : 'halo',
             origin: 'hero',
             color: '#ffe195',
             u: b.units[22],
@@ -103,7 +103,7 @@ const server = createServer({ file: ':memory:', origin: '' });
       }
       return samples;
     });
-    for (const mode of [0, 1, 2, 3, 4, 5, 6]) output[mode][i].push(...result[mode]);
+    for (const mode of [0, 1, 2, 3, 4, 5, 6, 7]) output[mode][i].push(...result[mode]);
     await p.close();
   }
   for (const [mode, samples] of output.entries())
@@ -116,8 +116,9 @@ const server = createServer({ file: ':memory:', origin: '' });
         'Frozen and burning army',
         'Mass impact',
         'Six concurrent telegraphs',
+        'Aimed volley',
       ][mode],
-      'median paint time in ms, v1.14.0 and current build',
+      'median paint time in ms, v1.15.0 and current build',
       samples.map((arr) => {
         arr.sort((a, b) => a - b);
         return (arr[8] + arr[9]) / 2;

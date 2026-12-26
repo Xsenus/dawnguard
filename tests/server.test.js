@@ -191,15 +191,20 @@ test('compact checkpoint acknowledges late campaign without repeating the record
   const a = device();
   const guest = {
     ...World.fresh(),
-    stars: Array(6199).fill(3),
+    stars: Array(6599).fill(3),
     levels: World.upgrades.map((u) => u[3]),
-    weapon: 63,
-    hero: 55,
+    weapon: 67,
+    hero: 59,
+    expeditions: {},
     records: {},
   };
-  for (let n = 1; n <= 6199; n++) guest.records[n] = [World.baseScore(n, 3) + 100, 55, 63, 105000, n + 75];
+  for (let n = 1; n <= 6599; n++) {
+    guest.records[n] = [World.baseScore(n, 3) + 100, 59, 67, 1000000000, 10000000];
+    if (n > 1) guest.expeditions[n] = 3;
+  }
+  assert.ok(Buffer.byteLength(JSON.stringify(guest)) > 320000);
   const { profile: p } = await a('register', { name: 'Aurora', password: randomUUID(), guest });
-  const run = Replay.create(6200, p.state, randomUUID());
+  const run = Replay.create(6600, p.state, randomUUID());
   run.steps = 120;
   const cmd = op(p, { type: 'checkpoint', ack: true, run });
   const small = await a('sync', cmd);
@@ -215,4 +220,17 @@ test('compact checkpoint acknowledges late campaign without repeating the record
   const retry = await a('sync', cmd);
   assert.equal(retry.profile.duplicate, true);
   assert.equal(retry.profile.revision, revision);
+  assert.deepEqual(full.profile.state.expeditions, guest.expeditions);
+  assert.deepEqual(full.profile.state.records, guest.records);
+  const own = await a(
+    'sync',
+    op(full.profile, { type: 'checkpoint', ack: true, run: { ...run, steps: 240 } }),
+  );
+  assert.equal(own.ack.revision, revision + 1);
+  const next = await a('me');
+  assert.equal(next.profile.checkpoint.steps, 240);
+  await a('sync', op(next.profile, { type: 'checkpoint', ack: true, run }), 409);
+  await a('sync', op(next.profile, { type: 'discard' }));
+  await a('sync', op(next.profile, { type: 'checkpoint', ack: true, run: { ...run, steps: 360 } }), 409);
+  assert.equal((await a('me')).profile.checkpoint, null);
 });

@@ -94,14 +94,16 @@ function setup(db, atomic, fail, { env = {}, origin }) {
   function quiet(id, hours = 0) {
     return atomic(() => {
       const now = Date.now();
+      if (hours !== 0 && hours !== 24 && hours !== 168) fail(400, 'command');
+      if (hours === 168 && World.starsOf(savedState(id)) < World.adWeekStars) fail(409, 'locked');
       const until = Math.max(
         query('SELECT until_ms FROM ad_quiet WHERE player=?').get(id)?.until_ms || 0,
-        hours === 24 ? now + 86400000 : (World.adDay(now) + 1) * 86400000,
+        hours ? now + hours * 3600000 : (World.adDay(now) + 1) * 86400000,
       );
       query(
         'INSERT INTO ad_quiet VALUES(?,?) ON CONFLICT(player) DO UPDATE SET until_ms=excluded.until_ms',
       ).run(id, until);
-      // A player who has opted out starts a fresh interval tomorrow.
+      // A player who has opted out starts a fresh interval after the pause.
       query('UPDATE ad_pacing SET wins=0 WHERE player=?').run(id);
       return until;
     });
@@ -120,11 +122,11 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       World.dueAd(stat, Date.now(), World.starsOf(state || savedState(id)))
     );
   }
-  function canShow(id) {
+  function canShow(id, state) {
     if (!ad) return false;
     if (!id) return true;
-    const row = query('SELECT state FROM players WHERE id=?').get(id);
-    return !!row && !World.access(JSON.parse(row.state), rights(id), 'ads');
+    const profile = state || query('SELECT state FROM players WHERE id=?').get(id);
+    return !!profile && !World.access(state || JSON.parse(profile.state), rights(id), 'ads');
   }
   function claim(id) {
     if (!ad) return null;
@@ -298,7 +300,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       terms,
       privacy,
       history,
-      ad: canShow(id) ? ad : null,
+      ad: canShow(id, state) ? ad : null,
       products,
       upcoming: upcoming(id, state, products),
       adStats: id && ad ? pacing(id) || { wins: 0, last: 0, shown: 0 } : null,
@@ -320,7 +322,7 @@ function setup(db, atomic, fail, { env = {}, origin }) {
           (World.bundles[o.sku] || [o.sku]).some((p) => parts.includes(p))),
     );
   }
-  function checkout(profile, sku, email, expectedPrice) {
+  function checkout(profile, sku, email, expectedPrice, resumeInvoice) {
     const item = catalog(profile.id, profile.state).find((p) => p[0] === sku);
     if (!enabled || !item || ((sku === 'ads' || sku === 'journey') && !ad)) fail(400, 'unavailable');
     if (expectedPrice !== undefined && expectedPrice !== item[3]) fail(409, 'price');
@@ -337,6 +339,14 @@ function setup(db, atomic, fail, { env = {}, origin }) {
       const current = query('SELECT revision FROM players WHERE id=?').get(profile.id);
       if (!current || current.revision !== profile.revision) fail(409, 'changed');
       if (conflict(profile.id, sku)) fail(409, 'pending');
+      // A stale tab must review an invoice created by another device, even at the same price.
+      // Within this transaction, distinguish starting a new purchase from visibly resuming one.
+      if (resumeInvoice !== undefined) {
+        const previous = query(
+          "SELECT invoice FROM orders WHERE player=? AND sku=? AND mode=? AND status='pending'",
+        ).get(profile.id, sku, ledger);
+        if ((previous?.invoice ?? null) !== resumeInvoice) fail(409, 'pending');
+      }
       const now = Date.now();
       query(
         "INSERT OR IGNORE INTO orders(ref,player,sku,price,mode,status,created,updated) VALUES(?,?,?,?,?,'pending',?,?)",
