@@ -2845,6 +2845,20 @@ body.low #modal {
   width: auto;
   min-width: 125px;
 }
+@media (max-width: 610px) {
+  .flag-offer > .pennant {
+    grid-row: 1/4;
+  }
+  .flag-offer > .heart-icon {
+    max-width: 100%;
+  }
+  .flag-offer > .actions {
+    grid-column: 2;
+  }
+  .flag-offer .actions .action {
+    flex: 1 1 125px;
+  }
+}
 @media (min-width: 741px) {
   .offer.flag-offer {
     display: grid;
