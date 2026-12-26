@@ -1,6 +1,6 @@
-# Стражи Рассвета · паспорт выпуска 1.23.0
+# Стражи Рассвета · паспорт выпуска 1.24.0
 
-**26 декабря 2026 года · v1.23.0 · русская версия.** Подготовлен комплект для развёртывания сайта и автономная игра. Заявки в магазины и каталоги не отправлены.
+**26 декабря 2026 года · v1.24.0 · русская версия.** Подготовлен комплект для развёртывания сайта и автономная игра. Заявки в магазины и каталоги не отправлены.
 
 [Установка и резервирование](docs/publishing/web.md) · [Проверки и снимки](docs/publishing/qa/README.md) · [64 позиции комплекта](docs/publishing/inventory.tsv) · [Карточка игры](docs/publishing/card.md) · [Профиль и данные](docs/publishing/data.md) · [SHA-256](docs/publishing/SHA256SUMS)
 
@@ -31,9 +31,9 @@
 
 ## Сборка и передача
 
-1. Получите тег v1.23.0. С Node.js 24 LTS и Python 3 выполните `npm test`, `npm run test:replays`, `npm run balance`, `npm run test:routes`, `npm run test:unassisted`, `npm run test:arsenal`, `npm run test:astral`, `npm run test:solstice`, `npm run test:celestial`, `npm run test:aurora`, `npm run test:tempest`, `npm run test:jade`, `npm run test:meridian`, `npm run test:tides`, `npm run test:dream`, `npm run test:spire`, `npm run test:ember`, `npm run test:chronos`, `npm run test:formations`, `npm run test:dragon`, `npm run test:browser`, `npm run test:browser -- --weekly`, `npm run test:checkout`, `npm run package`. Для браузерного сценария см. [подготовку окружения](README.md#разработка).
+1. Получите тег v1.24.0. С Node.js 24 LTS и Python 3 выполните `npm test`, `npm run test:replays`, `npm run balance`, `npm run test:routes`, `npm run test:unassisted`, `npm run test:arsenal`, `npm run test:astral`, `npm run test:solstice`, `npm run test:celestial`, `npm run test:aurora`, `npm run test:tempest`, `npm run test:jade`, `npm run test:meridian`, `npm run test:tides`, `npm run test:dream`, `npm run test:spire`, `npm run test:ember`, `npm run test:chronos`, `npm run test:carillon`, `npm run test:collections`, `npm run test:formations`, `npm run test:dragon`, `npm run test:browser`, `npm run test:browser -- --weekly`, `npm run test:checkout`, `npm run package`. Для браузерного сценария см. [подготовку окружения](README.md#разработка).
 2. Сравните результаты с манифестом в Git командой `(cd dist && sha256sum -c ../docs/publishing/SHA256SUMS)`. При смене среды сжатия сверяйте и состав файлов. Зафиксируйте хеши именно выбранного кандидата после каждого изменения.
-3. Хостингу передайте **оба** архива из dist. В dawn-web-1.23.0.zip лежат клиент и ресурсы, в dawn-server-1.23.0.zip — закрытый код API и инструкция. Оба распаковываются вместе в приватную папку, как описано в [руководстве](docs/publishing/web.md). Сервер обслуживает сайт и API с одного адреса.
+3. Хостингу передайте **оба** архива из dist. В dawn-web-1.24.0.zip лежат клиент и ресурсы, в dawn-server-1.24.0.zip — закрытый код API и инструкция. Оба распаковываются вместе в приватную папку, как описано в [руководстве](docs/publishing/web.md). Сервер обслуживает сайт и API с одного адреса.
 4. Для личной игры без интернета достаточно Dawn.html. Полный репозиторий, служебные документы, базы, журналы, переменные окружения, ключи подписи и резервные копии исключите из загружаемых материалов.
 5. Закрепите публичный адрес, контакт поддержки и документы. Проверьте запуск без входа, вид карточки по ссылке, корректную картинку превью, синхронизацию, закрытие сессий, восстановление и возврат версии. Порядок отката описан в руководстве. Запишите итог, дату, выбранный хеш и статус отдельно для каждого канала.
 
