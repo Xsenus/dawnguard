@@ -15,6 +15,14 @@ function meter() {
       this.bus = 0;
       window.peaks = [0, 0, 0, 0];
     }
+    async decodeAudioData(bytes) {
+      try {
+        return await super.decodeAudioData(bytes);
+      } catch (error) {
+        window.bankInterrupted = true;
+        throw error;
+      }
+    }
     createGain() {
       const gain = super.createGain(),
         index = this.bus++;
@@ -72,12 +80,21 @@ async function main() {
       await tap('close');
       await tap('resume');
     };
+    let requests = 0;
+    await page.route('**/assets/audio/realm.mp3', (route) =>
+      ++requests === 1
+        ? route.fulfill({ contentType: 'audio/mpeg', body: 'interrupted' })
+        : route.continue(),
+    );
     await page.goto('http://127.0.0.1:' + server.address().port);
     await page.waitForSelector('#profile:not([hidden])');
     await tap('weapons');
+    await page.waitForFunction(() => window.bankInterrupted);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await page.locator('#effectTier').selectOption({ index: 4 });
     await tap('audition');
     await page.waitForFunction(() => window.peaks[1] > 0.001);
+    assert.equal(requests, 2);
     await tap('close');
     await reset();
     await tap('start');
@@ -92,7 +109,7 @@ async function main() {
     await toggle();
     await page.waitForFunction(() => window.peaks.every((peak) => peak > 0.001));
     assert.deepEqual(errors, []);
-    console.log('Mobile audition, music, FX, UI and ambience active. Pause, mute and resume OK.');
+    console.log('Bank recovery, mobile audition, music, FX, UI and ambience active. Pause, mute and resume OK.');
   } finally {
     await browser?.close();
     server.close();

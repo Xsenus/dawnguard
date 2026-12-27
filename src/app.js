@@ -2165,6 +2165,9 @@
     );
   }
   let initialized = false;
+  window.addEventListener('online', () => {
+    if (initialized) Sound.init(true);
+  });
   function enableAudio() {
     initialized = true;
     Sound.init();
@@ -4716,6 +4719,7 @@
   }
   el.field.addEventListener('pointerdown', (e) => {
     if (screen !== 'battle' || steering !== null) return;
+    if (initialized) Sound.init();
     if (isTouch(e)) steering = e.pointerId;
     if (e.isTrusted && !el.field.hasPointerCapture?.(e.pointerId)) {
       // A WebView may already have cancelled a contact while gaining focus.

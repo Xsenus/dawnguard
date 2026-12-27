@@ -9,7 +9,7 @@ const soundCode = fs.readFileSync(require.resolve('../src/sound'), 'utf8') + '\n
 const physics = fs.readFileSync(require.resolve('../src/battle'), 'utf8');
 
 // Each test has its own audio clock. No wall time or audio device needed.
-async function mixer(initial = 'army', beforeDecode) {
+async function mixer(initial = 'army', beforeDecode, network = {}) {
   const sources = [],
     active = new Set(),
     save = World.fresh();
@@ -82,12 +82,12 @@ async function mixer(initial = 'army', beforeDecode) {
     World,
     window: { AudioContext },
     document,
-    performance,
+    performance: network.performance || performance,
     Paint: { media: (key) => key },
     Audio: class {
       pause() {}
     },
-    fetch: async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(16) }),
+    fetch: network.fetch || (async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(16) })),
     setTimeout: () => 0,
     clearTimeout() {},
   });
@@ -281,4 +281,35 @@ test('last audition wins during decode, delayed tails cancel on navigation, hidd
   assert.equal(active.size, 0);
   sound.ui('resume');
   assert.equal(active.size, 1);
+});
+
+test('interrupted bank retries on reconnect or next gesture, with no request storm or stale cues', async () => {
+  for (const online of [true, false]) {
+    let count = 0,
+      time = 0;
+    const { sound, active, save } = await mixer('menu', (s, data) => s.preview('weapon', 1, data), {
+      performance: { now: () => time },
+      fetch: async () => {
+        if (++count === 1) throw Error('interrupted');
+        return { ok: true, arrayBuffer: async () => new ArrayBuffer(16) };
+      },
+    });
+    for (let i = 0; i < 10; i++) await sound.init();
+    assert.equal(count, 1);
+    if (!online) time = 2000;
+    await Promise.all([sound.init(online), sound.init(online)]);
+    assert.equal(count, 2);
+    assert.equal(active.size, 0);
+    sound.preview('hero', 2, save);
+    assert.equal(active.size, 2);
+  }
+});
+test('readiness and immediate taps have independent cues, airship follows its lane', async () => {
+  const { sound, sources } = await mixer();
+  const b = { x: 0.75, airX: -0.75 };
+  for (const event of ['arrival', 'airStrike', 'cargo']) sound.battle(event, 0, b);
+  assert.equal(sources.length, 4);
+  assert.ok(sources.every((node) => node.pan === b.airX * 0.62));
+  for (const event of ['drumReady', 'drum', 'dawnReady', 'ready']) sound.battle(event, 0, b);
+  assert.equal(sources.length, 8);
 });

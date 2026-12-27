@@ -292,6 +292,7 @@ const Sound = (() => {
     situation = '',
     loading,
     pending = 0,
+    retryAt = 0,
     failed = false,
     muted = true;
   const volume = (param, v, fade = 0.025) => param.setTargetAtTime(v, ctx.currentTime, fade);
@@ -303,13 +304,30 @@ const Sound = (() => {
       });
     return loading;
   }
-  function init() {
+  // Share one download across taps. A rejected fetch or decode must release
+  // both promises, since decodeAudioData also detaches the input buffer.
+  function decodeBank(reconnected) {
+    if (decoding || (!reconnected && performance.now() < retryAt)) return decoding;
+    decoding = load()
+      .then((a) => ctx.decodeAudioData(a))
+      .then((buf) => {
+        decoded = buf;
+        ambience();
+      })
+      .catch(() => {
+        loading = decoding = null;
+        retryAt = performance.now() + 1500;
+      });
+    return decoding;
+  }
+  function init(reconnected = false) {
+    if (failed) return;
     if (ctx) {
       if (ctx.state !== 'running') ctx.resume().catch(() => {});
-      return decoding;
+      return decodeBank(reconnected);
     }
     const Engine = window.AudioContext || window.webkitAudioContext;
-    if (!Engine || failed) return;
+    if (!Engine) return;
     try {
       ctx = new Engine({ latencyHint: 'interactive' });
       bus = ctx.createDynamicsCompressor();
@@ -336,16 +354,7 @@ const Sound = (() => {
         tracks[name] = { audio, fade, timer: 0 };
       }
       ctx.resume().catch(() => {});
-      decoding = load()
-        .then((a) => ctx.decodeAudioData(a))
-        .then((buf) => {
-          decoded = buf;
-          ambience();
-        })
-        .catch(() => {
-          failed = true;
-        });
-      return decoding;
+      return decodeBank(reconnected);
     } catch {
       failed = true;
     }
@@ -755,7 +764,7 @@ const Sound = (() => {
     const x = b.x;
     switch (k) {
       case 'dawnReady':
-        play('equip', 0.22, x, 0.9, 'ready', 1.25);
+        play('equip', 0.22, x, 0.9, 'dawnReady', 1.25);
         break;
       case 'dawn':
         play('arrows', 0.42, x, 0.4, 'dawn', 1.25);
@@ -780,14 +789,14 @@ const Sound = (() => {
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
         break;
       case 'arrival':
-        play('halo', 0.31, x, 0.1, 'ship', 1.25);
+        play('halo', 0.31, b.airX ?? x, 0.1, 'arrival', 1.25);
         break;
       case 'airStrike':
-        play('airgun', 0.48, x, 0.18, 'ship', 0.62);
-        play('trident', 0.33, x, 0.13, 'skyFire', 0.88);
+        play('airgun', 0.48, b.airX ?? x, 0.18, 'ship', 0.62);
+        play('trident', 0.33, b.airX ?? x, 0.13, 'skyFire', 0.88);
         break;
       case 'cargo':
-        play('moorhook', 0.31, x, 0.1, 'cargo', 1.36);
+        play('moorhook', 0.31, b.airX ?? x, 0.1, 'cargo', 1.36);
         break;
       case 'skyCast':
         play(['airgun', 'moorhook', 'arcprong', 'starwheel'][v - 116], 0.35, x, 0.2, 'spell', 1.12);
@@ -908,7 +917,7 @@ const Sound = (() => {
         );
         break;
       case 'drumReady':
-        play('stun', 0.28, x, 0.14, 'drum', 0.72);
+        play('stun', 0.28, x, 0.14, 'drumReady', 0.72);
         break;
       case 'downbeat':
         play('caldera', 0.5, x, 0.14, 'drum', 0.72);
