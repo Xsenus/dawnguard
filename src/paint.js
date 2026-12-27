@@ -2352,6 +2352,138 @@ const Paint = (() => {
       bolts.push(p);
     }
   }
+  // Render the same material that is heard on contact. Cache only the most
+  // recent colours, including allies and projectiles fired before a gate.
+  const contactArt = new Map();
+  function contactStamp(kind, colour, tier) {
+    const cached = contactArt.get(kind);
+    if (cached?.colour === colour && cached.tier === tier) return cached;
+    const material = World.material(kind);
+    const stamp = document.createElement('canvas');
+    stamp.width = stamp.height = 96;
+    const q = stamp.getContext('2d');
+    q.drawImage(haloTexture(colour), 0, 0, 96, 96);
+    q.translate(48, 48);
+    q.lineJoin = q.lineCap = 'round';
+    q.lineWidth = 2.8;
+    q.strokeStyle = q.fillStyle = colour;
+    const repeats = 4 + tier;
+    const step = (Math.PI * 2) / repeats;
+    for (let i = 0; i < repeats; i++) {
+      q.beginPath();
+      const long = i % 2 === 0;
+      const r = long ? 42 : 33;
+      if (material === 'ice') {
+        // Faceted shards with alternating lengths and a bright bevel.
+        q.moveTo(-6, -18);
+        q.lineTo(1, -r);
+        q.lineTo(7, -21);
+        q.lineTo(0, -7);
+        q.fill();
+        q.beginPath();
+        q.strokeStyle = '#e9ffff';
+        q.moveTo(0, -r + 6);
+        q.lineTo(2, -18);
+      } else if (material === 'chain') {
+        q.moveTo(0, -6);
+        q.lineTo(8, -24);
+        q.lineTo(-2, -22);
+        q.lineTo(7, -r);
+      } else if (material === 'venom') {
+        q.arc(0, -r + 7, long ? 5 : 3, 0, Math.PI * 2);
+        q.moveTo(5, -12);
+        q.quadraticCurveTo(-8, -18, 2, -22);
+      } else if (material === 'flame' || material === 'blast') {
+        const twist = material === 'flame' ? 16 : 0;
+        q.moveTo(-10, -9);
+        q.quadraticCurveTo(-6, -30, twist, -r);
+        q.quadraticCurveTo(3, -23, 12, -9);
+        q.fill();
+      } else if (material === 'halo' || material === 'stun') {
+        const radius = material === 'stun' ? 29 : 21;
+        q.arc(0, 0, radius, 0.1, step - 0.1);
+        q.moveTo(radius - 6, 0);
+        q.lineTo(39, 0);
+      } else if (material === 'moon' || material === 'bounce' || material === 'tide') {
+        const curl = material === 'moon' ? -1 : 1;
+        q.moveTo(0, -r);
+        q.quadraticCurveTo(23 * curl, -26, 16 * curl, -6);
+        if (material !== 'tide') {
+          q.quadraticCurveTo(13 * curl, -28, 0, -r);
+          q.fill();
+        }
+      } else if (material === 'rift') {
+        q.ellipse(0, 0, 12, r, 0, 0, Math.PI);
+      } else {
+        const w = material === 'forge' ? 7 : material === 'pierce' ? 4 : 2;
+        q.moveTo(-w, -10);
+        q.lineTo(w, -r);
+        q.lineTo(w, -19);
+        q.fill();
+      }
+      q.stroke();
+      q.rotate(step);
+    }
+    q.fillStyle = '#fffde3';
+    for (let j = 0; j < 4; j++) {
+      q.beginPath();
+      q.moveTo(-6, 0);
+      q.lineTo(0, j % 2 ? 11 : 19);
+      q.lineTo(6, 0);
+      q.fill();
+      q.rotate(Math.PI / 2);
+    }
+    const spin = material === 'moon' || material === 'bounce' || material === 'rift' || material === 'flame';
+    const heavy = material === 'blast' || material === 'stun' || material === 'ice';
+    const art = { stamp, colour, tier, spin, heavy };
+    if (contactArt.size >= 12 && !cached) contactArt.delete(contactArt.keys().next().value);
+    contactArt.set(kind, art);
+    return art;
+  }
+  // Snapshot coordinates, never the pooled projectile. One reserved slot
+  // lets a boss register a hit even during a wave of simultaneous deaths.
+  const contacts = [];
+  let activeHits = 0;
+  function contact(u, p, b) {
+    const limit = economy ? 6 : 20;
+    if (activeHits >= limit + (u.boss ? 1 : 0)) return;
+    const tier = b.previewTier ?? World.effectTier(b.level.n, b.base);
+    const hit = (contacts[activeHits++] ??= {});
+    hit.art = contactStamp(p.kind, p.color, tier);
+    hit.x = u.x;
+    hit.y = u.y;
+    hit.age = 0;
+    hit.life = (hit.art.heavy ? 0.2 : 0.16) + tier * 0.02;
+    hit.size = (u.boss ? 0.78 : hit.art.heavy ? 0.57 : 0.46) + tier * 0.085;
+    hit.height = u.boss ? 1.24 : 0.46;
+  }
+  function drawContacts(dt, still) {
+    let count = 0;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < activeHits; i++) {
+      const hit = contacts[i];
+      const age = (hit.age += dt) / hit.life;
+      if (age >= 1) continue;
+      // Swap expired records to the tail for reuse without allocations.
+      contacts[i] = contacts[count];
+      contacts[count++] = hit;
+      const depth = unit * scale(hit.y);
+      const x = screenX(hit.x, hit.y);
+      const y = screenY(hit.y) - depth * hit.height;
+      const r = depth * hit.size * (still ? 0.57 : 0.34 + age * (2 - age));
+      c.globalAlpha = (1 - age) * (still ? 0.44 : 0.94);
+      if (hit.art.spin && !economy && !still) {
+        c.save();
+        c.translate(x, y);
+        c.rotate(age * 1.65);
+        c.drawImage(hit.art.stamp, -r, -r, r * 2, r * 2);
+        c.restore();
+      } else c.drawImage(hit.art.stamp, x - r, y - r, r * 2, r * 2);
+    }
+    activeHits = count;
+    c.restore();
+  }
   const impactTimes = new Float64Array(64 * 48),
     impactColors = new Array(64 * 48);
   let lastBoss, lastSpark;
@@ -2514,39 +2646,22 @@ const Paint = (() => {
       const { p, u } = v;
       // Merge simultaneous hits on a large target into a single flash.
       if (u.boss) {
-        if (u === lastBoss && b.time - lastSpark < 0.065) return;
+        if (u === lastBoss && b.time - lastSpark < 0.1) return;
         lastBoss = u;
         lastSpark = b.time;
-      } else if (particles.length >= 100) {
+      } else {
         // Only merge same-colour flashes that overlap in space AND time.
         const col = Math.floor((u.x + 1) * 32),
           row = Math.floor(u.y * 48);
         if (col >= 0 && col < 64 && row >= 0 && row < 48) {
           const slot = row * 64 + col;
           if (impactColors[slot] === p.color && impactTimes[slot] > b.time) return;
-          impactTimes[slot] = b.time + 0.045;
+          impactTimes[slot] = b.time + (economy ? 0.16 : 0.11);
           impactColors[slot] = p.color;
         }
       }
-      if (
-        [
-          'ice',
-          'blast',
-          'stun',
-          'rift',
-          'flame',
-          'mortar',
-          'sickle',
-          'cannon',
-          'sabre',
-          'anchor',
-          'prism',
-          'luna',
-          'ember',
-        ].includes(p.kind)
-      )
-        ring(u.x, u.y, p.color, 0.74);
-      burst(u.x, u.y - 0.019, p.color, 3);
+      contact(u, p, b);
+      return;
     }
     if (event === 'shot') fireTime = b.time;
     if (event === 'lost') {
@@ -2557,9 +2672,10 @@ const Paint = (() => {
       const march = v.boss ? bossMarch : marches[v.type];
       const frozen = v.freeze > 0;
       const tint = frozen ? '#9be6ff' : v.dot > 0 ? '#ff7b32' : march.tint;
-      burst(v.x, v.y - 0.018, tint, 7);
       if (!reduced.matches) {
-        if (corpses.length >= (economy ? 8 : maxCorpses)) corpses.shift();
+        if (!v.boss) burst(v.x, v.y - 0.018, tint, 4);
+        // Preserve the leader during a simultaneous wipe of the remaining army.
+        if (corpses.length >= (economy ? 8 : maxCorpses)) corpses.splice(corpses[0].big ? 1 : 0, 1);
         corpses.push({
           x: v.x,
           y: v.y,
@@ -2567,6 +2683,9 @@ const Paint = (() => {
           big: v.boss,
           age: 0,
           life: march.fall,
+          rank: v.boss ? (b.previewTier ?? World.effectTier(b.level.n, b.base)) : 0,
+          crown: b.level.tier,
+          tint: v.boss ? World.weapons[b.weapon][5] : tint,
           // A frozen target settles in place, light troops tumble and a
           // troll falls under its own weight instead of flying sideways.
           inertia: frozen ? 0 : 0.32 / march.fall,
@@ -2609,9 +2728,9 @@ const Paint = (() => {
       burst(v.x, 0.84, '#ff5731', 15);
     }
     if (event === 'boss' || event === 'fall') shakes = 0.45;
-    if (event === 'fall') {
-      burst(v.x, v.y, '#ffcf6a', 80);
-      ring(v.x, v.y, '#fff2a3', 4);
+    if (event === 'fall' && !reduced.matches) {
+      burst(v.x, v.y, '#ffcf6a', 24);
+      ring(v.x, v.y, '#fff2a3', 2.4 + b.level.tier * 0.44);
     }
     if (event === 'pearl') {
       const col = v === 2 ? '#ffeb89' : '#6ffaff';
@@ -2629,10 +2748,18 @@ const Paint = (() => {
     if (event === 'crossbolt') burst(v * 0.43, 0.49, '#59f7ff', 18);
     if (event === 'skill') {
       cast = { age: 0, hero: b.hero, col: v[7], x: b.x };
-      shakes = 0.3;
-      for (let i = 0; i < 18; i++) burst(Math.random() * 1.7 - 0.85, Math.random() * 0.8, v[7], 7);
-      ring(b.x, 0.79, v[7], 9);
-      particles.push({ cover: true, life: 0.55, max: 0.55, col: v[7] });
+      if (!reduced.matches) {
+        const tier = b.previewTier ?? World.effectTier(b.level.n, b.base);
+        shakes = 0.15 + tier * 0.04;
+        // A fan of sparks leads from the caster up the bridge. Leave enemy
+        // warnings readable instead of flashing a full-screen colour wash.
+        const count = 5 + tier * 2;
+        for (let i = 0; i < count; i++) {
+          const t = i / (count - 1);
+          burst(b.x * 0.44 + (t - 0.5) * 1.02, 0.53 + 0.28 * Math.abs(t - 0.5), v[7], 5);
+        }
+        ring(b.x, 0.79, v[7], 3.2 + tier * 1.3);
+      }
     }
     if (!effects || reduced.matches) shakes = 0;
     if (particles.length > 460) {
@@ -2641,7 +2768,48 @@ const Paint = (() => {
       particles.splice(0, excess);
     }
   }
+  // The defeat sequence fits the existing 0.87 s results delay. Broken
+  // crown points rise, turn and fall away from the collapsing silhouette.
+  function brokenCrown(p, x, y, size, age) {
+    const t = Math.max(0, (age - 0.1) / 0.9);
+    const pulse = Math.sin(Math.PI * t);
+    const radius = size * (0.13 + t * (1.3 - t * 0.6));
+    const pieces = (economy ? 5 : 8) + p.rank + p.crown;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = pulse;
+    light(x, y, size * 0.73, p.tint, 0.62);
+    c.lineWidth = Math.max(1, size * 0.026 * (1 - t));
+    oval(x, y, radius, radius * 0.81, '#ffdc85', true);
+    for (let i = 0; i < pieces; i++) {
+      const angle = (i * Math.PI * 2) / pieces + p.tile * 0.31;
+      const d = radius * (i % 2 ? 0.85 : 1.16);
+      const px = x + d * Math.cos(angle);
+      const py = y + d * Math.sin(angle) * 0.76 + size * (t * t * 0.6 - t * 0.45);
+      const length = size * (0.1 + (i % 3) * 0.025) * (1 - t * 0.5);
+      c.save();
+      c.translate(px, py);
+      c.rotate(angle + t * (i % 2 ? 2 : -3));
+      c.fillStyle = i % 2 ? '#ffb537' : p.tint;
+      c.beginPath();
+      c.moveTo(-length, 0);
+      c.lineTo(0, -length * 0.39);
+      c.lineTo(length, 0);
+      c.lineTo(-length * 0.23, length * 0.32);
+      c.fill();
+      c.fillStyle = '#fff6cf';
+      c.beginPath();
+      c.moveTo(-length, 0);
+      c.lineTo(0, -length * 0.39);
+      c.lineTo(length, 0);
+      c.fill();
+      c.restore();
+    }
+    c.restore();
+  }
   function aftermath(dt) {
+    if (!corpses.length) return;
+    if (reduced.matches) corpses.length = 0;
     let write = 0;
     for (const p of corpses) {
       const age = (p.age += dt) / p.life;
@@ -2657,7 +2825,7 @@ const Paint = (() => {
       c.rotate(side * age * age * (p.big ? 0.88 : 1.55 * p.inertia));
       tile(p.sheet, p.tile, 0, 0, size * (1 - age * 0.2));
       c.restore();
-      if (p.big) light(x, y - size * 0.5, size * 1.2, '#ffb74c', Math.sin(age * Math.PI) * 0.67);
+      if (p.big) brokenCrown(p, x, y - size * 0.47, size, age);
     }
     corpses.length = write;
   }
@@ -7829,6 +7997,7 @@ const Paint = (() => {
     }
     const tier = b.previewTier ?? World.effectTier(b.level.n, b.base);
     if (b.shots.length) volley(b, tier, still);
+    if (activeHits && !b.boss) drawContacts(dt, still);
     for (const o of b.drops) pickup(o, still ? 0 : b.time);
     // Keep the boss in front of the spell lane and converging projectiles.
     // Keep the labels of an active choice readable throughout the cast.
@@ -7847,6 +8016,7 @@ const Paint = (() => {
     if (b.hero >= 36 && b.hero < 40) astralField(b);
     if (b.parryTime > 0 || b.parryWindow()) parryShield(b);
     if (b.boss?.hp > 0) enemy(b.boss, b, still);
+    if (activeHits && b.boss) drawContacts(dt, still);
     if (b.boss?.hp > 0 && (b.shatter > 0 || (b.canDawn() && b.interruptWindow()))) bossTarget(b);
     friends(b, tier);
     if (b.thread || b.loopFlash > 0) dreamThread(b);
@@ -7946,11 +8116,7 @@ const Paint = (() => {
       if (batchSparks) paintSparks(lastInk);
       lastInk = null;
       c.globalAlpha = k;
-      if (p.cover) {
-        c.globalAlpha = k * 0.32;
-        c.fillStyle = p.col;
-        c.fillRect(0, 0, W, H);
-      } else if (p.meteor) {
+      if (p.meteor) {
         const x = screenX(p.x, p.y),
           y = screenY(p.y) - unit * 0.23;
         line(x + unit * 2.7 * k, y - unit * 5.7 * k, x, y, p.col, unit * 0.29 * k);
@@ -8021,6 +8187,8 @@ const Paint = (() => {
     particles.length = corpses.length = 0;
     arcs = 0;
     activeArcs.clear();
+    activeHits = 0;
+    contacts.length = 0;
     impactColors.fill(null);
     lastBoss = null;
     layerSize.fill(0);
