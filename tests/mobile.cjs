@@ -152,6 +152,25 @@ async function run(browser, url, width, height) {
   assert.ok(run.moves.at(-1)[1] > 300000, 'new gesture after cancel');
   assert.equal(run.moves.filter((m) => m[2] & 1).length, 1, 'one cast while steering');
   await page.tap('[data-act=resume]');
+  // A cooldown covers a large patch of the field under the player's thumb.
+  // Resting on it should do nothing, but a drag out of it should steer.
+  assert.ok(await page.isDisabled('#cast'), 'skill on cooldown');
+  await send('Start', cast);
+  await send('Move', [cast[0] + 2, cast[1] + 2]);
+  await advance(2);
+  await send('End');
+  await page.tap('[data-act=pause]');
+  assert.deepEqual((await checkpoint()).moves, run.moves, 'cooldown tap must not jump the squad');
+  await page.tap('[data-act=resume]');
+  await send('Start', cast);
+  await send('Move', left);
+  await advance(3);
+  await send('End');
+  await page.tap('[data-act=pause]');
+  const slipped = await checkpoint();
+  assert.ok(slipped.moves.at(-1)[1] < -300000, 'drag from a cooldown steers');
+  assert.equal(slipped.moves.filter((m) => m[2] & 1).length, 1, 'no second cast from the cooldown');
+  await page.tap('[data-act=resume]');
   await send('Start', left);
   await send('Move', await center('[data-act=pause]'));
   await send('End');

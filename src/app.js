@@ -76,6 +76,7 @@
   const movementLabels = ['По касанию', 'Сдвиг', 'Быстрый сдвиг'];
   let movement = 0;
   let previousFingerX = null;
+  let cooldownX = null;
   let leftHand = false,
     largeButtons = false;
   function setLayout() {
@@ -4874,11 +4875,18 @@
   });
   // Keep the first steering contact until release. A second thumb can use
   // an ability without becoming the new movement target.
+  const instant = new Set([el.cast, el.wall, el.dawn, el.tide, el.air]);
   const isTouch = (e) => e.pointerType === 'touch' || e.pointerType === 'pen';
   function pointer(e) {
     if (screen !== 'battle') return;
     if (isTouch(e)) {
       if (e.pointerId !== steering) return;
+      // Waiting for a skill must not pull the squad sideways. Only a
+      // deliberate horizontal drag on a cooling-down control starts steering.
+      if (cooldownX !== null) {
+        if (Math.abs(e.clientX - cooldownX) < 7) return;
+        cooldownX = null;
+      }
       touch = true;
       lastTouch = performance.now();
       if (movement) {
@@ -4892,12 +4900,13 @@
     } else if (steering !== null || performance.now() - lastTouch < 350) return;
     match.move(Paint.aim(e.clientX));
   }
-  el.field.addEventListener('pointerdown', (e) => {
+  function beginSteering(e, cooldown) {
     if (screen !== 'battle' || steering !== null) return;
     if (initialized) Sound.init();
     if (isTouch(e)) {
       steering = e.pointerId;
-      previousFingerX = null;
+      previousFingerX = cooldownX = cooldown ? e.clientX : null;
+      lastTouch = performance.now();
     }
     if (e.isTrusted && !el.field.hasPointerCapture?.(e.pointerId)) {
       // A WebView may already have cancelled a contact while gaining focus.
@@ -4905,20 +4914,27 @@
         el.field.setPointerCapture?.(e.pointerId);
       } catch {}
     }
-    pointer(e);
-  });
-  el.field.addEventListener('pointermove', pointer);
+    if (!cooldown) pointer(e);
+  }
+  el.field.addEventListener('pointerdown', (e) => beginSteering(e, false));
+  // Capture before the disabled control can swallow the pointer. The field
+  // takes the drag even if the ability becomes available before release.
+  el.arena.addEventListener('pointerdown', (e) => {
+    if (isTouch(e) && instant.has(e.target.closest('button:disabled'))) beginSteering(e, true);
+  }, true);
+  el.arena.addEventListener('pointermove', (e) => {
+    if (e.target === el.field || e.pointerId === steering) pointer(e);
+  }, true);
   const release = (e) => {
     if (e.pointerId === steering) steering = null;
   };
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
-    el.field.addEventListener(name, release);
+    el.arena.addEventListener(name, release, true);
 
   // A mobile browser can synthesize a click on the pause dialog after the
   // field has become inert, even if it delivered pointerup to the canvas.
   // Stop compatibility mouse events at their source. Keep scrolling and
   // native clicks everywhere else, including the pause and sound buttons.
-  const instant = new Set([el.cast, el.wall, el.dawn, el.tide, el.air]);
   const preventTap = (e) => {
     if (e.cancelable) e.preventDefault();
   };
@@ -5113,7 +5129,7 @@
         acc -= dt;
       }
       Sound.cues(match, soundHints);
-      Paint.paint(match, paintElapsed, steering !== null && save.tips);
+      Paint.paint(match, paintElapsed, steering !== null && cooldownX === null && save.tips);
       paintElapsed = 0;
       if (match.status !== 'battle' || now - lastHud >= 32) {
         hud();
