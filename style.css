@@ -592,6 +592,29 @@ h2 + .rule {
 .guidetext {
   text-align: left;
 }
+.lessons details {
+  border-top: 1px solid #9a83465e;
+}
+.lessons summary {
+  min-height: 44px;
+  padding: 12px 4px;
+  font: 16px/1.35 Golos, Arial;
+  color: #ffdf9c;
+}
+.lessons details[open] > summary {
+  color: #9ff5db;
+}
+.lessons details[open] {
+  border-top-color: #9ff5db7d;
+}
+#paper .lessons details p {
+  margin: 0 5px 14px;
+}
+#paper .version {
+  font-size: 13px;
+  color: #c3bb9d;
+  margin: 10px 0 0;
+}
 .maphead {
   margin: 0 auto 15px;
 }

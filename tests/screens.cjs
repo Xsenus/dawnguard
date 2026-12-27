@@ -48,8 +48,10 @@ function layout(insets) {
     Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
   const box = bounds(root);
   const outside = (rect) =>
-    rect.left < insets.left - 1 || rect.top < insets.top - 1 ||
-    rect.right > innerWidth - insets.right + 1 || rect.bottom > innerHeight - insets.bottom + 1;
+    rect.left < insets.left - 1 ||
+    rect.top < insets.top - 1 ||
+    rect.right > innerWidth - insets.right + 1 ||
+    rect.bottom > innerHeight - insets.bottom + 1;
   if (root === paper && outside(box)) issues.add(name(root) + ' leaves safe area');
   for (const list of items('.collection')) {
     if (list.scrollWidth > list.clientWidth + 1) issues.add(name(list) + ' horizontal scroll');
@@ -63,8 +65,7 @@ function layout(insets) {
     root !== paper || paper.matches('[data-screen=pause], [data-screen=results], [data-screen=training]');
   const check = (el) => {
     const rect = bounds(el);
-    if (rect.left < box.left - 1 || rect.right > box.right + 1)
-      issues.add(label(el) + ' leaves panel');
+    if (rect.left < box.left - 1 || rect.right > box.right + 1) issues.add(label(el) + ' leaves panel');
     // Circular spells place the caption outside their rim. Audit captions separately.
     if (!el.matches('#cast, #wall, #dawn') && el.scrollWidth > el.clientWidth + 2 && el.tagName === 'BUTTON')
       issues.add(label(el) + ' content too wide');
@@ -77,8 +78,10 @@ function layout(insets) {
     }
   };
   controls.forEach(check);
-  const display = root === paper ? '#modalTitle' :
-    '#coins,#stars,#battleInfo,#vitals,#bossHp,#streak,#maneuver,#hint,#loot,#squad,#cast small,#wall small,#dawn small';
+  const display =
+    root === paper
+      ? '#modalTitle'
+      : '#coins,#stars,#battleInfo,#vitals,#bossHp,#streak,#maneuver,#hint,#loot,#squad,#cast small,#wall small,#dawn small';
   const siblings = controls.concat(items(display));
   if (root.id === 'arena') {
     for (const el of siblings) if (outside(bounds(el))) issues.add(name(el) + ' leaves HUD');
@@ -102,7 +105,10 @@ function layout(insets) {
 async function audit(browser, origin, width, height, errors) {
   const label = width + 'x' + height;
   const page = await browser.newPage({
-    viewport: { width, height }, hasTouch: true, isMobile: true, reducedMotion: 'reduce',
+    viewport: { width, height },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'reduce',
   });
   page.setDefaultTimeout(15000);
   const insets = { left: 0, right: 0, top: 0, bottom: 0 };
@@ -132,8 +138,8 @@ async function audit(browser, origin, width, height, errors) {
   });
   const click = async (act, id) => {
     const target = (await page.isVisible('#paper')) ? '#paper' : '#game';
-    const selector = target + ' [data-act="' + act + '"]' +
-      (id === undefined ? '' : '[data-id="' + id + '"]') + ':visible';
+    const selector =
+      target + ' [data-act="' + act + '"]' + (id === undefined ? '' : '[data-id="' + id + '"]') + ':visible';
     await page.locator(selector).first().tap();
   };
   const wait = (selector) => page.waitForSelector(selector, { state: 'attached' });
@@ -171,12 +177,27 @@ async function audit(browser, origin, width, height, errors) {
     assert.equal(await page.locator('.fight').evaluate((el) => getComputedStyle(el).animationName), 'none');
     for (const act of ['settings', 'guide', 'ranks', 'map', 'heroes', 'weapons', 'forge', 'account']) {
       await view(act);
+      if (act === 'guide') {
+        const parts = page.locator('.lessons summary');
+        assert.equal(await parts.count(), 7);
+        for (let i = 0; i < 7; i++) {
+          await parts.nth(i).tap();
+          assert.equal(await page.locator('.lessons details[open]').count(), 1);
+          await capture('guide-' + i);
+        }
+      }
       if (act === 'settings') {
+        assert.equal(
+          await page.textContent('#paper .version'),
+          'Версия ' + require('../package.json').version,
+        );
         await page.locator('[data-key="shake"]').tap();
         await capture('settings-no-shake');
       }
       if (act === 'map') {
-        await page.locator('#regionJump').selectOption({ index: (await page.locator('#regionJump option').count()) - 1 });
+        await page
+          .locator('#regionJump')
+          .selectOption({ index: (await page.locator('#regionJump option').count()) - 1 });
         await capture('last-map');
         await view('front', 'current-map');
         await inView('#paper [data-act="start"]');
@@ -234,7 +255,11 @@ async function audit(browser, origin, width, height, errors) {
       }
       await click('close');
     }
-    for (const [id, name] of [[15, 'boss'], [31, 'tide'], [37, 'drum']]) {
+    for (const [id, name] of [
+      [15, 'boss'],
+      [31, 'tide'],
+      [37, 'drum'],
+    ]) {
       await click('weapons');
       await click('seals');
       await click('inspectSeal', id);
@@ -272,6 +297,9 @@ async function audit(browser, origin, width, height, errors) {
     await tick(22);
     await capture('battle');
     await view('pause');
+    await view('guide', 'battle-guide');
+    await click('close');
+    await inView('[data-act=resume]');
     await view('settings', 'battle-settings');
     await click('close');
     await click('resume');
@@ -333,11 +361,14 @@ async function audit(browser, origin, width, height, errors) {
     await capture('late-menu');
     for (const act of ['heroes', 'weapons']) {
       await view(act, 'late-' + act);
-      assert.ok(await page.locator('.collection .chosen').evaluate((el) => {
-        const card = el.getBoundingClientRect();
-        const list = el.parentElement.getBoundingClientRect();
-        return card.top >= list.top && card.bottom <= list.bottom;
-      }), label + ' ' + act + ' selected card not in list viewport');
+      assert.ok(
+        await page.locator('.collection .chosen').evaluate((el) => {
+          const card = el.getBoundingClientRect();
+          const list = el.parentElement.getBoundingClientRect();
+          return card.top >= list.top && card.bottom <= list.bottom;
+        }),
+        label + ' ' + act + ' selected card not in list viewport',
+      );
       await click('close');
     }
     await view('map', 'late-map');
@@ -364,9 +395,15 @@ async function main() {
   try {
     const origin = 'http://127.0.0.1:' + server.address().port;
     browser = await chromium.launch({
-      executablePath: process.env.CHROMIUM || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
+      executablePath:
+        process.env.CHROMIUM || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
     });
-    const phones = [[320, 568], [375, 812], [812, 375], [568, 320]];
+    const phones = [
+      [320, 568],
+      [375, 812],
+      [812, 375],
+      [568, 320],
+    ];
     await Promise.all(phones.map(([w, h]) => audit(browser, origin, w, h, errors)));
     assert.equal(errors.length, 0, errors.join('\n'));
   } finally {
