@@ -914,8 +914,41 @@ const Paint = (() => {
     }
     c.drawImage(stamp, (-284 * w) / 512, (-168 * h) / 144, (568 * w) / 512, (192 * h) / 144);
   }
+  // The gold wings frame the selected route. Reuse the same ornament
+  // above the squad after collection, without scaling the amount or label.
+  const wings = [];
+  function prizeWings(tier, x, y, d) {
+    let stamp = wings[tier];
+    if (!stamp) {
+      stamp = wings[tier] = document.createElement('canvas');
+      stamp.width = 224;
+      stamp.height = 96;
+      const q = stamp.getContext('2d');
+      q.translate(112, 48);
+      q.lineWidth = 3;
+      q.strokeStyle = '#583619';
+      const gold = q.createLinearGradient(0, -30, 0, 24);
+      gold.addColorStop(0, '#fffce4');
+      gold.addColorStop(0.45, '#ffdc7f');
+      gold.addColorStop(1, '#c87628');
+      q.fillStyle = gold;
+      for (let side = 0; side < 2; side++) {
+        q.scale(-1, 1);
+        for (let j = 0; j <= tier; j++) {
+          const y = 16 - j * 10, end = 50 + j * 14;
+          q.beginPath();
+          q.moveTo(20, y);
+          q.quadraticCurveTo(end - 18, y, end, y - 16);
+          q.quadraticCurveTo(end - 7, y + 9, 20, y + 11);
+          q.stroke();
+          q.fill();
+        }
+      }
+    }
+    c.drawImage(stamp, x - d * 1.167, y - d / 2, d * 2.334, d);
+  }
   const gateArt = new WeakMap();
-  function gate(g, b) {
+  function gate(g, b, tier) {
     // Keep both choices readable below the HUD from the moment the gate appears.
     const start = Math.min(0.35, Math.max(0.22, 145 / H));
     const depth = start + ((g.y - 0.035) * (0.785 - start)) / 0.75;
@@ -924,21 +957,15 @@ const Paint = (() => {
       u = Math.max(40, unit * scale(depth)),
       w = r * 0.91;
     const h = Math.min(Math.max(54, u * 1.42), H * 0.17);
-    // Both halves share the same drifting trail geometry.
-    const trails = reduced.matches ? null : new Path2D();
-    for (let j = 0; trails && j < (economy ? 3 : 7); j++) {
-      const f = (j * 0.147 + b.time * 0.89) % 1;
-      const px = w * 0.5 - 3 - Math.sin(j * 19 + b.time) * 4,
-        py = -h * f * 0.9 - 1.6;
-      trails.rect(-px - 1, py, 2, 3.2);
-      trails.rect(px - 1, py, 2, 3.2);
-    }
-    g.options.forEach((o, i) => {
+    const time = reduced.matches ? 0 : b.time;
+    const union = g.paired && b.atUnion();
+    for (let i = 0; i < g.options.length; i++) {
+      const o = g.options[i];
       const x = W / 2 + (i === 0 ? -1 : 1) * r * 0.49;
-      // Labels and palette stay fixed throughout a crossing. Cache them on the
-      // rendering side only so serialised commands and battle state stay small.
+      // Battle.charge mutates the same object on every third volley, even
+      // turning a loss into a gain. Refresh the value AND the palette.
       let art = gateArt.get(o);
-      if (!art) {
+      if (!art || art.kind !== o.kind || art.value !== o.v) {
         const [a, t] = Battle.label(o);
         const [lightCol, base] =
           o.kind === 'drain'
@@ -948,17 +975,30 @@ const Paint = (() => {
               : ['eagle', 'dwarf', 'rain', 'power'].includes(o.kind) || o.v === 100
                 ? ['#ffdf78', '#91551b']
                 : ['#7ffbff', '#046686'];
-        art = { a, t, base, lightCol };
+        art = { a, t, base, lightCol, kind: o.kind, value: o.v };
         gateArt.set(o, art);
       }
       const { a, t, base, lightCol } = art;
-      const lit = (g.paired && b.atUnion()) || (b.x >= 0 ? 1 : 0) === i;
+      const lit = union || (b.x >= 0 ? 1 : 0) === i;
       c.save();
       c.translate(x, y);
       gatePanel(w, h, base, lightCol, lit);
       line(-w / 2, -3, w / 2, -3, lightCol, 1);
-      c.fillStyle = '#fff7cd';
-      if (trails) c.fill(trails);
+      // Light flows down a penalty or arrow shower, up a positive gate.
+      if (time && !economy) {
+        const falling = o.kind === 'drain' || o.kind === 'rain';
+        const pace = o.kind === 'speed' ? 1.55 : o.kind === 'ward' ? 0.58 : 0.88;
+        c.fillStyle = '#fff7cd';
+        c.beginPath();
+        for (let j = 0; j < (lit ? 4 + tier : 3); j++) {
+          const f = (j * 0.277 + time * pace) % 1;
+          const px = w / 2 - 3 - Math.sin(j * 19 + time) * 3;
+          const py = -h * (falling ? 1 - f : f) * 0.83 - 4;
+          c.rect(-px - 1, py, 2, 3.2);
+          c.rect(px - 1, py, 2, 3.2);
+        }
+        c.fill();
+      }
       if (b.seals) {
         const center = (i ? 1 : -1) * r * (Battle.sealX - 0.49);
         const margin = Battle.sealRadius * r;
@@ -981,17 +1021,42 @@ const Paint = (() => {
         tile(weaponSheet(o.v), o.v >= 16 ? 8 + (o.v % 4) : o.v >= 12 ? o.v - 8 : o.v, 0, -h * 0.38, h * 0.55);
       else caption(a, 0, -h * 0.62, Math.min(h * 0.405, w * 0.27), w * 0.93);
       caption(t, 0, -h * 0.22, Math.max(12, Math.min(20, h * 0.21)), w * 0.88);
+      // Keep the emblem above the caption even on a narrow phone. The
+      // prominent gold pointer still marks the chosen side without colour.
+      const d = Math.min(42, h * 0.56, w * 0.36);
+      const cy = -h - d * (0.25 + (time && lit ? 0.06 * Math.sin(time * 5) : 0));
       if (lit) {
+        prizeWings(tier, 0, cy, d);
         c.beginPath();
-        c.moveTo(0, -h - 3);
-        c.lineTo(-8, -h - 14);
-        c.lineTo(8, -h - 14);
-        c.closePath();
-        c.fillStyle = '#ffdf85';
+        c.moveTo(0, cy + d * 0.54);
+        c.lineTo(-d * 0.25, cy + d * 0.24);
+        c.lineTo(d * 0.25, cy + d * 0.24);
+        c.fillStyle = '#ffe597';
         c.fill();
       }
+      const emblem = prizes[o.kind === 'weapon' ? 'power' : o.kind];
+      c.drawImage((emblem.stamp ??= prizeStamp(emblem)), -d / 2, cy - d / 2, d, d);
+      if (o.kind === 'add' || o.kind === 'drain') {
+        // Two pips fill before the third hit updates the printed value.
+        const pip = Math.min(4, w * 0.035);
+        c.translate(0, -h + pip * 1.6);
+        for (let j = 0; j < 2; j++) {
+          const x = (j ? 1 : -1) * Math.max(w * 0.29, d * 0.72);
+          c.fillStyle = j < o.charge ? '#fff5a8' : '#0b1528';
+          c.strokeStyle = '#ffdb76';
+          c.lineWidth = 1.2;
+          c.beginPath();
+          c.moveTo(x, -pip);
+          c.lineTo(x + pip, 0);
+          c.lineTo(x, pip);
+          c.lineTo(x - pip, 0);
+          c.closePath();
+          c.fill();
+          c.stroke();
+        }
+      }
       c.restore();
-    });
+    }
     if (g.drum) drumIcon(W / 2, y - h * 0.72, Math.min(h * 0.35, unit * 0.38), false);
     if (g.pact)
       for (const side of [-1, 1])
@@ -1747,26 +1812,29 @@ const Paint = (() => {
     lastLabel = '';
   document.fonts?.ready.then(() => (lastLabel = ''));
   const clampSize = World.clamp;
-  // Keep the pickup target centred on the collision point while the object
-  // moves inside its frame. Six static frames replace three paths and a blend
-  // switch per drop per frame. The animated eagle still uses all four cells.
+  // The target stays centred on the collision point. Bake a few poses on
+  // demand, including the painted sprite, so even six drops need just six blits.
   const loot = {
-    coin: { tint: '#ffcb53', cell: 12, rate: 5.2 },
-    heal: { tint: '#66f7aa', rate: 4.8 },
-    mage: { tint: '#ce99ff', cell: 4, rate: 4 },
-    eagle: { tint: '#ffed99', cell: 9, rate: 3.2 },
-    guard: { tint: '#84dfff', cell: 5, rate: 6 },
-    dwarf: { tint: '#ff9950', cell: 7, rate: 7.5 },
+    coin: { cell: 12, rate: 1.15 },
+    heal: { rate: 0.92 },
+    mage: { cell: 4, rate: 0.73 },
+    eagle: { rate: 2.25 },
+    guard: { cell: 5, rate: 0.84 },
+    dwarf: { cell: 7, rate: 1.28 },
   };
-  function lootFrame(tint, heal) {
-    const icon = document.createElement('canvas');
-    icon.width = icon.height = 144;
+  let glimmer;
+  function lootPose(kind, data, sheet, px, phase) {
+    const tint = prizes[kind][0];
+    const icon =
+      typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(px, px) : document.createElement('canvas');
+    if (icon.width !== px) icon.width = icon.height = px;
     const q = icon.getContext('2d');
+    q.scale(px / 144, px / 144);
     q.drawImage(haloTexture(tint), 0, 0, 144, 144);
     q.translate(72, 72);
     q.beginPath();
-    q.arc(0, 0, 43, 0, Math.PI * 2);
-    const edge = q.createLinearGradient(0, -43, 0, 43);
+    q.arc(0, 0, 44, 0, Math.PI * 2);
+    const edge = q.createLinearGradient(0, -44, 0, 44);
     edge.addColorStop(0, '#fffce1');
     edge.addColorStop(0.35, tint);
     edge.addColorStop(1, tint + 'aa');
@@ -1777,37 +1845,86 @@ const Paint = (() => {
     q.stroke();
     q.lineWidth = 2;
     q.beginPath();
-    q.arc(0, 0, 37, Math.PI * 1.15, Math.PI * 1.85);
+    q.arc(0, 0, 38, Math.PI * 1.15, Math.PI * 1.85);
     q.stroke();
-    if (heal) {
-      q.fillStyle = edge;
+    q.fillStyle = edge;
+    for (const sign of [-1, 1]) {
+      q.beginPath();
+      q.moveTo(sign * 41, 0);
+      q.lineTo(sign * 47, -9);
+      q.lineTo(sign * 54, 0);
+      q.lineTo(sign * 47, 9);
+      q.fill();
+    }
+
+    const a = phase * Math.PI * 2,
+      sin = Math.sin(a),
+      cos = Math.cos(a);
+    if (kind === 'heal') {
+      // Pulse inside the fixed ring, then let a second wave travel outwards.
+      q.lineWidth = 4;
+      q.globalAlpha = 1 - phase;
+      q.beginPath();
+      q.arc(0, 0, 45 + phase * 21, 0, Math.PI * 2);
+      q.stroke();
+      q.globalAlpha = 1;
+      const beat = 1 + 0.17 * cos;
+      q.scale(beat, beat);
       q.fillRect(-9, -26, 18, 52);
       q.fillRect(-26, -9, 52, 18);
+    } else {
+      const eagle = kind === 'eagle';
+      const cell = eagle ? 8 + Math.floor(phase * 4) : data.cell;
+      const w = sheet.width / 4, h = eagle ? (227 * sheet.height) / 1254 : w;
+      const width = eagle ? 78 : 65, height = width * h / w;
+      q.save();
+      if (kind === 'coin') q.scale(0.38 + 0.62 * Math.abs(cos), 1);
+      if (kind === 'mage') q.translate(0, -sin * 6);
+      if (eagle) q.translate(0, -cos * 5);
+      if (kind === 'guard') q.translate(-sin * 3, 0);
+      if (kind === 'dwarf') {
+        q.translate(0, -Math.max(0, sin) * 7);
+        q.rotate(sin * 0.21);
+      }
+      q.imageSmoothingQuality = 'high';
+      q.drawImage(
+        sheet, w * (cell % 4) + 2, w * (cell >> 2) + 2, w - 4, h - 4,
+        -width / 2, -height / 2, width, height,
+      );
+      q.restore();
+      q.fillStyle = '#fffce2';
+      if (kind === 'guard') {
+        // Moving reflection on the shield.
+        q.translate(-23 + phase * 24, 13 - phase * 31);
+        q.rotate(0.31);
+        q.scale(0.9, 1.5);
+      } else if (kind === 'dwarf') {
+        q.translate(25 + 10 * cos, 14 + sin * 14);
+        q.scale(1 - 0.44 * sin, 1 - 0.44 * sin);
+      } else if (eagle) q.translate(30 * cos, 37 - 8 * sin);
+      else if (kind === 'mage') q.translate(39 * cos, 29 * sin);
+      else q.translate(-23 * cos, -18 - 8 * sin);
+      glimmer ??= new Path2D('M0 -10 L2 -2 L8 0 L2 2 L0 10 L-2 2 L-8 0 L-2 -2 Z');
+      q.fill(glimmer);
     }
-    return icon;
+    return icon.transferToImageBitmap?.() || icon;
   }
   function pickup(o, time) {
-    const data = loot[o.kind],
-      x = screenX(o.x, o.y),
-      y = screenY(o.y),
-      heal = o.kind === 'heal';
-    const pulse = time ? Math.sin(time * data.rate + o.x * 2) : 0;
-    const s = unit * 0.61 * (heal ? 1 + pulse * 0.105 : 1);
-    const frame = (data.frame ??= lootFrame(data.tint, heal));
-    c.drawImage(frame, x - s, y - s, s * 2, s * 2);
-    if (heal) return;
-    if (o.kind === 'coin') {
-      c.save();
-      c.translate(x, y);
-      c.scale(1 - 0.46 * pulse * pulse, 1);
-      tile('relics', data.cell, 0, s * 0.46, s * 0.9);
-      c.restore();
-      return;
+    const kind = o.kind, data = loot[kind];
+    const sheet = kind === 'coin' ? images.relics : images.guard;
+    // Keep only one scale per kind. Mini and full atlases never share poses.
+    const px = economy ? 64 : unit * ratio <= 66 ? 80 : 112;
+    const count = economy ? 8 : 12;
+    if (data.px !== px || data.sheetWidth !== sheet.width) {
+      data.px = px;
+      data.sheetWidth = sheet.width;
+      data.poses = new Array(count);
     }
-    const flying = o.kind === 'eagle',
-      cell = flying && time ? 8 + (Math.floor(time * 9) % 4) : data.cell;
-    const bob = o.kind === 'mage' ? pulse * 0.075 : o.kind === 'guard' ? pulse * 0.026 : Math.abs(pulse) * 0.065;
-    tile('guard', cell, x, y + s * ((flying ? 0.36 : 0.46) - bob), s * (flying ? 1.02 : 0.9));
+    const cycle = time ? time * data.rate + o.x * 0.3 : 0;
+    const phase = Math.floor((cycle - Math.floor(cycle)) * count);
+    const frame = (data.poses[phase] ??= lootPose(kind, data, sheet, px, phase / count));
+    const s = unit * 0.61;
+    c.drawImage(frame, screenX(o.x, o.y) - s, screenY(o.y) - s, s * 2, s * 2);
   }
   // After a pickup, keep its shape legible above the squad even when the
   // player cannot hear the cue. A pair opens left and right in sound order.
@@ -1868,6 +1985,7 @@ const Paint = (() => {
     const weapon = v.kind === 'weapon';
     rewards.push({
       art: (art.stamp ??= prizeStamp(art)),
+      tier: b.previewTier ?? World.effectTier(b.level.n, b.base),
       kind: v.kind,
       x: b.x,
       side,
@@ -1907,6 +2025,7 @@ const Paint = (() => {
       c.globalAlpha = Math.min(1, 4 * (1 - t));
       c.translate(x, y);
       if (p.label) caption(p.label, 0, -size * 0.56, Math.max(13, size * 0.35), size * 1.4);
+      if (p.tier && !economy) prizeWings(p.tier, 0, 0, size * (0.74 + pulse * 0.14));
       c.rotate(angle);
       c.scale(w * zoom, zoom);
       c.drawImage(p.art, -size / 2, -size / 2, size, size);
@@ -8538,7 +8657,7 @@ const Paint = (() => {
     if (cast && (cast.age += dt * (b.shatter > 0 ? 3 : 1)) > 1.06) cast = null;
     const castBehindGate = b.gate && cast && cast.hero >= 44 && !b.boss;
     if (castBehindGate) magic();
-    if (b.gate) gate(b.gate, b);
+    if (b.gate) gate(b.gate, b, tier);
     if (b.hp <= 0) fallTime = Math.min(1, fallTime + dt / 0.6);
     if (b.dawnTime > 0 || b.canDawn()) dawnLane(b);
     if (b.echoLife > 0 || b.echoFlash > 0) echoLane(b);
