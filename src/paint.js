@@ -736,7 +736,7 @@ const Paint = (() => {
     }
     return auras.store(id, canvas.transferToImageBitmap?.() || canvas);
   }
-  function soldier(sheet, idx, x, y, s, aura = 0) {
+  function soldier(sheet, idx, x, y, s, aura = 0, pixels = false) {
     if (sheet === 'guard' && s * ratio > 112) return tile(sheet, idx, x, y, s);
     const px = Math.max(8, Math.round((s * ratio) / 4) * 4);
     const key = (offsets[sheet] + idx) * 32 + (px >> 2);
@@ -750,7 +750,7 @@ const Paint = (() => {
     }
     const tx = Math.round(x * ratio - px / 2) - pad,
       ty = Math.round(y * ratio - px) - pad;
-    if (ratio === 1) c.drawImage(stamp, tx, ty);
+    if (pixels || ratio === 1) c.drawImage(stamp, tx, ty);
     else c.drawImage(stamp, tx / ratio, ty / ratio, stamp.width / ratio, stamp.height / ratio);
   }
   function makeSoldier(sheet, idx, px, key) {
@@ -1560,7 +1560,7 @@ const Paint = (() => {
     }
     return art;
   }
-  function enemy(u, b, still) {
+  function enemy(u, b, still, pixels = false) {
     const big = u.boss,
       l = b.level;
     const s =
@@ -1579,15 +1579,15 @@ const Paint = (() => {
     // Normal troops use a single cached stamp. Avoid all boss, lighting and
     // animation setup below for the crowds that dominate late levels.
     // Use all 31 four-pixel size bands for large front-line creatures.
-    const compact = !big && s * ratio <= 124;
+    const compact = pixels || (!big && s * ratio <= 124);
     const elevation = Math.abs(step) * s * march.lift;
     const recoil = still ? 0 : Math.max(0, u.flash) * s;
     const foot = y - elevation - recoil * 0.92;
     if (compact) {
       const flash = !still && u.flash > 0 ? (u.flash > 0.035 ? 8 : 4) : 0;
-      soldier('horde', idx, sx, foot, s, aura | flash);
-      if (b.units.length <= (economy ? 10 : 24) && u.freeze <= 0) windup(u, b, idx, sx, foot, s, still);
-      if (u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
+      soldier('horde', idx, sx, foot, s, aura | flash, pixels);
+      if (!pixels && b.units.length <= (economy ? 10 : 24) && u.freeze <= 0) windup(u, b, idx, sx, foot, s, still);
+      if (u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s, pixels);
       return;
     }
     if (big) {
@@ -1634,37 +1634,20 @@ const Paint = (() => {
     if (!still && u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * 9);
     if (u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
   }
-  // One strip of 64 health fractions. Keep the same depth order as the
-  // unit so a far bar can never cover the face of a nearer enemy.
-  let healthStrip;
-  function healthBar(u, x, y, s) {
-    if (!healthStrip) {
-      const strip = (healthStrip = document.createElement('canvas'));
-      strip.width = 80;
-      strip.height = 64 * 16;
-      const q = strip.getContext('2d');
-      for (let hp = 1; hp < 64; hp++) {
-        const top = 16 * hp;
-        const low = hp <= 16;
-        q.fillStyle = '#1c0c18f5';
-        q.fillRect(2, top + 2, 76, 12);
-        q.fillStyle = low ? '#ff422c' : '#f57f3c';
-        const length = Math.max(3, Math.round(72 * hp / 64));
-        q.fillRect(4, top + 4, length, 8);
-        q.fillStyle = low ? '#ffe19f' : '#ffd283';
-        q.fillRect(4, top + 4, length, 2);
-        // Gold end caps mark a critical target even in monochrome.
-        if (low) {
-          q.fillRect(0, top, 4, 16);
-          q.fillRect(76, top, 4, 16);
-        }
-      }
-    }
-    const hp = Math.min(63, Math.max(1, Math.ceil((u.hp * 64) / u.max)));
-    const width = Math.round(s * 0.68 * ratio) / ratio;
-    c.drawImage(healthStrip, 0, hp * 16, 80, 16,
-      Math.round((x - width / 2) * ratio) / ratio, Math.round((y - s * 1.09) * ratio) / ratio,
-      width, Math.min(7, Math.max(5, s * 0.12)));
+  // Draw directly on the pixel grid in depth order. Preserve the final pixel
+  // of health. The rim becomes taller at 25%, even without colour.
+  function healthBar(u, x, y, s, pixels = false) {
+    const low = u.hp <= u.max * 0.25;
+    const w = Math.round(s * 0.64 * ratio);
+    const left = Math.round(x * ratio - w / 2);
+    const h = Math.round((low ? 5 : 4) * ratio);
+    const top = Math.round((y - s * 1.07) * ratio) - (low ? 1 : 0);
+    const tip = Math.max(1, Math.round((w - 2) * u.hp / u.max));
+    const k = pixels ? 1 : 1 / ratio;
+    c.fillStyle = '#1c0c18';
+    c.fillRect(left * k, top * k, w * k, h * k);
+    c.fillStyle = low ? '#ff422c' : '#f57f3c';
+    c.fillRect((left + 1) * k, (top + 1) * k, tip * k, (h - 2) * k);
   }
   // The escort moves as one formation. Batch its infantry into a transparent stamp,
   // redrawn only on an animation step, roster change, or canvas resize.
@@ -9416,16 +9399,23 @@ const Paint = (() => {
       if (slot > nearest) nearest = slot;
       layers[slot][layerSize[slot]++] = u;
     }
+    // A dense row of compact sprites needs neither CSS scaling nor wind-ups.
+    // Use the nearest bin's upper bound and the largest troop. The last bin
+    // also holds off-screen enemies, so it has no finite bound.
+    const direct = b.units.length > (economy ? 10 : 24) && ratio !== 1 && shakes <= 0 && nearest < 95 &&
+      unit * scale((nearest + 1) / 112) * 1.24 * ratio <= 124;
+    if (direct) c.resetTransform();
     for (let i = farthest; i <= nearest; i++) {
       const n = layerSize[i];
       if (!n) continue;
       const row = layers[i];
       for (let j = 0; j < n; j++) {
-        enemy(row[j], b, still);
+        enemy(row[j], b, still, direct);
         row[j] = null;
       }
       layerSize[i] = 0;
     }
+    if (direct) c.setTransform(ratio, 0, 0, ratio, 0, 0);
     const tier = b.previewTier ?? World.effectTier(b.level.n, b.base);
     // At settlement the simulation stops. Let the last shots reach their
     // targets on a presentation clock without mutating pooled shots or saves.

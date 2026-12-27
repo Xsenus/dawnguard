@@ -225,7 +225,7 @@ async function render(out) {
           q.fillText(detail, W / 2, 141, W - 44);
           let caption = '';
           if (kind === 'bow') caption = 'Каждый четвёртый залп  ×2';
-          if (kind === 'wounds') caption = 'Золотые метки у тяжелораненых';
+          if (kind === 'wounds') caption = 'Красная полоса у тяжелораненых';
           if (kind === 'signal') {
             if (t < 78) caption = b.beacons ? 'Прибыли два орла' : 'К огню слева';
             else caption = b.beacons === 2 ? 'Два мага и защитный щит' : 'К огню справа';

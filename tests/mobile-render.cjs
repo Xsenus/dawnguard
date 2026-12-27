@@ -209,7 +209,7 @@ const server = createServer({ file: ':memory:', origin: '' });
   assert.ok(reports.chain.ops[1] <= reports.chain.ops[0], 'Retain batched charged spell tips');
   assert.ok(reports.warnings.ops[1] <= reports.warnings.ops[0], 'Batch synchronized lanes and captions');
   assert.ok(reports.loot.draws[1] === reports.idle.draws[1] + 6, 'One sprite per pickup');
-  assert.equal(reports.wounded.ops[1] - reports.idle.ops[1], 44, 'One strip per injured foe');
+  assert.equal(reports.wounded.ops[1] - reports.idle.ops[1], 88, 'Two pixel-aligned fills per injured foe');
   assert.equal(reports.wounded.ops[0] - reports.idle.ops[0], 88, 'Two fills per foe in 1.32.4');
   assert.ok(reports.interrupt.ops[1] <= reports.interrupt.ops[0], 'Reuse both reticle states');
   for (const name of ['bow', 'bow-boost', 'bow-dense']) {

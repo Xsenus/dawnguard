@@ -158,11 +158,42 @@ async function main() {
           }
           const soldier = { ...unit, id: 0, type: 0, freeze: 0, dot: 0, flash: 0 };
           b.units = [soldier];
-          for (const [hp, row] of [[1, 1], [25, 16], [26, 17], [50, 32], [97, 63], [100, 0]]) {
+          for (const hp of [1, 25, 26, 50, 97, 98, 100]) {
             soldier.hp = hp;
-            const bars = stamps(b, 80, (src) => src.height === 1024);
-            if (!row ? bars.length : single(bars, 'Wound').args[1] !== 16 * row)
-              throw Error('Wrong health strip at ' + hp);
+            const bars = [];
+            const rect = ctx.fillRect;
+            ctx.fillRect = function (x, y, w, h) {
+              if (['#ff422c', '#f57f3c'].includes(this.fillStyle)) {
+                const px = ctx.getTransform().a;
+                bars.push({ color: this.fillStyle, width: w * px, height: h * px });
+              }
+              return rect.call(this, x, y, w, h);
+            };
+            try {
+              Paint.paint(b, 0);
+            } finally {
+              delete ctx.fillRect;
+            }
+            if (hp >= 98) {
+              if (bars.length) throw Error('Bar at full health');
+              continue;
+            }
+            const bar = single(bars, 'Wound');
+            if (bar.color !== (hp <= 25 ? '#ff422c' : '#f57f3c') ||
+                bar.height !== (hp <= 25 ? 5 : 4) * scale - 2 ||
+                bar.width < 1 || !Number.isInteger(bar.width))
+              throw Error('Wrong bar at ' + hp + ' HP');
+          }
+          // The fast path must be pixel-identical and leave the field transform
+          // intact. Raise the crowd count with invisible enemies off the left.
+          for (const hp of [1, 25, 26, 80]) {
+            Object.assign(soldier, { hp, freeze: hp === 26 ? 1 : 0, dot: hp === 80 ? 1 : 0 });
+            b.units = [soldier];
+            const expected = frame();
+            const before = ctx.getTransform().toString();
+            for (let i = 1; i < 45; i++) b.units.push({ ...soldier, x: -8, id: i });
+            if (frame() !== expected || ctx.getTransform().toString() !== before)
+              throw Error('Crowd changed troop alignment or scale');
           }
           b.units = [];
           const fragments = new Set();
