@@ -262,6 +262,20 @@ async function audit(browser, origin, width, height, errors) {
     await wait('#profile:not([hidden])');
     await capture('home');
     assert.equal(await page.locator('.fight').evaluate((el) => getComputedStyle(el).animationName), 'none');
+    // Disabling transitions alone still permits a jump on hover or press.
+    if (!touch) {
+      const link = page.locator('#links button').first();
+      await link.hover();
+      await page.mouse.down();
+      const transforms = await link.evaluate((button) => [
+        button.matches(':active'),
+        getComputedStyle(button).transform,
+        getComputedStyle(button.querySelector('.sprite')).transform,
+      ]);
+      await page.mouse.move(1, 1);
+      await page.mouse.up();
+      assert.deepEqual(transforms, [true, 'none', 'none'], label + ' motion on reduced-motion press');
+    }
     for (const act of ['settings', 'guide', 'ranks', 'map', 'heroes', 'weapons', 'forge', 'account']) {
       await view(act);
       if (act === 'guide') {
@@ -460,6 +474,8 @@ async function audit(browser, origin, width, height, errors) {
     await page.locator('#purchase').evaluate((form) => form.requestSubmit());
     await wait('.offers');
     await wait('#paper:not([aria-busy])');
+    const demo = page.locator('#toast').filter({ hasText: 'Демонстрация завершена' });
+    assert.ok(await demo.isVisible(), label + ' missing demo confirmation');
     await capture('shop-after-demo');
     await view('orders', 'orders', '#invoiceSearch');
     await wait('#paper:not([aria-busy])');
@@ -468,6 +484,7 @@ async function audit(browser, origin, width, height, errors) {
     await click('close');
     await click('start');
     await wait('#arena:not([hidden])');
+    assert.ok(await demo.isHidden(), label + ' shop confirmation covered the battlefield');
     await tick(24);
     await view('pause', 'profile-pause', '#syncStatus');
     await click('home');

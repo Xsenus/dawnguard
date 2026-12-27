@@ -75,8 +75,19 @@ button:focus-visible {
     filter: brightness(1.27);
   }
 }
-button:active:not(:disabled) {
-  transform: scale(0.965);
+@media (prefers-reduced-motion: no-preference) {
+  button:active:not(:disabled) {
+    transform: scale(0.965);
+  }
+  #tide:active,
+  #air:active {
+    transform: scale(.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button:active:not(:disabled) {
+    filter: brightness(1.25);
+  }
 }
 button svg {
   width: 22px;
@@ -429,8 +440,10 @@ h1 span + span {
   filter: drop-shadow(0 3px 5px #02090a);
   transition: transform 0.23s;
 }
-#links button:hover .sprite {
-  transform: translateY(-4px);
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  #links button:hover .sprite {
+    transform: translateY(-4px);
+  }
 }
 .help {
   position: absolute;
@@ -3247,7 +3260,6 @@ body.low #modal {
   background: radial-gradient(circle,#19885c,#074336 61%,#e0ff88 64%,#ffd34b);
   box-shadow: 0 0 5px 2px #fff3a7, 0 0 23px #88ff8d;
 }
-#tide:active { transform: scale(.96); }
 #tide[hidden] { display: none; }
 @media (max-height: 480px) {
   #tide { bottom: 86px; width: 65px; font-size: 11px; }
@@ -3292,7 +3304,6 @@ body.low #modal {
 }
 #air svg { width: 48%; }
 #air span { font-size: .9em; font-variant-numeric: tabular-nums; }
-#air:active { transform: scale(.96); }
 #air[hidden] { display: none; }
 @media (max-height: 520px), (max-width: 600px) {
   #air { bottom: 86px; width: 65px; font-size: 11px; }
