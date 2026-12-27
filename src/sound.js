@@ -610,6 +610,9 @@ const Sound = (() => {
     flame: ['flame', 0.095, 1.46],
     tide: ['tide', 0.15, 1.19],
   };
+  function material(kind) {
+    return clips[kind === 'foxfire' ? 'flame' : kind]?.[4] ?? 'impact';
+  }
   function tier(b) {
     return b.previewTier ?? World.effectTier(b.level.n, b.base);
   }
@@ -635,8 +638,8 @@ const Sound = (() => {
     );
   }
   function contact(key, b, u, test = false) {
-    const [, , pitch, , material] = clips[key === 'foxfire' ? 'flame' : key] || clips.bow;
-    const [sound, gain, rate] = contacts[material];
+    const pitch = clips[key === 'foxfire' ? 'flame' : key]?.[2] ?? 1;
+    const [sound, gain, rate] = contacts[material(key)];
     const t = tier(b),
       armour = u.type === 1,
       heavy = u.boss || u.type === 8 || u.type === 5;
@@ -1158,5 +1161,5 @@ const Sound = (() => {
   function finish(won) {
     play(won ? 'victory' : 'defeat', won ? 0.56 : 0.4, 0, 0, 'finish', 1, 'music', true);
   }
-  return { init, update, ui, battle, finish, play, preview, heroSounds };
+  return { init, update, ui, battle, finish, play, preview, material, heroSounds };
 })();
