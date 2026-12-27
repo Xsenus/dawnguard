@@ -3800,7 +3800,7 @@ const Paint = (() => {
   // lets a boss register a hit even during a wave of simultaneous deaths.
   const contacts = [];
   let activeHits = 0;
-  function contact(u, p, b, bonus, merge) {
+  function contact(u, p, b, bonus, merge, cell = -1) {
     // When the second bolt breaks the first bolt's crystal on the same tick,
     // promote its pending stamp. A closed boss shield takes priority.
     const weakness = bonus > 1 && !(u.boss && defence);
@@ -3808,7 +3808,10 @@ const Paint = (() => {
       if (!weakness && !(u.boss && defence)) return;
       for (let i = activeHits - 1; i >= 0; i--) {
         const hit = contacts[i];
-        if (hit.target !== u || hit.art.weakness === weakness) continue;
+        if (hit.target !== u || hit.cell !== cell) continue;
+        // A second bonus on the same volley must not recolour an older
+        // flash from a different shot. Boss sparks merge across colours.
+        if (hit.art.weakness === weakness || (!u.boss && hit.art.colour !== p.color)) return;
         hit.art = contactStamp(p.kind, p.color, hit.art.tier, weakness);
         hit.age = 0;
         hit.size = hit.base + (weakness ? 0.18 : 0);
@@ -3821,6 +3824,7 @@ const Paint = (() => {
     const tier = b.previewTier ?? World.effectTier(b.level.n, b.base);
     const hit = (contacts[activeHits++] ??= {});
     hit.target = u;
+    hit.cell = cell;
     hit.art = contactStamp(p.kind, p.color, tier, weakness);
     hit.x = u.x;
     hit.y = u.y;
@@ -4083,9 +4087,10 @@ const Paint = (() => {
         if (col >= 0 && col < 64 && row >= 0 && row < 48) {
           const slot = row * 64 + col;
           if (impactColors[slot] === p.color && impactTimes[slot] > b.time)
-            return contact(u, p, b, v.bonus, true);
+            return contact(u, p, b, v.bonus, true, slot);
           impactTimes[slot] = b.time + (economy ? 0.16 : 0.11);
           impactColors[slot] = p.color;
+          return contact(u, p, b, v.bonus, false, slot);
         }
       }
       contact(u, p, b, v.bonus, false);

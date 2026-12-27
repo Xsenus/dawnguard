@@ -128,7 +128,10 @@ async function main() {
         const p = { kind: 'prism', color: '#db9bff', boost: 1 };
         function hit(...bonuses) {
           Paint.clear();
-          for (const bonus of bonuses) Paint.fx('impact', { u, p, bonus }, b, false);
+          for (const bonus of bonuses) {
+            const projectile = bonus === 'fire' ? { kind: 'flame', color: '#ff8811', boost: 1 } : p;
+            Paint.fx('impact', { u, p: projectile, bonus: bonus === 'fire' ? 1 : bonus }, b, false);
+          }
           Paint.paint(b, 0.03);
           return target();
         }
@@ -137,10 +140,11 @@ async function main() {
           heads: heads.size, moving, marks: marks.size,
           distinct: ordinary !== weakness,
           promoted: hit(1, 3) === weakness && hit(3, 1) === weakness,
+          separate: hit('fire', 3) === hit('fire', 3, 3),
         };
       });
       assert.deepEqual(feedback, {
-        heads: 28, moving: reducedMotion === 'reduce' ? 0 : 28, marks: 6, distinct: true, promoted: true,
+        heads: 28, moving: reducedMotion === 'reduce' ? 0 : 28, marks: 6, distinct: true, promoted: true, separate: true,
       });
       console.log('Ranked flights, target markers and merged hits', reducedMotion, feedback);
       const squad = await page.evaluate(async () => {
