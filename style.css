@@ -19,6 +19,9 @@
   --line: #b89755a1;
   --glass: #031215cf;
   --gap: clamp(16px, 2.7vw, 50px);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-side: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
 }
 * {
   box-sizing: border-box;
@@ -99,6 +102,7 @@ button svg {
 }
 #game {
   isolation: isolate;
+  height: 100dvh;
 }
 #home {
   background: linear-gradient(110deg, #05141a, #16322f);
@@ -437,7 +441,8 @@ h1 span + span {
   z-index: 5;
   display: grid;
   place-items: center;
-  padding: 12px;
+  padding: max(10px, var(--safe-top)) max(12px, var(--safe-side)) max(10px, var(--safe-bottom));
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   background: #020911ac;
   backdrop-filter: blur(7px);
 }
@@ -445,7 +450,10 @@ h1 span + span {
   position: relative;
   width: min(810px, 100%);
   max-height: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   overflow: auto;
+  scroll-padding-block: 12px 20px;
   overscroll-behavior: contain;
   scrollbar-color: #b89a56 #0d2124;
   padding: clamp(22px, 3vw, 42px);
@@ -555,8 +563,10 @@ h2 + .rule {
 }
 .setting i {
   display: block;
+  flex: none;
   width: 48px;
   height: 25px;
+  transition: background-color 140ms, border-color 140ms;
   border: 1px solid #bdae89;
   background: #3d4344;
   border-radius: 20px;
@@ -568,6 +578,7 @@ h2 + .rule {
   width: 17px;
   height: 17px;
   background: #c3bca6;
+  transition: transform 160ms ease-out, background-color 140ms;
   border-radius: 50%;
 }
 .setting[aria-checked='true'] i {
@@ -575,7 +586,7 @@ h2 + .rule {
   border-color: #76dfb1;
 }
 .setting[aria-checked='true'] i:before {
-  margin-left: auto;
+  transform: translateX(23px);
   background: #ffe5a7;
 }
 .guidetext {
@@ -593,7 +604,7 @@ h2 + .rule {
 }
 .mapgrid {
   display: grid;
-  grid-template-columns: repeat(10, 1fr);
+  grid-template-columns: repeat(10, minmax(0, 1fr));
   gap: 5px;
 }
 .mapgrid button {
@@ -1049,8 +1060,8 @@ h2 + .rule {
     gap: 3px;
   }
   .mapgrid button {
-    font-size: 11px;
-    min-height: 32px;
+    font-size: 13px;
+    min-height: 42px;
   }
   .mapgrid button small {
     font-size: 8px;
@@ -1249,12 +1260,6 @@ h2 + .rule {
   #squad span {
     padding: 3px;
     font-size: 12px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
   }
 }
 @media (max-width: 740px) and (orientation: portrait) {
@@ -1693,7 +1698,9 @@ body.low #modal {
   *,
   *::before,
   *::after {
+    animation: none !important;
     transition: none !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -2079,29 +2086,22 @@ body.low #modal {
     width: min(14vw, 7.6vh);
     margin-bottom: 0;
   }
-  .mapgrid button {
-    font-size: clamp(9px, 2.7vw, 13px);
-  }
+
   .heroes,
   .weapons {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .weapons button,
   .heroes button {
-    font-size: clamp(10px, 2.8vw, 14px);
+    font-size: clamp(12px, 2.8vw, 14px);
     overflow-wrap: anywhere;
   }
   .weapons .sprite {
     width: clamp(34px, 10vw, 50px);
   }
-  .runes button {
-    font-size: clamp(9px, 2.7vw, 13px);
-  }
+
   .runes .sprite {
     width: clamp(30px, 10vw, 45px);
-  }
-  .runes small {
-    font-size: 9px;
   }
 }
 @media (max-width: 610px) {
@@ -2154,7 +2154,10 @@ body.low #modal {
 }
 @media (max-height: 550px) and (orientation: landscape) {
   #links {
-    width: 80%;
+    width: min(80%, calc(100% - 2 * max(12px, var(--safe-side)) - 100px));
+  }
+  .help {
+    bottom: max(5%, var(--safe-bottom));
   }
   #links button {
     min-width: 20%;
@@ -2577,18 +2580,18 @@ body.low #modal {
 }
 @media (min-width: 741px) {
   .heroes {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-columns: repeat(8, minmax(0, 1fr));
   }
   .weapons {
     grid-template-columns: repeat(8, minmax(0, 1fr));
   }
   #paper .seals {
-    grid-template-columns: repeat(9, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
   .heroes small,
   .weapons b,
   .heroes b {
-    font-size: clamp(10px, 1vw, 13px);
+    font-size: clamp(12px, 1vw, 13px);
     overflow-wrap: anywhere;
   }
   #paper .heroes button {
@@ -2643,9 +2646,6 @@ body.low #modal {
   }
   .weapons {
     grid-template-columns: repeat(9, minmax(0, 1fr));
-  }
-  #paper .seals {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 .ad-control {
@@ -2947,11 +2947,6 @@ body.low #modal {
   #arena:has(#dawn:not([hidden])) #dawn {
     left: 22px;
     right: auto;
-  }
-  #arena:not(.duel):has(#dawn:not([hidden])) #hint {
-    bottom: auto;
-    top: 10%;
-    max-width: 88%;
   }
   #arena.duel:has(#dawn:not([hidden])) #hint {
     top: auto;
@@ -3277,4 +3272,484 @@ body.low #modal {
 #air[hidden] { display: none; }
 @media (max-height: 520px), (max-width: 600px) {
   #air { bottom: 86px; width: 65px; font-size: 11px; }
+}
+
+/* Keep touch controls clear of the browser chrome and the sides of a notched display. */
+@media (max-width: 940px), (pointer: coarse) {
+  header,
+  .hud {
+    inset-inline: max(12px, var(--safe-side));
+    top: max(12px, var(--safe-top));
+  }
+  .help {
+    right: max(12px, var(--safe-side));
+  }
+  #links {
+    max-width: calc(100% - 2 * var(--safe-side));
+    bottom: max(12px, var(--safe-bottom));
+  }
+  #profile,
+  #rank,
+  #stageName,
+  #paper :is(.sort button, .filter-kit button, .link, .setting, .quality, .volume, .ad-control button) {
+    min-height: 40px;
+  }
+  #profile,
+  #rank {
+    min-width: 40px;
+  }
+  #stageName {
+    max-width: 100%;
+    margin-bottom: 0;
+    white-space: normal;
+    text-wrap: balance;
+  }
+  .titleblock > .rule {
+    margin-bottom: 2px;
+  }
+  .round,
+  #paper .round {
+    width: 42px;
+    height: 42px;
+  }
+  #paper .close {
+    top: 9px;
+    right: 9px;
+  }
+  #paper .close + h2 {
+    padding-inline: 40px;
+    font-size: clamp(23px, 7vw, 30px);
+    text-wrap: balance;
+  }
+  #paper h2 + .rule {
+    margin: 11px auto 16px;
+  }
+  #paper select,
+  #paper input:not([type='checkbox']) {
+    min-width: 0;
+    max-width: 100%;
+    font-size: 16px;
+    min-height: 40px;
+  }
+  #paper .volume {
+    padding: 0;
+  }
+  #toast {
+    width: max-content;
+    max-width: min(94vw, 430px);
+    padding: 7px 12px;
+    font-size: 13px;
+  }
+  .collection {
+    gap: 7px;
+  }
+  #paper .collection small {
+    font-size: 11px;
+  }
+  #paper .collection button {
+    overflow-wrap: anywhere;
+  }
+  .mapgrid button {
+    min-height: 42px;
+    font-variant-numeric: tabular-nums;
+  }
+  .mapgrid button:disabled,
+  .collection .locked:not(.chosen) {
+    opacity: .8;
+  }
+  #paper .maphead {
+    gap: 6px;
+  }
+  #paper .maphead > div {
+    flex: 1;
+  }
+  #paper .maphead select {
+    width: 100%;
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 740px) and (orientation: portrait) {
+  #profile {
+    right: 50px;
+  }
+  header:has(#profile:not([hidden])) ~ .help {
+    top: calc(max(12px, var(--safe-top)) + 53px);
+  }
+  header .utilities {
+    gap: 6px;
+  }
+}
+@media (max-width: 555px) {
+  .mapgrid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .mapgrid button {
+    font-size: clamp(12px, 3.6vw, 15px);
+    min-height: 44px;
+  }
+  .mapgrid button small {
+    font-size: 11px;
+  }
+  #paper .maphead {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) 42px;
+  }
+  #paper .maphead > div {
+    display: contents;
+  }
+  #paper .maphead select {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+}
+@media (max-width: 410px) {
+  #persona {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  #persona .face {
+    flex: none;
+  }
+  #persona div,
+  #persona b,
+  #persona small {
+    min-width: 0;
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  header {
+    gap: 6px;
+  }
+  header .utilities {
+    flex-shrink: 0;
+  }
+  .heroes,
+  .weapons,
+  .runes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #paper .heroes .face {
+    width: clamp(56px, 17vw, 72px);
+  }
+  .weapons .sprite,
+  .runes .sprite {
+    width: 44px;
+  }
+}
+
+/* Pause and battle reports share a short-screen layout. Keep actions in view
+   even when the report grows extra rows for perks, medals or sync status. */
+@media (max-height: 650px) {
+  #paper:is([data-screen='pause'], [data-screen='training'], [data-screen='results']) {
+    padding: 14px;
+  }
+  #paper:is([data-screen='pause'], [data-screen='training'], [data-screen='results']) p {
+    margin-block: 6px;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  #paper:is([data-screen='pause'], [data-screen='training'], [data-screen='results']) .column {
+    gap: 7px;
+    margin-top: 10px;
+  }
+  #paper .trainingSummary,
+  #paper .rewards,
+  #paper .rating,
+  #paper .battle-score {
+    margin-block: 6px;
+  }
+  #paper .rating {
+    font-size: 34px;
+  }
+}
+@media (max-height: 550px) and (min-width: 500px) {
+  #paper:is([data-screen='pause'], [data-screen='training'], [data-screen='results']) {
+    width: min(660px, 100%);
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    column-gap: 16px;
+    align-items: center;
+  }
+  #paper:is([data-screen='pause'], [data-screen='training'], [data-screen='results']) > .column {
+    grid-area: 1 / 2 / span 20;
+    align-self: start;
+    margin: 0;
+    gap: 6px;
+    padding-left: 16px;
+    border-left: 1px solid var(--line);
+  }
+  #paper[data-screen='pause'] > .column {
+    grid-row: 1 / 6;
+  }
+  #paper:is([data-screen='results'], [data-screen='training']) .column {
+    position: sticky;
+    top: 0;
+  }
+  #paper:is([data-screen='results'], [data-screen='training']) h2 {
+    font-size: 26px;
+    padding: 0;
+  }
+  #paper:is([data-screen='results'], [data-screen='training']) h2 + .rule {
+    margin: 8px auto;
+  }
+  #paper:is([data-screen='results'], [data-screen='training']) p,
+  #paper .battle-score {
+    margin-block: 3px;
+    line-height: 1.35;
+  }
+  #paper[data-screen='results'] :is(.rating, .rewards) {
+    margin-block: 3px;
+  }
+  #paper #syncStatus {
+    margin: 0;
+  }
+  #paper .trainingSummary :is(.face, .sprite) {
+    width: min(40px, 7vw);
+  }
+  #paper .trainingSummary {
+    gap: 6px;
+  }
+  #paper .column .action {
+    min-height: 42px;
+    font-size: 14px;
+    padding: 6px 8px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #paper :is(.chosen, [aria-pressed='true']) {
+    animation: choose 160ms ease-out;
+  }
+  @keyframes choose {
+    from {
+      transform: translateY(2px);
+      opacity: .82;
+    }
+  }
+}
+
+/* Separate rows for temporary actions and permanent spells. The labels under
+   the rings need space too, including when a hero has a long skill name. */
+@media (max-width: 940px), (pointer: coarse) {
+  #arena {
+    --hud-top: max(12px, var(--safe-top));
+    --hud-edge: max(12px, var(--safe-side));
+    --hud-bottom: max(8px, var(--safe-bottom));
+  }
+  #arena .hud .round {
+    width: 44px;
+    height: 44px;
+  }
+  #arena #cast small {
+    width: 86px;
+    white-space: normal;
+    text-align: center;
+    font-size: 11px;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  #arena :is(#dawn, #wall, #cast) small {
+    text-shadow: 0 1px 3px #000, 0 0 5px #000;
+  }
+  #arena #air {
+    left: var(--hud-edge);
+  }
+  #arena #tide {
+    right: var(--hud-edge);
+  }
+  #arena #vitals b {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+@media (max-width: 740px) and (orientation: portrait) {
+  #arena #battleInfo {
+    left: 115px;
+    right: 51px;
+    width: auto;
+    transform: none;
+  }
+  #arena #titleLevel {
+    font-size: clamp(16px, 4.8vw, 19px);
+  }
+  #arena #subLevel {
+    font-size: clamp(11px, 3.2vw, 13px);
+  }
+  #arena .battleSound {
+    display: none;
+  }
+  #arena:not(.duel) #hint {
+    top: calc(var(--hud-top) + 77px);
+    bottom: auto;
+    padding: 5px 12px;
+    font-size: 12px;
+    white-space: normal;
+  }
+  #arena #streak,
+  #arena #maneuver {
+    top: calc(var(--hud-top) + 78px);
+  }
+  #arena:has(#hint:not(:empty)) :is(#streak, #maneuver),
+  #arena.duel #streak {
+    top: calc(var(--hud-top) + 122px);
+  }
+  #arena:not(.duel) #loot {
+    top: max(29%, calc(var(--hud-top) + 149px));
+    font-size: 15px;
+  }
+  #arena.gate-message:not(.duel) #loot {
+    top: calc(var(--hud-top) + 146px);
+    width: 96%;
+    padding: 3px 10px;
+    font-size: 13px;
+  }
+  #arena.duel #bossHp {
+    top: calc(var(--hud-top) + 48px);
+  }
+  #arena #squad {
+    bottom: var(--hud-bottom);
+    max-width: calc(100% - 104px);
+    left: 8px;
+  }
+  #arena #squad span {
+    padding: 2px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  #arena #squad .sprite {
+    width: 22px;
+  }
+  #arena #cast {
+    right: 20px;
+    bottom: calc(var(--hud-bottom) + 30px);
+  }
+  #arena #wall,
+  #arena #dawn,
+  #arena:has(#wall:not([hidden])) #dawn {
+    bottom: calc(var(--hud-bottom) + 115px);
+  }
+  #arena #air,
+  #arena #tide {
+    bottom: calc(var(--hud-bottom) + 185px);
+    width: 66px;
+    font-size: 11px;
+  }
+}
+@media (max-height: 550px) and (min-aspect-ratio: 6/5) {
+  #arena:not(.duel) #hint,
+  #arena.duel #hint {
+    top: auto;
+    bottom: calc(var(--hud-bottom) + 87px);
+    padding: 5px 10px;
+    white-space: normal;
+    max-width: min(60%, 430px);
+    width: max-content;
+    font-size: 12px;
+  }
+  #arena.gate-message:not(.duel) #loot {
+    top: calc(var(--hud-top) + 65px);
+    width: min(45%, 360px);
+    padding: 2px 6px;
+    font-size: 13px;
+  }
+  #arena #cast {
+    bottom: calc(var(--hud-bottom) + 26px);
+    right: calc(var(--hud-edge) + 20px);
+  }
+  #arena #wall,
+  #arena #dawn,
+  #arena:has(#wall:not([hidden])) #dawn {
+    bottom: calc(var(--hud-bottom) + 26px);
+    right: calc(var(--hud-edge) + 92px);
+  }
+  #arena:has(#wall:not([hidden])) #dawn {
+    right: calc(var(--hud-edge) + 152px);
+  }
+  #arena #air,
+  #arena #tide {
+    bottom: calc(var(--hud-bottom) + 91px);
+    width: 62px;
+    font-size: 11px;
+  }
+  #arena #squad {
+    bottom: var(--hud-bottom);
+    left: var(--hud-edge);
+    width: auto;
+    max-width: calc(100% - 2 * var(--hud-edge) - 210px);
+    flex-wrap: wrap;
+  }
+  #arena #streak,
+  #arena #maneuver {
+    top: calc(var(--hud-top) + 55px);
+    bottom: auto;
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+  #arena #streak {
+    left: var(--hud-edge);
+  }
+  #arena #maneuver {
+    right: var(--hud-edge);
+  }
+}
+
+.effect-choice,
+.effect-choice label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+}
+.effect-choice {
+  flex-wrap: wrap;
+  margin-top: 10px;
+  color: #d3e2dd;
+  font-size: 14px;
+}
+.effect-choice select {
+  min-height: 40px;
+  background: #0c202a;
+  color: var(--bright);
+  font: inherit;
+  border: 1px solid #977a46;
+  border-radius: 5px;
+  padding-inline: 5px;
+}
+.kit-back {
+  color: var(--gold);
+  min-height: 40px;
+  padding-inline: 5px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#paper .collection:is(.heroes, .weapons):not(.latest) {
+  max-height: clamp(180px, 42vh, 550px);
+  max-height: clamp(180px, 42dvh, 550px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 5px;
+  scroll-padding: 7px;
+  border-block: 1px solid #aa925459;
+  background: #05131b55;
+}
+@media (max-width: 360px) {
+  #persona {
+    gap: 5px;
+  }
+  #persona .face {
+    width: 36px;
+  }
+  #persona b {
+    font-size: 17px;
+  }
+  #coins {
+    padding-inline: 5px;
+  }
+  .effect-choice,
+  .effect-choice label {
+    gap: 4px;
+    font-size: 13px;
+  }
 }
