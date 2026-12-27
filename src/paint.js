@@ -1612,6 +1612,67 @@ const Paint = (() => {
       q.fill();
     }
   }
+  // A single textured flash per volley, even with twelve arrows and echoes.
+  // Cache only the latest weapon. The stamp follows the launch, not a weapon
+  // gate picked up a moment later, and has no independent animation clock.
+  let muzzle;
+  let volleyPower = 0;
+  let firedWeapon = 0;
+  function launchFlare(x, y, size, recoil, tier) {
+    const [,,,,, colour, kind] = World.weapons[firedWeapon];
+    if (muzzle?.kind !== kind || muzzle.tier !== tier) {
+      const stamp = document.createElement('canvas');
+      stamp.width = 224;
+      stamp.height = 144;
+      const q = stamp.getContext('2d');
+      q.translate(112, 103);
+      q.drawImage(haloTexture(colour), -96, -88, 192, 154);
+      q.lineJoin = q.lineCap = 'round';
+      const material = World.material(kind);
+      const heavy = ['blast', 'stun', 'forge'].includes(material);
+      const arcane = ['rift', 'halo', 'tide', 'moon', 'bounce'].includes(material);
+      const jagged = material === 'chain' || material === 'ice';
+      // Paired crescents, forks of lightning, hot fragments or arrow fletching.
+      for (const side of [-1, 1]) {
+        q.save();
+        q.scale(side, 1);
+        for (let i = 0; i <= tier; i++) {
+          const d = 72 - 10 * i;
+          q.strokeStyle = i % 2 ? '#fff9ce' : colour;
+          q.fillStyle = q.strokeStyle;
+          q.lineWidth = i ? 3 : 6;
+          q.beginPath();
+          q.moveTo(11, -9);
+          if (arcane) {
+            q.bezierCurveTo(58, -8, d + 6, -55, 22, -d);
+            q.quadraticCurveTo(d + 23, -38, 11, -9);
+          } else if (jagged) {
+            q.lineTo(32, -40);
+            q.lineTo(21, -37);
+            q.lineTo(43, -d);
+          } else if (heavy) {
+            q.lineTo(43, -48);
+            q.lineTo(36, -52);
+            q.lineTo(58, -d);
+            q.lineTo(49, -32);
+          } else {
+            q.quadraticCurveTo(27, -31, 25, -d);
+            q.lineTo(35, -37);
+          }
+          if (jagged) q.stroke();
+          else q.fill();
+          q.rotate(0.25);
+        }
+        q.restore();
+      }
+      q.drawImage(contactStamp(kind, colour, tier).stamp, -44, -58, 88, 88);
+      muzzle = { stamp, kind, tier };
+    }
+    const r = size * (0.7 + 0.1 * tier + volleyPower * 0.39) * (1.2 - recoil * 0.36);
+    c.globalAlpha = Math.min(1, recoil * (1.4 + volleyPower));
+    c.drawImage(muzzle.stamp, x - r, y - 0.92 * r, 2 * r, (9 / 7) * r);
+    c.globalAlpha = 1;
+  }
   function friends(b, tier) {
     const y = 0.836,
       x = screenX(b.x, y),
@@ -1725,12 +1786,12 @@ const Paint = (() => {
     }
     // A faster weapon recovers sooner. All motion is clocked by the fight,
     // including the idle pose, so an interrupted game cannot advance it.
-    const speed = World.weapons[b.weapon][3];
+    const speed = World.weapons[firedWeapon][3];
     const recoil = reduced.matches ? 0 : Math.max(0, 1 - (b.time - fireTime) * (3.4 + speed));
     const t = cast ? cast.age : 1;
     const rise = !reduced.matches && t < 0.48 ? Math.sin((Math.PI * t) / 0.48) : 0;
     const breath = Math.sin(time * (2.65 + (b.hero % 7) * 0.16)) * 0.015;
-    const kick = recoil * (0.25 / speed + tier * 0.007);
+    const kick = recoil * (0.25 / speed + tier * 0.007 + volleyPower * 0.071);
     if (crestHero !== b.hero || crestWeapon !== b.weapon || crestTier !== tier) prepareCrest(b, tier, ink);
     const pulse = Math.max(rise, recoil);
     const glow = s * (0.76 + 0.09 * tier + 0.28 * pulse + 0.02 * (b.base - 1) + breath);
@@ -1751,8 +1812,11 @@ const Paint = (() => {
     const scaleHero = b.hero >= 8 ? 1.25 : b.hero >= 4 ? 1.28 : 1.03;
     tile(heroSheet(b.hero), heroCell(b.hero), 0, 0, s * scaleHero);
     c.restore();
-    if (recoil > 0 && !economy)
-      light(x, sy - s * 0.86, s * (0.27 + tier * 0.049), World.weapons[b.weapon][5], recoil * 0.52);
+    if (recoil > 0) {
+      if (volleyPower > 0) launchFlare(x, sy - s * 0.87, s, recoil, tier);
+      else if (!economy)
+        light(x, sy - s * 0.86, s * (0.27 + tier * 0.049), World.weapons[firedWeapon][5], recoil * 0.52);
+    }
     if (b.hp <= 0) {
       light(x, sy - s * 0.47, s * 1.4, '#ff2209', 0.44);
     }
@@ -3289,6 +3353,12 @@ const Paint = (() => {
       const { p, u } = v;
       // Merge simultaneous hits on a large target into a single flash.
       if (u.boss) {
+        // Several arrows in the same volley can exhaust both armour pools.
+        // Capture the last state before merging the actual impact flashes.
+        if (u.hp > 0 && u.open <= 0) {
+          defence = u.reserve <= 0 ? 2 : 1;
+          deflectedAt = b.time;
+        } else defence = 0;
         if (u === lastBoss && b.time - lastSpark < 0.1) return;
         lastBoss = u;
         lastSpark = b.time;
@@ -3306,7 +3376,11 @@ const Paint = (() => {
       contact(u, p, b);
       return;
     }
-    if (event === 'shot') fireTime = b.time;
+    if (event === 'shot') {
+      fireTime = b.time;
+      firedWeapon = b.weapon;
+      volleyPower = 1 - 1 / Math.max(1, b.shotBoost || 1);
+    }
     if (event === 'lost') {
       burst(b.x, 0.81, '#ff9944', 32);
       ring(b.x, 0.82, '#e56b40', 2);
@@ -8070,33 +8144,119 @@ const Paint = (() => {
     }
     c.restore();
   }
-  function bossTarget(b) {
-    const boss = b.boss;
-    const hit = b.shatter > 0,
-      ready = Math.abs(boss.x - b.x) <= b.dawnWidth;
-    const r = unit * (0.57 + 0.1 * b.level.tier),
-      col = hit || ready ? '#74ffe5' : '#ffd472';
-    const pulse = reduced.matches ? 0 : Math.sin(b.time * 6);
-    c.save();
-    c.translate(screenX(boss.x, boss.y), screenY(boss.y) - r * 1.28);
-    if (hit) c.globalAlpha = Math.min(1, b.shatter * 2);
-    for (let i = 0; i < 4; i++) {
-      c.rotate(Math.PI / 2);
-      const d = r * (hit && !reduced.matches ? 2 - b.shatter : 1 + pulse * 0.04);
-      for (const [color, w] of [
-        ['#152234', 5],
-        [col, 2.4],
-      ]) {
-        c.lineWidth = w;
-        c.strokeStyle = color;
-        c.beginPath();
-        c.arc(0, 0, d, -0.51, 0.51);
-        c.stroke();
-        line(d * 0.76, 0, d * 1.16, 0, color, w);
+  // A glancing hit throws off two sparks. A full stop locks the facets
+  // together. The underlying hit keeps its material and original rank.
+  const barriers = [];
+  let defence = 0, deflectedAt = -10;
+  function bossDefence(b, still) {
+    const age = (b.time - deflectedAt) / 0.28;
+    if (!defence || age >= 1 || age < 0 || lastBoss !== b.boss) return;
+    let art = barriers[defence];
+    if (!art) {
+      art = barriers[defence] = document.createElement('canvas');
+      art.width = 256;
+      art.height = 144;
+      const q = art.getContext('2d');
+      q.translate(128, 62);
+      const hard = defence === 2;
+      const colour = hard ? '#82eeff' : '#ffc86b';
+      const gradient = q.createLinearGradient(0, -44, 0, 62);
+      gradient.addColorStop(0, '#142438');
+      gradient.addColorStop(0.43, hard ? '#257cbb' : '#ae6026');
+      gradient.addColorStop(1, '#132439');
+      q.lineJoin = 'round';
+      for (const sign of [-1, 1]) {
+        q.save();
+        q.scale(sign, 1);
+        q.fillStyle = colour;
+        q.beginPath();
+        q.moveTo(28, 27);
+        q.quadraticCurveTo(97, 3, 110, -35);
+        q.quadraticCurveTo(104, 7, 28, 36);
+        q.fill();
+        q.fillStyle = '#fffce1';
+        q.beginPath();
+        q.moveTo(58, 32);
+        q.lineTo(118, -2);
+        q.lineTo(89, 22);
+        q.fill();
+        if (!hard) {
+          q.translate(8, 0);
+          q.rotate(0.15);
+        }
+        q.beginPath();
+        q.moveTo(0, -41);
+        q.lineTo(42, -24);
+        q.quadraticCurveTo(44, 35, 0, 61);
+        q.closePath();
+        q.strokeStyle = '#071628';
+        q.lineWidth = 12;
+        q.stroke();
+        q.fillStyle = gradient;
+        q.fill();
+        q.lineWidth = 5;
+        q.strokeStyle = colour;
+        q.stroke();
+        q.beginPath();
+        q.moveTo(0, -24);
+        q.lineTo(18, 2);
+        q.lineTo(0, 33);
+        q.fillStyle = sign === 1 ? '#fff8d8' : colour;
+        q.fill();
+        q.restore();
       }
     }
-    if (ready || hit) light(0, 0, r * 0.66, col, 0.17);
-    c.restore();
+    const u = b.boss;
+    const r = unit * (1.03 + b.level.tier * 0.09) * (still ? 1 : 0.84 + Math.sin(age * Math.PI) * 0.25);
+    const x = screenX(u.x, u.y);
+    const y = screenY(u.y) - unit * 0.14;
+    c.globalAlpha = Math.min(1, 2 * (1 - age));
+    c.drawImage(art, x - r, y - r * 0.48, r * 2, r * 1.125);
+    c.globalAlpha = 1;
+  }
+  // Bake both outlines and four notches once. Pulse or break the entire
+  // sight in one blit so it remains legible over a moving boss and barrier.
+  const sights = [];
+  function bossTarget(b) {
+    const boss = b.boss;
+    const hit = b.shatter > 0;
+    const ready = hit || Math.abs(boss.x - b.x) <= b.dawnWidth;
+    const id = Number(ready);
+    let stamp = sights[id];
+    if (!stamp) {
+      stamp = sights[id] = document.createElement('canvas');
+      stamp.width = stamp.height = 256;
+      const q = stamp.getContext('2d');
+      q.translate(128, 128);
+      const col = ready ? '#74ffe5' : '#ffd472';
+      if (ready) {
+        q.globalAlpha = 0.23;
+        q.drawImage(haloTexture(col), -80, -80, 160, 160);
+        q.globalAlpha = 1;
+      }
+      q.lineCap = 'round';
+      q.beginPath();
+      for (let i = 0; i < 4; i++) {
+        q.rotate(Math.PI / 2);
+        q.moveTo(100 * Math.cos(0.51), -100 * Math.sin(0.51));
+        q.arc(0, 0, 100, -0.51, 0.51);
+        q.moveTo(76, 0);
+        q.lineTo(116, 0);
+      }
+      q.strokeStyle = '#152234';
+      q.lineWidth = 15;
+      q.stroke();
+      q.strokeStyle = col;
+      q.lineWidth = 7;
+      q.stroke();
+    }
+    const r = unit * (0.57 + 0.1 * b.level.tier);
+    const pulse = reduced.matches ? 1 : hit ? 2 - b.shatter : 1 + Math.sin(b.time * 6) * 0.04;
+    const d = r * 1.28 * pulse;
+    const x = screenX(boss.x, boss.y), y = screenY(boss.y) - r * 1.28;
+    if (hit) c.globalAlpha = Math.min(1, b.shatter * 2);
+    c.drawImage(stamp, x - d, y - d, 2 * d, 2 * d);
+    c.globalAlpha = 1;
   }
   function groveCast(spell, t) {
     const id = spell.hero - 32,
@@ -8668,6 +8828,7 @@ const Paint = (() => {
     if (b.parryTime > 0 || b.parryWindow()) parryShield(b);
     if (b.boss?.hp > 0) enemy(b.boss, b, still);
     if (activeHits && b.boss) drawContacts(dt, still);
+    if (defence && b.boss?.hp > 0) bossDefence(b, still);
     if (b.boss?.hp > 0 && (b.shatter > 0 || (b.canDawn() && b.interruptWindow()))) bossTarget(b);
     friends(b, tier);
     if (strikeCount) drawStrikes(dt, still);
@@ -8846,6 +9007,7 @@ const Paint = (() => {
     strikeCount = 0;
     impactColors.fill(null);
     lastBoss = null;
+    defence = volleyPower = firedWeapon = 0;
     layerSize.fill(0);
     for (const row of layers) row.length = 0;
     cast = null;
