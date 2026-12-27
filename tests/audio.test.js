@@ -79,6 +79,7 @@ async function mixer(initial = 'army', beforeDecode, network = {}) {
           this.signature = [offset, rate, duration, this.detune.initial || 0, this.detune.value || 0];
           this.delay = at - clock.currentTime;
           this.pan = this.out.out.pan.value || 0;
+          this.startPan = this.out.out.pan.initial ?? this.pan;
           sources.push(this);
           active.add(this);
         },
@@ -213,7 +214,7 @@ test('all battle event names have cues except the individual segments of an audi
     'death',
     World.troops.map((_, type) => ({ ...u, type })),
   );
-  unique('ally', ['mage', 'dwarf', 'eagle', 'echo']);
+  unique('ally', ['mage', 'dwarf', 'eagle', 'echo', 'turret']);
   unique('gem', World.hearts.map((_, i) => i).slice(1));
   unique('rune', World.runes.map((_, i) => i).slice(1));
   unique(
@@ -376,6 +377,7 @@ test('weapon effects, vulnerable targets and armour change one contact in place'
     cue('impact', { u: { type, hp, x: 0 }, p: { kind: 'bow', ...props } });
   assert.equal(new Set(World.troops.map((_, type) => hit(type))).size, 9);
   assert.notEqual(hit(0), hit(0, null, 0));
+  assert.notEqual(hit(0, { kind: 'blast' }), hit(0, { kind: 'blast', origin: 'turret' }));
   const surfaces = [
     {},
     { scorch: true },
@@ -480,4 +482,67 @@ test('a bounded voice pool reuses gain and pan nodes after pause, including a ca
   }
   assert.equal(counts.gains - before, 16);
   assert.equal(counts.panners, 16);
+});
+test('ally shots and ranged warnings travel from their actual origin to the threatened lane', async () => {
+  const { sound, play, sources, active } = await mixer();
+  const b = new Battle(1, World.fresh(), (k, v) => sound.battle(k, v, b));
+  b.x = -0.5;
+  const u = { x: 0.8, y: 0.2, hp: 100 };
+  for (const [origin, kind] of Object.entries({
+    mage: 'chain',
+    eagle: 'pierce',
+    echo: 'prism',
+    dwarf: 'blast',
+    turret: 'blast',
+  })) {
+    const launch = () => b.fire(u, 10, kind, '#abc', origin, -0.32);
+    play(launch, origin);
+    const shot = sources.at(-1);
+    assert.ok(shot.startPan < 0 && shot.pan > 0, origin);
+    launch();
+    assert.equal(active.size, 1);
+    b.level = World.stage(World.limit);
+    play(launch, origin);
+    assert.notDeepEqual(shot.signature, sources.at(-1).signature);
+    b.level = World.stage(1);
+  }
+  const attacks = new Set();
+  for (const source of [{ type: 2, x: 0.72 }, { type: 3, x: 0.72 }, { boss: true, x: 0.72 }, null]) {
+    play(() => b.warn(-0.45, 0.2, 1, 7, source), 'windup');
+    const warning = sources.at(-1);
+    assert.equal(warning.startPan > 0, !!source && !source.boss);
+    assert.ok(warning.pan < 0);
+    attacks.add(String(play(() => sound.battle('land', b.threats.at(-1), b), 'landing')));
+    assert.equal(sources.at(-1).startPan, warning.pan);
+  }
+  assert.equal(attacks.size, 4);
+});
+test('positional objectives sound at the object even if the hero has moved', async () => {
+  const { sound, play, active } = await mixer();
+  const b = { x: 0.86, thread: { x: -0.8 }, loopX: -0.7 };
+  for (const name of [
+    'thread',
+    'loop',
+    'sunFocus',
+    'sunFrost',
+    'dawn',
+    'petalArc',
+    'clockFire',
+    'sporeNet',
+    'crownRay',
+    'chime',
+    'peal',
+    'hivePulse',
+    'fracture',
+    'broadside',
+    'trace',
+    'reclaim',
+    'forged',
+    'galeReady',
+    'icePull',
+  ]) {
+    const lane = name === 'galeReady' ? 1 : name === 'icePull' ? 0 : -0.6;
+    play(() => sound.battle(name, lane, b), name);
+    for (const s of active) assert.ok(lane ? s.pan < 0 : s.pan === 0, name);
+  }
 });

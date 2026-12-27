@@ -433,11 +433,13 @@ const Sound = (() => {
   // Buffer sources are single-use. The gain envelope and stereo panner can
   // be reused once 'ended' has detached them, even after an interrupted cue.
   const maxVoices = 22;
-  const gains = [], panners = [];
+  const gains = [],
+    panners = [];
   function release(node, pool) {
     node.disconnect();
     if (pool.length < maxVoices) pool.push(node);
   }
+  const stereo = (x) => Math.max(-0.75, Math.min(0.75, x * 0.62));
   function play(
     key,
     level = 0.4,
@@ -450,6 +452,7 @@ const Sound = (() => {
     limit = Infinity,
     delay = 0,
     bend = 0,
+    destination = pan,
   ) {
     if (
       muted ||
@@ -468,7 +471,7 @@ const Sound = (() => {
           token = ++pending;
         decoding.then(() => {
           if (token === pending && decoded && performance.now() - time < 430)
-            play(key, level, pan, cooldown, lane, rate, group, priority, limit, delay, bend);
+            play(key, level, pan, cooldown, lane, rate, group, priority, limit, delay, bend, destination);
         });
       }
       return;
@@ -517,9 +520,14 @@ const Sound = (() => {
     } else amp.value = level;
     node.connect(gain);
     let pos;
-    if (pan && ctx.createStereoPanner) {
+    if ((pan || destination) && ctx.createStereoPanner) {
       pos = panners.pop() ?? ctx.createStereoPanner();
-      pos.pan.value = Math.max(-0.75, Math.min(0.75, pan * 0.62));
+      pos.pan.cancelScheduledValues?.(0);
+      pos.pan.value = stereo(pan);
+      if (pan !== destination && pos.pan.linearRampToValueAtTime) {
+        pos.pan.setValueAtTime(stereo(pan), start);
+        pos.pan.linearRampToValueAtTime(stereo(destination), start + seconds * 0.74);
+      }
       gain.connect(pos);
       pos.connect(groups[group]);
     } else gain.connect(groups[group]);
@@ -835,7 +843,39 @@ const Sound = (() => {
     ['rock', 0.17, 1.25, 1.06, -136],
     ['roar', 0.15, 0.77, 0.66, -218],
   ];
-  const allies = { mage: 'chain', eagle: 'bounce', dwarf: 'pierce', echo: 'prism' };
+  // Combat.fire emits immediately after appending the shot. Read its launch
+  // and target while the pooled projectile is still owned by this attack.
+  const allies = {
+    mage: ['chain', 0.098, 1.15, 176, 0],
+    eagle: ['eagle', 0.065, 1.37, 214, 0.04],
+    dwarf: ['blast', 0.12, 0.84, -175, 0.08],
+    turret: ['cannon', 0.125, 0.98, -212, 0],
+    echo: ['prism', 0.115, 1.03, -125, 0.03],
+  };
+  function escort(origin, b) {
+    if (voices.size >= 16) return;
+    const p = b.shots?.at(-1);
+    const start = p?.startX ?? (origin === 'echo' ? b.anchorX : b.x) ?? 0;
+    const target = p?.u?.x ?? start;
+    const [key, gain, speed, bend, delay] = allies[origin];
+    const t = tier(b);
+    // Two turret mounts fire simultaneously. Let the first carry the
+    // salvo and share its cooldown with the second, independent of dwarves.
+    play(
+      key,
+      gain,
+      start,
+      1.3,
+      origin,
+      speed * weight(b, t),
+      'fx',
+      false,
+      0.3 + t * 0.026,
+      delay,
+      bend * (1 + t * 0.14),
+      target,
+    );
+  }
   const gates = {
     weapon: 'equip',
     drain: 'break',
@@ -911,14 +951,15 @@ const Sound = (() => {
   }
   function battle(k, v, b) {
     if (!decoded || !settings?.fx || !settings.volumes.fx || muted || situation === 'pause') return;
-    const x = b.x;
+    const x = b.x,
+      lane = Number.isFinite(v) ? v : x;
     switch (k) {
       case 'dawnReady':
         play('equip', 0.22, x, 0.9, 'dawnReady', 1.25);
         break;
       case 'dawn':
-        play('arrows', 0.42, x, 0.4, 'dawn', 1.25);
-        play('sun', 0.25, x, 0.4, 'ray', 0.75);
+        play('arrows', 0.42, lane, 0.4, 'dawn', 1.25);
+        play('sun', 0.25, lane, 0.4, 'ray', 0.75);
         break;
       case 'copy':
         play('folio', 0.32, x, 0.6, 'copy', 0.83);
@@ -986,7 +1027,7 @@ const Sound = (() => {
         play(['sandblade', 'oasis', 'starstaff', 'sunwing'][v - 104], 0.38, x, 0.2, 'spell', 1.03);
         break;
       case 'galeReady':
-        play('halo', 0.24, x, 0.12, 'breeze', 0.73);
+        play('halo', 0.24, -0.66 * lane, 0.12, 'breeze', 0.73);
         break;
       case 'gale':
         play('daybreak', 0.42, x, 0.13, 'gust', 1.43);
@@ -1006,12 +1047,12 @@ const Sound = (() => {
         play(['lotusfork', 'nightfang', 'leafbow', 'glassmaul'][v - 96], 0.36, x, 0.21, 'spell', 1.06);
         break;
       case 'sunFocus':
-        play('daybreak', 0.44, x, 0.1, 'sol', 1.05);
-        play('gearbow', 0.35, x, 0.12, 'accent', 0.8);
+        play('daybreak', 0.44, lane, 0.1, 'sol', 1.05);
+        play('gearbow', 0.35, lane, 0.12, 'accent', 0.8);
         break;
       case 'sunFrost':
-        play('icehook', 0.46, x, 0.1, 'sol', 1.24);
-        play('halo', 0.4, x, 0.1, 'accent', 1.47);
+        play('icehook', 0.46, lane, 0.1, 'sol', 1.24);
+        play('halo', 0.4, lane, 0.1, 'accent', 1.47);
         break;
       case 'petalArc':
       case 'clockFire':
@@ -1020,18 +1061,18 @@ const Sound = (() => {
         play(
           { petalArc: 'petalblade', clockFire: 'gearbow', sporeNet: 'mycoscythe', crownRay: 'sunlance' }[k],
           0.4,
-          x,
+          lane,
           0.2,
           'spell',
           0.86,
         );
         break;
       case 'chime':
-        play('halo', 0.4, x, 0.1, 'chime', 0.95);
+        play('halo', 0.4, lane, 0.1, 'chime', 0.95);
         break;
       case 'peal':
-        play('daybreak', 0.44, x, 0.1, 'chime', 1.22);
-        play('halo', 0.35, x, 0.12, 'accent', 1.45);
+        play('daybreak', 0.44, lane, 0.1, 'chime', 1.22);
+        play('halo', 0.35, lane, 0.12, 'accent', 1.45);
         break;
       case 'hivePulse':
       case 'icePull':
@@ -1040,18 +1081,18 @@ const Sound = (() => {
         play(
           { hivePulse: 'apiary', icePull: 'icehook', fracture: 'rubyaxe', broadside: 'ghostedge' }[k],
           0.4,
-          x,
+          lane,
           0.2,
           'spell',
           0.86,
         );
         break;
       case 'trace':
-        play('halo', 0.31, x, 0.14, 'trace', 0.84);
+        play('halo', 0.31, lane, 0.14, 'trace', 0.84);
         break;
       case 'reclaim':
-        play('daybreak', 0.41, x, 0.14, 'trace', 1.31);
-        play('stun', 0.3, x, 0.14, 'accent', 1.14);
+        play('daybreak', 0.41, lane, 0.14, 'trace', 1.31);
+        play('stun', 0.3, lane, 0.14, 'accent', 1.14);
         break;
       case 'gust':
       case 'mapleCut':
@@ -1086,11 +1127,11 @@ const Sound = (() => {
         play('volta', 0.45, x, 0.26, 'arc', 0.82);
         break;
       case 'thread':
-        play('pick', 0.3, x, 0.25, 'thread', 1.18);
+        play('pick', 0.3, b.thread?.x ?? x, 0.25, 'thread', 1.18);
         break;
       case 'loop':
-        play('lotus', 0.53, x, 0.12, 'return', 1.16);
-        play('halo', 0.4, x, 0.1, 'threadEnd', 1.38);
+        play('lotus', 0.53, b.loopX ?? x, 0.12, 'return', 1.16);
+        play('halo', 0.4, b.loopX ?? x, 0.1, 'threadEnd', 1.38);
         break;
       case 'unwind':
         play('cog', 0.48, x, 0.12, 'reverse', 0.61);
@@ -1127,7 +1168,7 @@ const Sound = (() => {
         // Both rewards have already sounded in their own lanes.
         break;
       case 'forged':
-        play('anvil', 0.56, x, 0.5, 'forged', 0.84);
+        play('anvil', 0.56, lane, 0.5, 'forged', 0.84);
         break;
       case 'crossbolt':
         play('squall', 0.43, v, 0.4, 'crossbolt', 0.88);
@@ -1242,12 +1283,12 @@ const Sound = (() => {
         shot(v, b);
         break;
       case 'ally':
-        play(allies[v], 0.095, v === 'echo' ? b.anchorX : x, 1.3, 'ally-' + v, 1.22, 'fx', false, 0.32);
+        escort(v, b);
         break;
       case 'impact':
         // Reject simultaneous pellets before looking up materials and tier.
         if (voices.size < 16 && ctx.currentTime - (recent.get('impact') ?? -10) >= impactInterval)
-          contact(v.p.kind, b, v.u, v.p);
+          contact(v.p.origin === 'turret' ? 'cannon' : v.p.kind, b, v.u, v.p);
         break;
       case 'death': {
         // The following 'fall' owns the boss death cue.
@@ -1271,29 +1312,36 @@ const Sound = (() => {
         // Wide sweeps can reach the player even when their centre is far away.
         if (Math.abs(a.x - x) <= a.radius + 0.18) {
           const boss = a.source?.boss;
-          const rate = boss ? bossRate(b.level) : a.source?.type === 2 ? 1.37 : a.source ? 1.1 : 0.94;
+          const archer = a.source?.type === 2;
+          const rate = boss ? bossRate(b.level) : archer ? 1.37 : a.source ? 1.1 : 0.94;
           // The boss shortens its recovery time below 48% HP. A rising cue
           // warns of that transition using the same single warning source.
           const enraged = boss && a.source.hp < a.source.max * 0.48;
-          play('warning', 0.16, a.x, 0.53, 'danger', rate, 'fx', true, 0.51, 0, enraged ? 340 : 0);
+          // Only the caster's wind-up moves. Keep boss and terrain warnings
+          // stationary on the unsafe lane, never on a distant boss sprite.
+          const caster = !boss && a.source;
+          const windup = caster ? (archer ? -155 : 221) : enraged ? 340 : 0;
+          play('warning', 0.16, caster?.x ?? a.x, 0.53, 'danger', rate, 'fx', true, 0.51, 0, windup, a.x);
         }
         break;
       }
       case 'land': {
         const boss = v.source?.boss;
-        const key = boss ? bossCue(b.level) : v.source?.type === 2 ? 'bow' : v.source ? 'chain' : 'rock';
+        const archer = v.source?.type === 2;
+        const key = boss ? bossCue(b.level) : archer ? 'pierce' : v.source ? 'rift' : 'rock';
+        const near = Math.abs(v.x - x) <= v.radius + 0.13;
         play(
           key,
-          0.17,
+          near ? 0.17 : 0.1,
           v.x,
           0.39,
           'land',
-          boss ? 1.18 * bossRate(b.level) : 1.24,
+          boss ? 1.18 * bossRate(b.level) : archer ? 1.31 : v.source ? 0.92 : 1.24,
           'fx',
           false,
-          0.48,
+          archer ? 0.24 : 0.48,
           0,
-          -135,
+          archer ? -234 : !boss && v.source ? 195 : -135,
         );
         break;
       }
