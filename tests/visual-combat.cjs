@@ -241,6 +241,25 @@ async function main() {
           if (!!mode !== (withMark !== pixels(49, 652, 44, 75))) throw Error('Missing drag marker');
           markers.add(withMark);
         }
+        // The inverse perspective for touch must land on the rendered squad line.
+        const { ctx } = visual;
+        const draw = ctx.drawImage;
+        b.x = 0;
+        b.threats = [];
+        for (const finger of [88, 302]) {
+          b.target = Paint.aim(finger);
+          let marker;
+          ctx.drawImage = function (src, ...args) {
+            if (src.width === 96 && src.height === 144) marker = args[0] + args[2] / 2;
+            return draw.call(this, src, ...args);
+          };
+          try {
+            Paint.paint(b, 0, true);
+          } finally {
+            delete ctx.drawImage;
+          }
+          if (!(Math.abs(marker - finger) < 0.01)) throw Error('Drag offset ' + (marker - finger));
+        }
         return [images.size, protections.size, markers.size];
       });
       assert.deepEqual(packet, [reducedMotion === 'reduce' ? 4 : 8, 3, 3]);
@@ -328,6 +347,97 @@ async function main() {
     });
     assert.deepEqual(cues, [4, 5, 4]);
     console.log('Dense volley ranks, spell heads and warning sources', cues);
+
+    // Exclude the launch flare and the impact mark. The in-flight sprite
+    // must remember the original boost when the next volley has already fired.
+    for (const reducedMotion of ['no-preference', 'reduce']) {
+      await page.emulateMedia({ reducedMotion });
+      const report = await page.evaluate(async () => {
+        const { battle, pixels, ctx } = visual;
+        const b = await battle(1, 0, 0);
+        const [p] = b.shots;
+        const arcSet = new Set(), ranks = new Set();
+        const sample = () => {
+          Paint.paint(b, 0);
+          return pixels(0, 300, 390, 220);
+        };
+        b.weapon = 5;
+        for (const count of [1, 12]) {
+          b.shots = Array.from({ length: count }, (_, i) => ({
+            ...p, origin: 'hero', boost: 1, startX: count === 1 ? 0 : (i - 5.5) * 0.13,
+          }));
+          for (let tier = 0; tier < 4; tier++) {
+            b.previewTier = tier;
+            for (const shot of b.shots) shot.boost = 1;
+            const plain = sample();
+            for (const shot of b.shots) shot.boost = 2;
+            b.shotBoost = 1;
+            const powered = sample();
+            if (plain === powered || sample() !== powered) throw Error('Lost charged flight or unstable pause');
+            ranks.add(plain);
+            ranks.add(powered);
+          }
+        }
+        // A truly horizontal chain must bend. An X-only offset cannot
+        // distinguish a ricochet from a straight line between two rows.
+        b.shots = [];
+        const from = { x: -0.75, y: 0.5, id: 1 }, to = { x: 0.75, y: 0.5, id: 3 };
+        for (const kind of ['chain', 'bounce', 'halo']) {
+          for (let tier = 0; tier < 4; tier++) {
+            Paint.clear();
+            b.previewTier = tier;
+            Paint.fx('chain', { from, to, kind, color: '#b3c9ff' }, b, false);
+            const first = sample();
+            if (first !== sample()) throw Error('Unstable arc on pause');
+            arcSet.add(first);
+          }
+        }
+        // Compare warmed projected tip and impact anchor for a boss and
+        // ordinary units with the end of one shot and of a dense formation.
+        Paint.clear();
+        const blit = ctx.drawImage, line = ctx.moveTo;
+        let checked = 0;
+        for (const boss of [true, false]) {
+          for (const count of [1, 12]) {
+            const u = { x: 0, y: 0.48, boss };
+            const shot = { ...p, u, life: p.max * 0.00001 };
+            b.shots = Array(count).fill(shot);
+            let point, impact;
+            ctx.drawImage = function (src, x, y, w, h, ...rest) {
+              if (src.width === 128 && src.height === 64 && this.getTransform().f > 240)
+                point = this.getTransform().f;
+              return blit.apply(this, arguments);
+            };
+            ctx.moveTo = function (x, y) {
+              if (count > 1 && x > 194.9 && x < 195.1 && y > 235 && y < 440 && point == null) point = y;
+              return line.call(this, x, y);
+            };
+            try {
+              Paint.clear();
+              Paint.paint(b, 0);
+              b.shots = [];
+              ctx.drawImage = function (src, x, y, w, h) {
+                if (this.globalCompositeOperation === 'lighter' && y > 210 && y < 430 && w === h)
+                  impact = y + h / 2;
+                return blit.apply(this, arguments);
+              };
+              Paint.fx('impact', { p: shot, u }, b, false);
+              Paint.paint(b, 0);
+              if (!(Math.abs(impact - point) < 0.1))
+                throw Error('Misaligned flight ' + [boss, count, point, impact]);
+              checked++;
+            } finally {
+              delete ctx.drawImage;
+              delete ctx.moveTo;
+            }
+          }
+        }
+        return [ranks.size, arcSet.size, checked];
+      });
+      assert.deepEqual(report, [16, reducedMotion === 'reduce' ? 4 : 12, 4]);
+      console.log('Isolated flights, horizontal arcs and final impact positions', reducedMotion, report);
+    }
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
 
     // A cached strip must follow its caster, and survive reordered, shrinking
     // and staggered groups. Compare the entire frame with fresh threat objects.

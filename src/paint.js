@@ -9013,11 +9013,11 @@ const Paint = (() => {
       q.lineWidth = 7;
       q.stroke();
     }
-    const x = screenX(target, 0.836);
-    const y = screenY(0.836);
+    const x = screenX(target, squadDepth);
+    const y = screenY(squadDepth);
     const w = World.clamp(unit * 0.57, 21, 33);
     // Keep the leader visible over the last few pixels of a drag.
-    if (Math.abs(x - screenX(b.x, 0.836)) < w * 0.86) return;
+    if (Math.abs(x - screenX(b.x, squadDepth)) < w * 0.86) return;
     c.drawImage(stamp, x - w / 2, y - w * 1.43, w, w * 1.5);
   }
   function paint(b, dt, steering = false) {
@@ -9340,6 +9340,6 @@ const Paint = (() => {
     fx,
     clear,
     media,
-    aim: (x) => (x - W / 2) / half(0.823),
+    aim: (x) => (x - W / 2) / half(squadDepth),
   };
 })();
