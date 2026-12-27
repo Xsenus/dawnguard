@@ -158,6 +158,28 @@ async function main() {
               }),
           });
         }
+        for (const [k, count, attr] of [
+          ['slash', 4, 'slashes'],
+          ['starlight', 7, 'stars'],
+          ['toll', 3, 'tolls'],
+        ]) {
+          for (let i = 0; i < count; i++)
+            samples.push({
+              name: 'skillPhase-' + k + i,
+              fire: () => sound.battle(k, k === 'toll' ? i : { x: -0.6 }, { ...b, [attr]: i, x: 0.6 }),
+            });
+        }
+        for (const rays of [7, 0])
+          for (const x of [-0.5, 0.5])
+            samples.push({
+              name: 'skillPhase-sunbeam' + rays + '-' + x,
+              fire: () => sound.battle('sunbeam', -0.5, { ...b, x, rays }),
+            });
+        samples.push({
+          name: 'mark',
+          fire: () =>
+            sound.cues({ ...b, x: 0.7, time: 1, curse: 5, marked: { type: 0, hp: 10, x: -0.7 } }, true),
+        });
         for (const kind of ['chain', 'bounce', 'squall', 'katana', 'skyfoil']) {
           const segment = { kind, from: { x: -0.65 }, to: { x: 0.65 } };
           samples.push({ name: 'chain-' + kind, fire: () => sound.battle('chain', segment, b) });
@@ -425,6 +447,7 @@ async function main() {
       'power-',
       'hitPower-',
       'strike-',
+      'skillPhase-',
       'close-',
       'armour-',
       'hint-',

@@ -926,6 +926,9 @@ const Sound = (() => {
     34: 0.72,
     38: 0.76,
   };
+  // A curse follows the toughest survivor. The cast's existing accent
+  // travels to the first target. Later transfers share one quiet voice.
+  const curse = new WeakMap();
   function skill(b, test = false) {
     const h = b.hero,
       key = heroSounds[h],
@@ -933,6 +936,8 @@ const Sound = (() => {
       tone = weight(b, t) * (calls[h] || 1),
       accent = accents[h] || World.material(key),
       gain = clips[key][3] ? Math.min(0.6, clips[key][3] * 2.85) : key === 'arrows' ? 0.64 : 0.35;
+    const marked = !test && h === 34 && b.marked?.hp > 0 ? b.marked : null;
+    if (marked) curse.set(b, { unit: marked, next: b.time + 0.5 });
     if (play(key, gain, b.x, 0.15, test ? 'test' : 'skill', tone * 0.9, 'fx', true, 1.75 + t * 0.08))
       play(
         accent,
@@ -945,6 +950,8 @@ const Sound = (() => {
         test,
         0.24 + 0.05 * t,
         0.068 + t * 0.025,
+        marked ? (marked.boss ? -210 : 157) : 0,
+        marked?.x ?? b.x * 0.52,
       );
   }
   function preview(kind, id, save, level = save.next, previewTier) {
@@ -1230,6 +1237,30 @@ const Sound = (() => {
         marks.beacon = b.beacon;
         marks.fieldNext = b.time + 0.35;
         play('bell', 0.21, b.beacon.x, 0, 'beaconNow', 0.89, 'fx', true, 0.27, 0, 221);
+      } else if (b.curse > 0 && b.marked?.hp > 0) {
+        const previous = curse.get(b);
+        const unit = b.marked;
+        if (previous?.unit === unit || previous?.next > b.time || voices.size >= 13) return;
+        const pitch = unit.boss ? bossRate(b.level) : (troops[unit.type]?.[3] ?? 1);
+        if (
+          play(
+            'raven',
+            0.2,
+            previous?.unit.x ?? b.x,
+            0,
+            'mark',
+            pitch * weight(b, tier(b)),
+            'fx',
+            false,
+            0.31,
+            0,
+            unit.boss ? -210 : 157,
+            unit.x,
+          )
+        ) {
+          curse.set(b, { unit, next: b.time + 0.75 });
+          marks.fieldNext = b.time + 0.32;
+        }
       }
     }
   }
@@ -1293,14 +1324,57 @@ const Sound = (() => {
         play('ice', 0.27, x, 0.34, 'rewind', 1.18);
         break;
       case 'meteor':
-        play('blast', 0.22, v.x, 0.3, 'meteor', 0.86);
+        play(
+          'blast',
+          0.22,
+          v.x,
+          0.3,
+          'meteor',
+          0.98 * weight(b, tier(b)) * (v.boss ? 0.84 : 1),
+          'fx',
+          false,
+          0.59,
+          0,
+          -207,
+        );
         break;
-      case 'slash':
-        play('jade', 0.35, x, 0.16, 'slash', 0.83);
+      case 'slash': {
+        // The sword crosses the bridge only when the hero switches sides.
+        const remaining = b.slashes ?? 3;
+        play(
+          'jade',
+          0.31,
+          -x,
+          0.16,
+          'slash',
+          (1.18 - 0.12 * remaining) * weight(b, tier(b)),
+          'fx',
+          remaining === 0,
+          0.26,
+          0,
+          remaining === 0 ? -263 : 183,
+          x,
+        );
         break;
-      case 'starlight':
-        play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+      }
+      case 'starlight': {
+        const stars = b.stars ?? 6;
+        play(
+          'halo',
+          0.19,
+          v.x,
+          0.36,
+          'astral',
+          (1.51 - 0.07 * stars) * weight(b, tier(b)),
+          'fx',
+          stars === 0,
+          0.28,
+          0,
+          stars === 0 ? -195 : 144,
+          x,
+        );
         break;
+      }
       case 'arrival':
         play(
           'halo',
@@ -1602,11 +1676,39 @@ const Sound = (() => {
         play('halo', 0.31, x, 0.5, 'clang', 1.69);
         break;
       case 'toll':
-        play('bell', 0.43, x, 0.52, 'toll', 1 + v * 0.19);
+        play(
+          'bell',
+          0.4,
+          x,
+          0.52,
+          'toll',
+          (1 + v * 0.19) * weight(b, tier(b)),
+          'fx',
+          v === 0,
+          0.73,
+          0,
+          v === 0 ? -159 : 112,
+        );
         break;
-      case 'sunbeam':
-        play('daystar', 0.22, v, 0.68, 'dawnlight', 1.54);
+      case 'sunbeam': {
+        // Returning inside the actual gate grants healing on each pulse.
+        const inside = Math.abs(v - x) <= 0.34;
+        const final = b.rays === 0;
+        play(
+          inside ? 'daystar' : 'sun',
+          0.22,
+          v,
+          0.68,
+          'dawnlight',
+          (inside ? 1.4 : 1.04) * weight(b, tier(b)) * (final ? 0.79 : 1),
+          'fx',
+          final,
+          final ? 0.48 : 0.31,
+          0,
+          inside ? 245 : -144,
+        );
         break;
+      }
       case 'interrupt':
         play('break', 0.41, v.x, 0.42, 'interrupt', bossRate(b.level), 'fx', true, 0.64, 0, -250);
         play('halo', 0.29, v.x, 0.42, 'shatter', 1.33, 'fx', false, 0.36, 0.08, 180, x);

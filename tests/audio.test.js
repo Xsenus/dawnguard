@@ -1267,3 +1267,89 @@ test('ricochet rank follows the attacker and the original kind', async () => {
     }
   assert.equal(cues.size, 12);
 });
+test('black mark travels on cast, follows a new living target once and respects warning, pause and hints', async () => {
+  const { sound, save, sources, play } = await mixer();
+  const b = new Battle(1, save, (k, v) => {
+    if (k === 'skill') sound.battle(k, v, b);
+  });
+  b.hero = 34;
+  b.skill = 0;
+  b.x = 0.61;
+  b.units = b.units.slice(0, 3);
+  const [a, c, d] = b.units;
+  for (const [i, u] of b.units.entries())
+    Object.assign(u, { x: i * 0.68 - 0.64, hp: 1e6 / (i + 1), max: 1e6 });
+  play(() => b.skillCast(), 'curse');
+  assert.equal(b.marked, a);
+  const tail = sources.at(-1);
+  assert.ok(tail.startPan > 0 && tail.pan < 0);
+  sound.cues(b, true);
+  a.hp = 0;
+  b.groveSkills(0.1);
+  sound.cues(b, true);
+  assert.equal(sources.length, 2);
+  assert.equal(b.marked, c);
+  b.time = 1;
+  sound.cues(b, false);
+  b.warn(0, 0.2, 0.95, 1, null);
+  sound.cues(b, true);
+  assert.equal(sources.length, 2);
+  b.threats = [];
+  sound.cues(b, true);
+  assert.equal(sources.length, 3);
+  assert.equal(sources.at(-1).startPan, a.x * 0.62);
+  assert.equal(sources.at(-1).pan, c.x * 0.62);
+  sound.update(save, 'pause');
+  b.time = 3;
+  sound.update(save, 'army');
+  sound.cues(b, true);
+  assert.equal(sources.length, 3);
+  c.hp = 0;
+  b.groveSkills(0.1);
+  sound.cues(b, true);
+  assert.equal(sources.length, 4);
+  assert.equal(sources.at(-1).pan, d.x * 0.62);
+  b.groveSkills(9);
+  b.time = 12;
+  sound.cues(b, true);
+  assert.equal(sources.length, 4);
+});
+test('four crossing strokes, seven returning stars and sunbeam phases follow the active skill', async () => {
+  const { sound, save, play, sources } = await mixer();
+  const b = new Battle(1, save, (k, v) => {
+    if (['slash', 'starlight', 'sunbeam'].includes(k)) sound.battle(k, v, b);
+  });
+  b.hero = 37;
+  b.x = 0.68;
+  b.skill = 0;
+  for (const u of b.units) u.hp = u.max = 1e6;
+  b.skillCast();
+  const strokes = new Set();
+  for (let i = 0; i < 4; i++) {
+    b.x = -b.x;
+    strokes.add(String(play(() => b.astralSkills(0.6), 'slash')));
+    const n = sources.at(-1);
+    assert.ok(n.startPan * n.pan < 0);
+    assert.equal(n.pan, b.x * 0.62);
+  }
+  assert.equal(strokes.size, 4);
+  b.hero = 39;
+  b.skill = 0;
+  b.skillCast();
+  const stars = new Set();
+  for (let i = 0; i < 7; i++) {
+    stars.add(String(play(() => b.astralSkills(0.71), 'starlight')));
+    assert.equal(sources.at(-1).pan, b.x * 0.62);
+  }
+  assert.equal(stars.size, 7);
+  b.hero = 43;
+  b.skill = 0;
+  b.skillCast();
+  const phases = new Set();
+  for (let i = 0; i < 8; i++) {
+    b.x = i % 2 ? -b.sunX : b.sunX;
+    phases.add(String(play(() => b.solsticeSkills(1), 'sunbeam')));
+    assert.equal(sources.at(-1).pan, b.sunX * 0.62);
+  }
+  assert.equal(phases.size, 3);
+});
