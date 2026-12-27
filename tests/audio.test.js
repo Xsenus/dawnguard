@@ -19,6 +19,7 @@ async function mixer(initial = 'army', beforeDecode, network = {}) {
   let clock;
   const param = () => ({
     cancelScheduledValues() {
+      this.ramps = 0;
       this.value = this.initial = undefined;
     },
     setTargetAtTime(v) {
@@ -29,6 +30,7 @@ async function mixer(initial = 'army', beforeDecode, network = {}) {
       this.value = v;
     },
     linearRampToValueAtTime(v, end) {
+      this.ramps = (this.ramps || 0) + 1;
       this.end = end;
       this.value = v;
     },
@@ -1168,4 +1170,100 @@ test('broadside keeps hit feedback even when the decorative tail is dropped', as
     shots.add(String(cues.at(-1)));
   }
   assert.equal(shots.size, 3);
+});
+test('target weaknesses, shattering and shrapnel replace a single contact at every rank', async () => {
+  const { sound, save, play, active, sources } = await mixer();
+  const b = new Battle(1, save, (k, v) => {
+    if (k === 'impact') sound.battle(k, v, b);
+  });
+  const u = b.units[0];
+  Object.assign(u, { hp: 1e6, max: 1e6, type: 0, x: 0.31, y: 0.2 });
+  b.units = [u];
+  const hit = (kind, props = {}) => {
+    const [cue] = play(() => b.strike({ u, kind, d: 1, ...props }), kind);
+    assert.equal(active.size, 1);
+    return cue;
+  };
+  const cues = new Set();
+  for (let i = 0; i < 4; i++) {
+    b.previewTier = i;
+    u.type = 0;
+    u.frost = 0;
+    u.crystal = false;
+    for (const kind of [
+      'flame',
+      'foxfire',
+      'glacier',
+      'prism',
+      'wing',
+      'thorn',
+      'moon',
+      'bounce',
+      'stun',
+      'mortar',
+      'cannon',
+    ]) {
+      const plain = hit(kind);
+      cues.add(String(plain));
+      const ramps = sources.at(-1).out.gain.ramps;
+      assert.equal(ramps, kind === 'moon' ? 4 : 2);
+      if (kind === 'cannon') {
+        const loaded = hit(kind, { shrapnel: true });
+        assert.equal(sources.at(-1).out.gain.ramps, 6);
+        cues.add(String(loaded));
+      }
+      if (kind === 'glacier' || kind === 'prism' || kind === 'wing') {
+        if (kind === 'wing') u.type = 2;
+        const strong = hit(kind);
+        assert.notEqual(plain[0], strong[0]);
+        cues.add(String(strong));
+        u.type = 0;
+      }
+    }
+    const before = hit('nova');
+    hit('nova');
+    assert.notDeepEqual(hit('nova'), before);
+  }
+  assert.equal(cues.size, 4 * 15);
+});
+test('paired foxes and flanking falcons travel independently and stay bounded', async () => {
+  const { sound, save, play, sources, active } = await mixer();
+  const b = new Battle(1, save, (k, v) => {
+    if (k === 'ally') sound.battle(k, v, b);
+  });
+  const u = b.units[0];
+  u.x = 0;
+  u.y = 0.25;
+  const sweep = (kind) =>
+    play(() => {
+      for (let i = 0; i < 20; i++) for (const side of [-1, 1]) b.fire(u, 1, kind, '#fff', 'sky', side * 0.8);
+    }, kind);
+  const variants = new Set();
+  for (const kind of ['foxfire', 'bounce']) {
+    for (const rank of [0, 3]) {
+      b.previewTier = rank;
+      const [left, right] = sweep(kind);
+      assert.equal(active.size, 2);
+      assert.equal(left[0], right[0]);
+      assert.notEqual(left[1], right[1]);
+      variants.add(String(left));
+      variants.add(String(right));
+      assert.ok(sources.at(-2).startPan < 0 && sources.at(-1).startPan > 0);
+      assert.ok(sources.at(-2).pan === 0 && sources.at(-1).pan === 0);
+    }
+  }
+  assert.equal(variants.size, 8);
+});
+test('ricochet rank follows the attacker and the original kind', async () => {
+  const { sound, play, save } = await mixer();
+  const b = new Battle(1, save);
+  const cues = new Set();
+  for (const kind of ['moon', 'bounce', 'chain'])
+    for (let i = 0; i < 4; i++) {
+      b.previewTier = i;
+      cues.add(
+        String(play(() => sound.battle('chain', { kind, from: { x: -0.6 }, to: { x: 0.6 } }, b), kind)),
+      );
+    }
+  assert.equal(cues.size, 12);
 });

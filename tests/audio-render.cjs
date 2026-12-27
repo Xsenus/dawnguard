@@ -175,6 +175,32 @@ async function main() {
             fire: () => sound.battle('shot', 'bow', { ...b, x: -0.51, gate }),
           });
         }
+        for (const rank of [0, 3]) {
+          const field = { ...b, base: 1, previewTier: rank };
+          for (const kind of [
+            'flame',
+            'foxfire',
+            'glacier',
+            'prism',
+            'wing',
+            'thorn',
+            'moon',
+            'bounce',
+            'stun',
+            'mortar',
+            'cannon',
+          ]) {
+            const n = ['glacier', 'prism', 'wing', 'cannon'].includes(kind) ? 2 : 1;
+            for (let i = 0; i < n; i++) {
+              const u = { x: 0, hp: 100, type: 0 };
+              const p = { kind, shrapnel: kind === 'cannon' && i === 1 };
+              samples.push({
+                name: 'strike-' + kind + i + '-tier' + rank,
+                fire: () => sound.battle('impact', { u, p, bonus: i && !p.shrapnel ? 3 : 1 }, field),
+              });
+            }
+          }
+        }
         for (const boost of [1, 2, 5, 16]) {
           samples.push({
             name: 'hitPower-' + boost,
@@ -203,7 +229,7 @@ async function main() {
             },
           });
         }
-        for (const origin of ['mage', 'eagle', 'echo', 'dwarf', 'turret']) {
+        for (const origin of ['mage', 'eagle', 'echo', 'dwarf', 'turret', 'foxfire', 'bounce']) {
           const shots = [{ startX: -0.9, u: { x: 0.9 } }];
           samples.push({ name: 'ally-' + origin, fire: () => sound.battle('ally', origin, { ...b, shots }) });
         }
@@ -398,6 +424,7 @@ async function main() {
       'engraving-',
       'power-',
       'hitPower-',
+      'strike-',
       'close-',
       'armour-',
       'hint-',

@@ -459,6 +459,7 @@ const Sound = (() => {
     bend = 0,
     destination = pan,
     travel = Infinity,
+    beats = 1,
   ) {
     if (
       muted ||
@@ -491,6 +492,7 @@ const Sound = (() => {
               bend,
               destination,
               travel,
+              beats,
             );
         });
       }
@@ -536,6 +538,13 @@ const Sound = (() => {
     if (group !== 'music' && amp.linearRampToValueAtTime) {
       amp.setValueAtTime(0, start);
       amp.linearRampToValueAtTime(level, start + 0.003);
+      // A returning crescent lands twice. Shrapnel rattles three times.
+      // Shape the same voice, with all peaks below the initial transient.
+      for (let i = 1; i < beats; i++) {
+        const accent = start + (seconds * 0.77 * i) / beats;
+        amp.linearRampToValueAtTime(level * 0.14, accent);
+        amp.linearRampToValueAtTime(level * (1 - 0.09 * i), accent + 0.005);
+      }
       amp.setValueAtTime(level, start + seconds - (sample ? 0.3 : Math.min(0.08, seconds * 0.4)));
       amp.linearRampToValueAtTime(0, start + seconds);
     } else amp.value = level;
@@ -807,11 +816,38 @@ const Sound = (() => {
     if (!test && played) advance('shot');
     return played;
   }
+  // Impacts with a recognisable attack of their own use a short excerpt
+  // from the existing bank. Other strikes share the material's transient.
+  // Source, level, speed, pitch bend, optional number of accents.
+  const strikes = {
+    flame: ['flame', 0.13, 1.24, -183],
+    foxfire: ['kitsune', 0.13, 1.29, 312],
+    glacier: ['glacier', 0.16, 0.92, 178],
+    prism: ['halo', 0.15, 1.18, 242],
+    wing: ['pierce', 0.13, 1.42, 165],
+    thorn: ['venom', 0.16, 0.95, -176],
+    moon: ['moon', 0.2, 0.78, 162, 2],
+    bounce: ['equip', 0.17, 0.98, 137],
+    stun: ['stun', 0.18, 0.83, -310],
+    mortar: ['rock', 0.2, 0.87, -276],
+    cannon: ['impact', 0.22, 1.16, -142],
+  };
+  const shrapnel = ['break', 0.18, 1.6, -224, 3];
+  const weakness = {
+    glacier: ['break', 0.2, 1.71, -351],
+    prism: ['ice', 0.19, 1.43, -271, 2],
+    wing: ['eagle', 0.2, 1.45, 202],
+  };
+  function strikeVoice(p, key, bonus) {
+    if (p.shrapnel) return shrapnel;
+    if (bonus > 1 && weakness[key]) return weakness[key];
+    return strikes[key] || contacts[hitMaterial(p, World.material(key))];
+  }
   // Resolve effects from the projectile that landed, never the current weapon.
   // An empowered hit replaces the normal contact instead of stacking a new voice.
   function hitMaterial(p, fallback) {
     if (p.scorch) return 'flame';
-    if (p.shrapnel || p.crush) return 'blast';
+    if (p.crush) return 'blast';
     if (p.honey || p.bind || p.aurora === 1 || p.aurora === 4) return 'ice';
     if (p.toll || p.blossom) return 'halo';
     if (p.surge || p.whirl || p.flood) return 'tide';
@@ -824,21 +860,27 @@ const Sound = (() => {
   }
   // Matches Combat.damage: only reduced damage makes the armour ring.
   const penetrating = new Set(['pierce', 'stun', 'lance', 'khopesh', 'trident']);
-  function contact(key, b, u, material, boost = 1) {
-    const test = !material;
+  function contact(key, b, u, voice, boost = 1, bonus = 1) {
+    const test = !voice;
     const pitch = clips[key === 'foxfire' ? 'flame' : key]?.[2] ?? 1;
-    const [sound, gain, rate, bend] = contacts[material || World.material(key)];
+    const guarded = u.boss && u.hp > 0 && u.open <= 0;
+    const [sound, gain, rate, bend, beats = 1] =
+      (guarded ? null : voice) || strikes[key] || contacts[World.material(key)];
+    const curve = strikes[key] ? bend : -Math.abs(bend);
     const t = tier(b),
       // A boss absorbs overflow once the open damage budget is gone.
       // Let the player hear the difference from a full-strength impact.
-      defended = u.boss && u.hp > 0 && u.open <= 0,
-      blocked = defended && u.reserve <= 0,
-      armour = defended || (u.type === 1 && !penetrating.has(key)),
+      blocked = guarded && u.reserve <= 0,
+      armour = guarded || (u.type === 1 && !penetrating.has(key)),
       targetPitch = u.boss ? bossRate(b.level) * (enraged(u) ? 0.72 : 0.82) : (troops[u.type]?.[3] ?? 1),
       // A volley may land after the next shot or a weapon change. Use the
       // launch snapshot. A shield that absorbed it keeps its own response.
       force = blocked ? 0 : 1 - 1 / Math.max(1, boost),
-      speed = rate * (0.65 + pitch * 0.35) * weight(b, t) * targetPitch * (1 - 0.19 * force),
+      // Vulnerability is resolved against the target before its frost,
+      // crystal or other status changes. Charge and weakness can coexist.
+      weak = guarded ? 0 : 1 - 1 / Math.max(1, bonus),
+      speed =
+        rate * (0.65 + pitch * 0.35) * weight(b, t) * targetPitch * (1 - 0.19 * force) * (1 + 0.33 * weak),
       killed = u.hp <= 0;
     const played = play(
       blocked ? 'rock' : armour ? 'forge' : sound,
@@ -849,9 +891,12 @@ const Sound = (() => {
       speed * (test ? 1 : inflection('impact')),
       'fx',
       test || !!u.boss,
-      (killed ? 0.12 : 0.15) + 0.04 * t + 0.065 * force,
+      (killed ? 0.12 : 0.15) + 0.04 * t + 0.065 * force + 0.09 * weak,
       test ? 0.235 : 0,
-      blocked ? -182 : armour ? -48 : -Math.abs(bend) * (0.7 + 0.17 * t + 0.63 * force),
+      blocked ? -182 : armour ? -48 + 310 * weak : curve * (0.7 + 0.17 * t + 0.63 * force + 0.85 * weak),
+      u.x,
+      Infinity,
+      armour ? 1 : beats,
     );
     if (!test && played) advance('impact');
   }
@@ -941,6 +986,8 @@ const Sound = (() => {
     dwarf: ['blast', 0.12, 0.84, -175, 0.08],
     turret: ['cannon', 0.125, 0.98, -212, 0],
     echo: ['prism', 0.115, 1.03, -125, 0.03],
+    foxfire: ['kitsune', 0.115, 0.89, 276, 0],
+    bounce: ['eagle', 0.095, 1.62, -225, 0],
   };
   function escort(origin, b) {
     if (voices.size >= 16) return;
@@ -951,7 +998,12 @@ const Sound = (() => {
     const t = tier(b);
     // Reinforcements deepen an existing attack. Echo and turret are effects,
     // not unit counts. Keep the audible sweep within the projectile flight.
-    const size = origin === 'echo' || origin === 'turret' ? 1 : Math.max(1, b[origin] || 1);
+    const flank = origin === 'foxfire' || origin === 'bounce';
+    // Opposite edges have independent cooldowns. Slightly offset the pitches
+    // so the two simultaneous samples do not collapse into one central voice.
+    const lane = flank ? (start < 0 ? 'flankLeft' : 'flankRight') : origin;
+    const sidePitch = flank ? (start < 0 ? 0.94 : 1.06) : 1;
+    const size = flank || origin === 'echo' || origin === 'turret' ? 1 : Math.max(1, b[origin] || 1);
     const mass = 1 - 1 / Math.sqrt(size);
     const stagger = p?.max ? Math.min(delay, p.max * 0.22) : delay;
     // Align the panner, leaving the full attack audible on very short flights.
@@ -962,9 +1014,9 @@ const Sound = (() => {
       key,
       gain,
       start,
-      1.3,
-      origin,
-      speed * weight(b, t) * (1 - 0.24 * mass),
+      flank ? 0.48 : 1.3,
+      lane,
+      speed * sidePitch * weight(b, t) * (1 - 0.24 * mass),
       'fx',
       false,
       0.3 + t * 0.026,
@@ -1104,7 +1156,7 @@ const Sound = (() => {
       bossHit.owner = null;
       return;
     }
-    if (bossHit.owner === b) contact(bossHit.key, b, bossHit, bossHit.material, bossHit.boost);
+    if (bossHit.owner === b) contact(bossHit.key, b, bossHit, bossHit.voice, bossHit.boost, bossHit.bonus);
     bossHit.owner = null;
     if (!enabled) return;
     // Use the simulation's input windows, not wall-clock timers. A paused
@@ -1668,18 +1720,19 @@ const Sound = (() => {
         const material = World.material(v.kind);
         const [key, gain, speed, bend] = contacts[material];
         const pitch = clips[v.kind]?.[2] ?? 1;
+        const rank = tier(b);
         play(
           key,
           gain * 0.86,
           v.from.x,
           0.42,
           'arcJump',
-          speed * (0.88 + pitch * 0.31),
+          speed * (0.88 + pitch * 0.31) * weight(b, rank),
           'fx',
           false,
           0.22,
           0.039,
-          bend * 1.6,
+          bend * (1.6 + rank * 0.22),
           v.to.x,
         );
         break;
@@ -1700,13 +1753,14 @@ const Sound = (() => {
           bossHit.owner = b;
           bossHit.key = key;
           bossHit.boost = p.boost;
-          bossHit.material = hitMaterial(p, World.material(key));
+          bossHit.bonus = v.bonus;
+          bossHit.voice = strikeVoice(p, key, v.bonus);
           bossHit.x = u.x;
           bossHit.hp = u.hp;
           bossHit.max = u.max;
           bossHit.open = u.open;
           bossHit.reserve = u.reserve;
-        } else if (voices.size < 16) contact(key, b, u, hitMaterial(p, World.material(key)), p.boost);
+        } else if (voices.size < 16) contact(key, b, u, strikeVoice(p, key, v.bonus), p.boost, v.bonus);
         break;
       }
       case 'death': {
