@@ -1953,6 +1953,9 @@
         '</div>',
       true,
     );
+    // Login, recovery and registration all reuse the auth dialog. Starting
+    // a different form must not keep the previous form's bottom scroll.
+    el.paper.scrollTop = 0;
     if (cloud.player) $('#auth input').value = cloud.player.name;
     $('#auth input').focus({ preventScroll: true });
   }
@@ -2234,7 +2237,28 @@
     .map(([id, t], i) => btn(id, sprite(i, 'lobby') + t, ''))
     .join('');
   $('#links').insertAdjacentHTML('beforeend', btn('shop', sprite(5, 'lobby') + 'Лавка', ''));
+  // Some browsers only resize the visual viewport when the keyboard opens.
+  // Limit the dialog itself, keeping the canvas and any paused run untouched.
+  const viewport = window.visualViewport;
+  function fitForm() {
+    if (!viewport || el.modal.hidden) return;
+    const field = document.activeElement;
+    const editing = el.paper.contains(field) && field.matches('.login-form input:not([type="checkbox"])');
+    const height = el.modal.parentElement.clientHeight;
+    const compact = viewport.scale === 1 && height - viewport.height > 64;
+    if (compact && (editing || (el.modal.style.height && el.paper.querySelector('.login-form')))) {
+      el.modal.style.height = Math.floor(viewport.height) + 'px';
+      el.modal.style.top = Math.max(0, Math.round(viewport.offsetTop)) + 'px';
+      if (editing) field.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    } else if (el.modal.style.height) {
+      el.modal.style.height = el.modal.style.top = '';
+    }
+  }
+  viewport?.addEventListener('resize', fitForm);
+  viewport?.addEventListener('scroll', fitForm);
+  el.paper.addEventListener('focusin', fitForm);
   function hideModal() {
+    el.modal.style.height = el.modal.style.top = '';
     if (['auth', 'recovery', 'security', 'order', 'orders', 'shop'].includes(screen))
       el.paper.replaceChildren();
     el.modal.hidden = true;
@@ -2258,6 +2282,7 @@
     screen = key;
     const target = el.paper.querySelector('.primary:not([disabled]),.close');
     target?.focus({ preventScroll: true });
+    if (el.modal.style.height) fitForm();
   }
   function home() {
     if (practice) {
