@@ -60,6 +60,129 @@ async function main() {
       }
       window.visual = { ctx, pixels, battle, tracer: () => pixels(142, 374, 106, 110) };
     });
+    // Keep the battle clock fixed to exclude idle poses and drifting motes.
+    // The test fires actual projectiles and blocks rather than faking timers.
+    for (const reducedMotion of ['no-preference', 'reduce']) {
+      await page.emulateMedia({ reducedMotion });
+      const squad = await page.evaluate(async () => {
+        const { battle, pixels, ctx } = visual;
+        const b = await battle(1, 10, 0);
+        b.emit = (name, value) => Paint.fx(name, value, b, false);
+        b.turret = 8;
+        b.reflection = 8;
+        b.anchorX = -0.75;
+        b.shield = 1;
+        b.mage = b.guard = b.dwarf = b.eagle = 1;
+        b.shots.length = 0;
+        const target = { x: 0, y: 0.33, hp: 100 };
+        const frame = () => pixels(0, 478, 390, 288);
+        const cues = new Set();
+        for (const role of ['mage', 'dwarf', 'guard', 'eagle', 'turret', 'echo']) {
+          Paint.clear();
+          Paint.paint(b, 0);
+          const idle = frame();
+          if (role === 'guard') b.hurt(1);
+          else b.fire(target, 1, 'blast', '#ffaa22', role);
+          b.shots.length = 0;
+          Paint.paint(b, 0);
+          const fired = frame();
+          if (idle !== fired) cues.add(fired);
+          Paint.paint(b, 0);
+          if (fired !== frame()) throw Error('Paused ally moved: ' + role);
+          Paint.clear();
+          Paint.paint(b, 0);
+          if (idle !== frame()) throw Error('Leaked ally effect: ' + role);
+        }
+        // Verify all specialist sprites stay separate and on-screen between
+        // both edges of the bridge, with two turret slots occupied.
+        b.mage = b.guard = b.dwarf = 3;
+        b.reflection = b.eagle = 0;
+        for (let n = -10; n <= 10; n++) {
+          b.x = b.target = n * 0.086;
+          const blit = ctx.drawImage;
+          const positions = new Set();
+          ctx.drawImage = function (src, ...args) {
+            const size = args[2] / (390 * 0.134);
+            if (src.width === 108 && (Math.abs(size - 0.78) < 0.01 || Math.abs(size - 0.74) < 0.01)) {
+              const centre = new DOMPoint(args[0] + args[2] / 2, args[1] + args[3] / 2)
+                .matrixTransform(ctx.getTransform());
+              if (centre.x < args[2] / 2 || centre.x + args[2] / 2 > 390)
+                throw Error('Clipped escort at ' + b.x);
+              positions.add(Math.round(centre.x) + '/' + Math.round(centre.y / 18));
+            }
+            return blit.call(this, src, ...args);
+          };
+          try {
+            Paint.paint(b, 0);
+          } finally {
+            delete ctx.drawImage;
+          }
+          if (positions.size !== 11) throw Error('Overlapping escorts at ' + b.x);
+        }
+        return cues.size;
+      });
+      assert.equal(squad, reducedMotion === 'reduce' ? 0 : 6);
+      const attacks = await page.evaluate(async () => {
+        const { battle, pixels, ctx } = visual;
+        const b = await battle(1, 0, 0);
+        b.shots.length = 0;
+        b.emit = (name, value) => Paint.fx(name, value, b, false);
+        const frames = new Set();
+        let moving = 0;
+        for (let type = 0; type < World.troops.length; type++) {
+          const crop = () => pixels(50, 643, 90, 110);
+          Paint.clear();
+          Paint.paint(b, 0);
+          const blank = crop();
+          Paint.fx('breach', { x: -0.53, y: 0.801, type }, b, false);
+          Paint.paint(b, 0.025);
+          const key = crop();
+          frames.add(key);
+          if (key === blank) throw Error('Missing breach ' + type);
+          Paint.paint(b, 0);
+          if (key !== crop()) throw Error('Paused breach changed ' + type);
+          Paint.paint(b, 0.045);
+          if (key !== crop()) moving++;
+          Paint.paint(b, 0.55);
+          if (crop() !== blank) throw Error('Expired breach remained on screen');
+        }
+        const releases = new Set();
+        for (const type of [2, 3]) {
+          Paint.clear();
+          b.warn(0, 0.14, 1.38, 7, { type, x: 0, y: 0.43 });
+          b.threats.length = 0; // Isolate the source from its moving warning.
+          Paint.paint(b, 0.06);
+          releases.add(pixels(160, 278, 70, 88));
+        }
+        const counts = [];
+        for (const quality of ['high', 'low']) {
+          Paint.clear();
+          Paint.quality(quality);
+          const blit = ctx.drawImage;
+          let draws = 0;
+          ctx.drawImage = function (...args) {
+            draws++;
+            return blit.apply(this, args);
+          };
+          try {
+            Paint.paint(b, 0);
+            const baseline = draws;
+            for (let i = 0; i < 135; i++)
+              Paint.fx('breach', { x: (i % 7 - 3) * 0.24, y: 0.81, type: i % 9 }, b, false);
+            Paint.paint(b, 0);
+            counts.push(draws - baseline * 2);
+          } finally {
+            delete ctx.drawImage;
+          }
+        }
+        Paint.quality('high');
+        return [frames.size, moving, releases.size, ...counts];
+      });
+      assert.deepEqual(attacks, [9, reducedMotion === 'reduce' ? 0 : 9, 2, 7, 3]);
+    }
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    console.log('Six squad reactions, nine breaches, two ranged senders and 21 flank positions');
+
     const arsenal = await page.evaluate(async () => {
       const { pixels, battle, tracer } = visual;
       const heroes = new Set(),
