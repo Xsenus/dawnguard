@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-const previous = execFileSync('git', ['show', '70d5ead:src/paint.js']);
+const previous = execFileSync('git', ['show', '8996159:src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -18,7 +18,7 @@ const server = createServer({ file: ':memory:', origin: '' });
   const reports = {};
   const menu = [];
   const errors = [];
-  console.log('Mobile Canvas 390 × 844, DPR 2, 1.32.4 (70d5ead) and current');
+  console.log('Mobile Canvas 390 × 844, DPR 2, 1.32.5 (8996159) and current');
   for (const i of [0, 1, 1, 0, 0, 1]) {
     const p = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -72,6 +72,7 @@ const server = createServer({ file: ':memory:', origin: '' });
       }));
       b.gate = null;
       const out = {};
+      const packed = { mortar: 18, cannon: 28, flame: 11, thorn: 16, glacier: 29, wing: 33, prism: 34, foxfire: 41 };
       for (const kind of [
         'idle',
         'loot',
@@ -84,8 +85,10 @@ const server = createServer({ file: ':memory:', origin: '' });
         'warnings',
         'hits-4',
         'hits-128',
-        'mortar',
-        'cannon',
+        ...Object.keys(packed),
+        'plates-9',
+        'plates-36',
+        'dome',
         'wounded',
         'interrupt',
       ]) {
@@ -120,17 +123,18 @@ const server = createServer({ file: ':memory:', origin: '' });
                 kind,
               }))
             : [];
-        const artillery = kind === 'mortar' || kind === 'cannon';
-        b.weapon = artillery ? (kind === 'mortar' ? 18 : 28) :
-          kind === 'chain' ? 5 : kind.startsWith('bow') ? 0 : 14;
+        b.plates = kind.startsWith('plates-') ? Number(kind.slice(7)) : 0;
+        b.dome = kind === 'dome' ? 3 : 0;
+        const dense = kind in packed || kind === 'dense' || kind === 'bow-dense';
+        b.weapon = packed[kind] ?? (kind === 'chain' ? 5 : kind.startsWith('bow') ? 0 : 14);
         b.shots = Array.from(
           {
             length:
-              (artillery || kind === 'dense' || kind === 'bow-dense')
+              dense
                 ? 84
                 : kind === 'idle' ||
                     kind === 'loot' ||
-                    count ||
+                    count || b.dome || b.plates ||
                     kind === 'warnings' ||
                     kind === 'wounded' ||
                     kind === 'interrupt'
@@ -138,15 +142,15 @@ const server = createServer({ file: ':memory:', origin: '' });
                   : 12,
           },
           (_, i) => ({
-            life: (artillery || kind === 'dense' || kind === 'bow-dense') ? ((i % 7) + 1) * 0.074 : 0.49,
+            life: dense ? ((i % 7) + 1) * 0.074 : 0.49,
             max: 1,
             startX: ((i % 12) - 5.5) * 0.05,
             startY: 0.8,
-            origin: 'hero',
+            origin: kind === 'foxfire' ? 'sky' : 'hero',
             boost: kind === 'bow-boost' ? 2 : 1,
             u: { x: ((i % 12) - 5.5) * 0.15, y: 0.26 },
-            kind: World.weapons[b.weapon][6],
-            color: World.weapons[b.weapon][5],
+            kind: kind === 'foxfire' ? kind : World.weapons[b.weapon][6],
+            color: kind === 'foxfire' ? '#ff6928' : World.weapons[b.weapon][5],
           }),
         );
         let draws = 0,
@@ -214,11 +218,18 @@ const server = createServer({ file: ':memory:', origin: '' });
   assert.ok(reports.warnings.ops[1] <= reports.warnings.ops[0], 'Batch synchronized lanes and captions');
   assert.ok(reports.loot.draws[1] === reports.idle.draws[1] + 6, 'One sprite per pickup');
   assert.equal(reports.wounded.ops[1] - reports.idle.ops[1], 88, 'Two pixel-aligned fills per injured foe');
-  assert.equal(reports.wounded.ops[0] - reports.idle.ops[0], 88, 'Two fills per foe in 1.32.4');
-  for (const name of ['mortar', 'cannon']) {
+  assert.equal(reports.wounded.ops[0] - reports.idle.ops[0], 88, 'Two fills per foe in 1.32.5');
+  for (const name of ['mortar', 'cannon', 'flame', 'thorn', 'glacier', 'wing', 'prism', 'foxfire']) {
     const [before, now] = reports[name].ops;
-    assert.equal(before - now, 168, 'Combine casing, glow and fuse for all 84 ' + name + ' shots');
+    assert.ok(now <= before, 'Retain the per-volley budget for ' + name);
+    assert.equal(now - reports.idle.ops[1], 86, 'One muzzle, one shaft path and 84 stamps for ' + name);
   }
+  for (const n of [9, 36]) {
+    const [before, now] = reports['plates-' + n].ops;
+    assert.equal(now, reports.idle.ops[1] + 2, 'One stack and one numeral for ' + n + ' plates');
+    assert.ok(now < before);
+  }
+  assert.equal(reports.dome.ops[1], reports.idle.ops[1] + 1, 'Bake all protection rings into one stamp');
   assert.ok(reports.interrupt.ops[1] <= reports.interrupt.ops[0], 'Reuse both reticle states');
   for (const name of ['bow', 'bow-boost', 'bow-dense']) {
     const [before, now] = reports[name].ops;

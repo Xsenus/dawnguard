@@ -74,6 +74,75 @@ async function main() {
     // The test fires actual projectiles and blocks rather than faking timers.
     for (const reducedMotion of ['no-preference', 'reduce']) {
       await motion(reducedMotion);
+      const feedback = await page.evaluate(async () => {
+        const { battle, ctx, pixels } = visual;
+        const b = await battle(1, 0, 0);
+        const [shot] = b.shots;
+        Paint.clear();
+        // Inspect the painted head alone, excluding the moving shaft and scenery.
+        const draw = ctx.drawImage;
+        let head;
+        ctx.drawImage = function (src, ...args) {
+          const y = this.getTransform().f;
+          if (src.width === 96 && src.height === 96 && y > 300 && y < 490)
+            head = [src.toDataURL(), args[3]];
+          draw.call(this, src, ...args);
+        };
+        function frame(time) {
+          head = null;
+          b.time = time;
+          Paint.paint(b, 0);
+          if (!head) throw new Error('Missing ' + shot.kind + ' rank ' + b.previewTier);
+          return head;
+        }
+        const heads = new Set();
+        let moving = 0;
+        try {
+          for (const kind of ['wing', 'flame', 'foxfire', 'prism', 'glacier', 'thorn', 'bounce']) {
+            shot.kind = kind;
+            shot.origin = kind === 'bounce' || kind === 'foxfire' ? 'sky' : 'hero';
+            for (let tier = 0; tier < 4; tier++) {
+              b.previewTier = tier;
+              const [art, height] = frame(0);
+              heads.add(art);
+              const [next, glint] = frame(0.06);
+              if (next !== art || glint !== height) moving++;
+            }
+          }
+        } finally {
+          ctx.drawImage = draw;
+        }
+        b.shots.length = 0;
+        b.time = 1;
+        const u = { type: 0, hp: 100, max: 100, attack: 4, id: 0, freeze: 0, dot: 0, flash: 0, x: 0, y: 0.45 };
+        b.units.push(u);
+        const marks = new Set();
+        const target = () => pixels(120, 265, 150, 165);
+        for (u.crystal of [0, 1]) {
+          for (u.marks of [0, 1, 2]) {
+            Paint.paint(b, 0);
+            marks.add(target());
+          }
+        }
+        b.units.length = 0;
+        const p = { kind: 'prism', color: '#db9bff', boost: 1 };
+        function hit(...bonuses) {
+          Paint.clear();
+          for (const bonus of bonuses) Paint.fx('impact', { u, p, bonus }, b, false);
+          Paint.paint(b, 0.03);
+          return target();
+        }
+        const ordinary = hit(1), weakness = hit(3);
+        return {
+          heads: heads.size, moving, marks: marks.size,
+          distinct: ordinary !== weakness,
+          promoted: hit(1, 3) === weakness && hit(3, 1) === weakness,
+        };
+      });
+      assert.deepEqual(feedback, {
+        heads: 28, moving: reducedMotion === 'reduce' ? 0 : 28, marks: 6, distinct: true, promoted: true,
+      });
+      console.log('Ranked flights, target markers and merged hits', reducedMotion, feedback);
       const squad = await page.evaluate(async () => {
         const { battle, pixels, ctx } = visual;
         const b = await battle(1, 10, 0);
