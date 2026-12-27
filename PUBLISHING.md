@@ -1,10 +1,10 @@
-# Стражи Рассвета · выпуск 1.31.0
+# Стражи Рассвета · сборка 1.32.0
 
 [Открыть игру](https://dawn.xsenplay.ru/) · [Видео, 20 с](docs/publishing/media/gameplay-16x9.mp4) · [Результаты проверок](docs/publishing/qa/README.md) · [Материалы по каналам](docs/publishing/inventory.tsv) · [Текст карточки](docs/publishing/card.md)
 
-Русская фэнтезийная аркада с одиночной кампанией. 126 земель, 12 600 битв, 120 героев и 128 видов оружия. Версия 1.31.0 включает исправление случайного выхода из боя на телефоне из 1.30.3 и добавляет Небесный архипелаг. Каталоги и магазины пока не проходили модерацию.
+Русская фэнтезийная аркада с одиночной кампанией. 126 земель, 12 600 битв, 120 героев и 128 видов оружия. В 1.32.0 обновлены управление на телефоне, анимация и звук с четырьмя рангами эффектов. После загрузки на площадку откройте «Звук и графика» и сверьте номер версии. Каталоги и магазины пока не проходили модерацию.
 
-Сборка 1.31.0 сохраняет исходную версию облачного снимка вместе с локальными изменениями. При расхождении приоритет получает актуальный ответ площадки. Для ВК и ОК крупные снимки используют отдельные ключи каждой записи. Прерванная загрузка не меняет части опубликованного снимка.
+Сборка 1.32.0 сохраняет исходную версию облачного снимка вместе с локальными изменениями. При расхождении приоритет получает актуальный ответ площадки. Для ВК и ОК крупные снимки используют отдельные ключи каждой записи. Прерванная загрузка не меняет части опубликованного снимка.
 
 ![Выбор ворот и звёздный залп](docs/publishing/media/desktop-stars.jpg)
 
@@ -37,9 +37,12 @@ npm ci
 npm test
 npm run test:browser
 npm run test:checkout
+npm run test:collections
+npm run test:arsenal
 npm run package
 npm run build:channels
-npm run test:mobile
+npm run test:experience
+npm run test:mobile -- portable
 npm run test:mobile -- xsenplay
 npm run test:mobile -- rustore
 npm run test:channels
@@ -47,15 +50,17 @@ npm run build:android
 npm run build:publication
 ```
 
+Для проверки смены ориентации в WebKit установите движок командой `npx playwright install --with-deps webkit` и выполните `npm run test:webkit`. [Результаты и план проверки на телефоне](docs/publishing/qa/1.32.0.md).
+
 Для Android нужны JDK 21, `ANDROID_HOME`, платформа Android 36 и Build Tools 36.0.0. Сборщик проверяет `zipalign`, манифест и совпадение каждого файла в APK с веб-сборкой. Получается **неподписанный** APK с minSdk 26 и targetSdk 36. Подпись и финальную проверку проводят [apksigner](https://developer.android.com/tools/apksigner) после [выравнивания](https://developer.android.com/tools/zipalign). Повторно собранный APK может иметь другую контрольную сумму.
 
-Публичные архивы лежат в `dist/channels/`, наборы карточек и графики в `dist/publication/`. Для XsenPlay достаточно `npm run build:xsenplay`. Хостингу портала нужен только архив `dawn-xsenplay-1.31.0.zip`, обложка `dawn.webp` имеет размер 800 × 470. Отдельная поставка сайта описана в [web.md](docs/publishing/web.md). Архив `dawn-server-1.31.0.zip` содержит закрытый серверный код, его нельзя размещать в публичном каталоге.
+Публичные архивы лежат в `dist/channels/`, наборы карточек и графики в `dist/publication/`. Для XsenPlay достаточно `npm run build:xsenplay`. Хостингу портала нужен только архив `dawn-xsenplay-1.32.0.zip`, обложка `dawn.webp` имеет размер 800 × 470. Отдельная поставка сайта описана в [web.md](docs/publishing/web.md). Архив `dawn-server-1.32.0.zip` содержит закрытый серверный код, его нельзя размещать в публичном каталоге.
 
 Для пересъёмки установите FFmpeg и запустите `python -m http.server 18196 --bind 127.0.0.1 --directory dist/channels`. В другом терминале задайте `DAWN_PREVIEW=http://127.0.0.1:18196/xsenplay/`, при необходимости `FFMPEG`, затем `npm run record`. Запись использует реальные кнопки и игровой цикл. FFmpeg создаёт MP4 H.264 без звукового потока. Скриншоты получены при ширине окна 1280, 720 и 1200 пикселей.
 
 ## Проверка XsenPlay
 
-[Все файлы 1.31.0](https://github.com/Xsenus/dawnguard/tree/dist/builds-1.31.0) · [ZIP для XsenPlay](https://github.com/Xsenus/dawnguard/blob/093481a3c7cd8c605355a11db447818f30c5fb94/dawn-xsenplay-1.31.0.zip) · [SHA256SUMS](https://github.com/Xsenus/dawnguard/blob/8c2ac104cf45700f3af43a6d2be96f1aba7516cf/SHA256SUMS)
+[Архив 1.31.0](https://github.com/Xsenus/dawnguard/tree/dist/builds-1.31.0) · [ZIP для XsenPlay 1.31.0](https://github.com/Xsenus/dawnguard/blob/093481a3c7cd8c605355a11db447818f30c5fb94/dawn-xsenplay-1.31.0.zip) · [SHA256SUMS](https://github.com/Xsenus/dawnguard/blob/8c2ac104cf45700f3af43a6d2be96f1aba7516cf/SHA256SUMS)
 
 После обновления на хостинге выполните из корня проекта с установленными зависимостями и Chromium
 
