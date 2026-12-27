@@ -3059,11 +3059,9 @@
   }
   function event(k, v) {
     Paint.fx(k, v, match, save.shake);
-    // Bolt segments have no separate HUD or audio event. The volley owns its sound.
-    if (k === 'chain') return;
     Sound.battle(k, v, match);
     // Hits, deaths and individual projectiles never produce a text notification.
-    if (k === 'impact' || k === 'shot' || k === 'death' || k === 'ally') return;
+    if (k === 'impact' || k === 'shot' || k === 'death' || k === 'ally' || k === 'chain') return;
     if (k === 'gem')
       showLoot(
         [
@@ -5084,6 +5082,7 @@
         if (match.status === 'battle' && run.steps % 600 === 0) checkpoint();
         acc -= dt;
       }
+      Sound.cues(match);
       Paint.paint(match, paintElapsed, steering !== null && save.tips);
       paintElapsed = 0;
       if (match.status !== 'battle' || now - lastHud >= 32) {
