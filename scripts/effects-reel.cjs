@@ -8,12 +8,21 @@ const { join, resolve } = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { version } = require('../package.json');
 const output = resolve(__dirname, '../docs/publishing/qa/' + version.replaceAll('.', '') + '-effects.mp4');
+// Isolate each comparison on the same bridge, with the same targets and
+// movement. Both views use live volleys, including the weapon's own cadence.
 const scenes = [
-  { kind: 'ranks', frames: 90, level: 1, hero: 2, weapon: 5, strength: 0 },
-  { kind: 'ranks', frames: 90, level: 1, hero: 2, weapon: 5, strength: 70 },
-  { kind: 'turrets', frames: 120, level: 500, hero: 10, weapon: 16, strength: 70 },
-  { kind: 'gates', frames: 105, level: 100, hero: 0, weapon: 3, strength: 70 },
-  { kind: 'boss', frames: 105, level: 12600, hero: 119, weapon: 127, strength: 70 },
+  ...[0, 70].map((strength) => ({ kind: 'bow', frames: 84, level: 1, hero: 0, weapon: 0, strength })),
+  ...[0, 70].map((strength) => ({
+    kind: 'orbit',
+    frames: 84,
+    level: 1301,
+    hero: 119,
+    weapon: 127,
+    strength,
+  })),
+  { kind: 'loot', frames: 120, level: 101, hero: 2, weapon: 3, strength: 70 },
+  { kind: 'gate', frames: 120, level: 801, hero: 0, weapon: 0, strength: 70 },
+  { kind: 'boss', frames: 144, level: 12600, hero: 119, weapon: 127, strength: 70 },
 ];
 const frames = scenes.reduce((total, scene) => total + scene.frames, 0);
 async function render(out) {
@@ -37,7 +46,7 @@ async function render(out) {
     await p.goto('http://127.0.0.1:' + server.address().port, { waitUntil: 'networkidle' });
     await p.evaluate(
       async ({ code, version, scenes, frames }) => {
-        let seed = 48;
+        let seed = 49;
         Math.random = () => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
         document.querySelector('#home').hidden = true;
         document.querySelector('#arena').hidden = false;
@@ -68,10 +77,34 @@ async function render(out) {
         audio.update(setup, 'army');
         const stops = Array.from({ length: frames }, (_, i) => ctx.suspend(i / 30));
         const rendered = ctx.startRendering();
-        let b, head, detail, start = 0, chapter = 0;
+        let b,
+          head,
+          detail,
+          start = 0,
+          chapter = 0,
+          orbitShots,
+          drops,
+          gate;
+        const loot = ['coin', 'heal', 'mage', 'eagle', 'guard', 'dwarf'];
+        const lanes = [-0.51, 0.33, 0.63, -0.1, -0.61, 0.37];
         const seen = new Set();
         const emit = (k, v) => {
-          seen.add(k === 'ally' ? v : k);
+          seen.add(k);
+          if (k === 'shot') {
+            const power = Math.round(b.shotBoost);
+            seen.add('boost' + power);
+            if (power === 5) orbitShots++;
+            if (b.gate) {
+              const o = b.gate.options[0];
+              seen.add(o.kind + o.v);
+            }
+          }
+          if (k === 'impact' && v.u.boss && v.u.hp > 0) {
+            seen.add(v.u.open > 0 ? 'open' : v.u.reserve > 0 ? 'guard' : 'blocked');
+          }
+          if (k === 'coin' || (k === 'gate' && Number.isFinite(v.x))) {
+            if (v.kind !== loot[drops++]) throw Error('Out of order pickup ' + v.kind);
+          }
           Paint.fx(k, v, b, true);
           audio.battle(k, v, b);
         };
@@ -84,6 +117,7 @@ async function render(out) {
           await stops[i];
           const { kind, level: n, hero, weapon, strength, frames: length } = scenes[chapter];
           const t = i - start;
+          const ranks = kind === 'bow' || kind === 'orbit';
           if (t === 0) {
             seen.clear();
             const save = { ...World.fresh(), hero, weapon, next: n };
@@ -92,91 +126,102 @@ async function render(out) {
             await Paint.prepare(n, save, undefined, true);
             b = new Battle(n, save);
             b.emit = emit;
-            b.followers = 9;
+            orbitShots = drops = 0;
+            b.followers = kind === 'bow' ? 18 : 9;
             b.gate = null;
             b.drops = [];
             b.choices = [];
             b.schedule = null;
             b.time = 1;
             b.shield = 0;
-            if (kind === 'ranks' || kind === 'turrets') {
-              const borin = kind === 'turrets';
-              const rank = ['I', 'II', 'III', 'IV'][World.effectTier(n, b.base)];
-              head = borin ? 'Борин и его отряд' : World.weapons[weapon][0];
-              detail = borin ? 'СОЮЗНИКИ  И  ТУРЕЛИ' : 'РАНГ  ' + rank + '     ·     СИЛА  ' + strength;
-              b.mage = b.guard = b.eagle = b.dwarf = borin ? 2 : 1;
+            b.skill = 12;
+            b.nextPearl = b.nextBeacon = Infinity;
+            if (ranks || kind === 'gate') {
               const first = b.units[0];
-              b.units = Array.from({ length: 18 }, (_, j) => ({
+              const charging = kind === 'gate';
+              b.units = Array.from({ length: charging ? 12 : 18 }, (_, j) => ({
                 ...first,
                 id: j,
                 x: ((j % 6) - 2.5) * 0.3,
-                y: 0.235 + Math.floor(j / 6) * 0.104,
+                y: (charging ? 0.26 : 0.245) + Math.floor(j / 6) * 0.105,
                 t: 0,
                 type: j % 9,
                 hp: 10000,
                 max: 10000,
-                speed: 0.027,
-                attack: borin && j === 11 ? 1.8 : 6,
+                speed: 0.023,
+                attack: 6,
               }));
-              b.skill = 0;
-              // One berserker reaches the line, so the guard braces on a
-              // real breach while the paired turrets are still firing.
-              if (borin) Object.assign(b.units[15], { x: 0.48, y: 0.56, speed: 0.102 });
-            } else if (kind === 'gates') {
+              if (charging) {
+                head = 'Заряд врат';
+                detail = 'КАЖДЫЕ ТРИ ЗАЛПА УЛУЧШАЮТ ВРАТА';
+                b.shot = 0.68;
+                gate = {
+                  t: b.time + 3.5 - 0.75 / b.gateSpeed,
+                  options: [
+                    { kind: 'drain', v: 2, charge: 0 },
+                    { kind: 'mage', v: 2 },
+                  ],
+                };
+                b.choices = [gate];
+              } else {
+                const rank = ['I', 'II', 'III', 'IV'][World.effectTier(n, b.base)];
+                head = World.weapons[weapon][0];
+                detail =
+                  'РАНГ  ' +
+                  rank +
+                  '     ·     СИЛА  ' +
+                  strength +
+                  (kind === 'orbit' ? '     ·     ЗАМЕДЛЕНО' : '');
+              }
+            } else if (kind === 'loot') {
               head = 'Дары моста';
-              detail = 'ДОБЫЧА  И  ПАРНЫЕ  ВРАТА';
+              detail = 'ЗОЛОТО, ЛЕЧЕНИЕ И СОЮЗНИКИ';
               b.units.length = 0;
               b.shot = 10;
-              b.skill = 12;
-              b.drops = [
-                { kind: 'coin', x: -0.42, y: 0.61, v: 8 },
-                { kind: 'heal', x: 0.36, y: 0.38, v: 18 },
-              ];
-              b.hp = b.maxHP - 19;
-              b.choices = [
-                {
-                  t: b.time + 2.75 - 0.75 / b.gateSpeed,
-                  paired: true,
-                  options: [
-                    { kind: 'mage', v: 3 },
-                    { kind: 'eagle', v: 2 },
-                  ],
-                },
-              ];
+              b.hp = b.maxHP - 18;
+              b.drops = loot.map((kind, j) => ({
+                kind,
+                x: lanes[j],
+                y: 0.58 - 0.119 * j,
+                v: j === 0 ? 8 : j === 1 ? 18 : 1,
+              }));
             } else {
               head = b.level.boss;
-              detail = 'ЗЕМЛЯ  126     ·     БИТВА  12 600';
-              // This is a staged shot of the defeat animation, not an actual boss clear.
+              detail = 'БРОНЯ БОССА     ·     ЗАЛП ДИРИЖАБЛЯ';
+              // A staged end of a duel, not a campaign clear. Pick starting
+              // stats to reach both defence states under sustained fire.
+              // From here the budget refills and the boss falls in Combat.
               b.startDrill();
-              b.boss.y = 0.43;
-              b.boss.speed = 0;
-              b.boss.attack = 4;
-              b.shot = 0.32;
-              b.skill = 0;
+              Object.assign(b.boss, {
+                max: 11500,
+                hp: 4200,
+                open: 1000,
+                reserve: 230,
+                y: 0.43,
+                speed: 0,
+                attack: 6,
+              });
+              b.dmg = 4;
+              b.shot = 0.24;
+              b.nextFlight = 1.1;
             }
           }
-          if (kind === 'ranks') {
-            b.move(0.45 * Math.sin(t / 12));
-            if (t === 41) b.skillCast();
-            if (t === 54) b.warn(0.35, 0.25, 1.08, 1, b.units[2]);
-          } else if (kind === 'turrets') {
-            b.move(0.64 * Math.sin(t / 17));
-            if (t === 15) b.skillCast();
-          } else if (kind === 'gates') {
-            b.move(t < 24 ? -0.42 : t < 57 ? 0.36 : 0);
+          if (ranks) {
+            b.move(0.61 * Math.sin(t / 14));
+          } else if (kind === 'loot') {
+            b.move(lanes[Math.min(drops, lanes.length - 1)]);
+          } else if (kind === 'gate') {
+            b.move(-0.55);
           } else {
-            b.move(0.34 * Math.sin(t / 15));
-            if (t === 7) b.warn(0.42, 0.28, 1.04, 1, b.boss);
-            if (t === 24) b.skillCast();
-            if (t === 58) {
-              b.boss.hp = 1;
-              b.boss.open = 5;
-              b.damage(b.boss, 10, 'skill');
-            }
+            b.move(0.45 * Math.sin(t / 15));
+            if (t === 34 && !b.bombard()) throw Error('Missed airship');
           }
+          // Half speed on the rapid starwheel to make the third shot legible.
           b.tick(1 / 60);
-          b.tick(1 / 60);
-          Paint.paint(b, 1 / 30);
+          if (kind !== 'orbit') b.tick(1 / 60);
+          // The simulation stops advancing projectiles when the last target falls.
+          if (b.status === 'won') b.shots.length = 0;
+          Paint.paint(b, kind === 'orbit' ? 1 / 60 : 1 / 30);
           q.drawImage(realm, 0, 0, W, H);
           q.drawImage(field, 0, 0, W, H);
           q.fillStyle = wash;
@@ -189,21 +234,62 @@ async function render(out) {
           q.fillText(head, W / 2, 93, W - 46);
           q.font = '600 21px Golos';
           q.fillStyle = '#ffdf98';
-          q.fillText(detail, W / 2, 141);
+          q.fillText(detail, W / 2, 141, W - 44);
+          let caption = '';
+          if (kind === 'bow') caption = 'Каждый четвёртый залп  ×2';
+          if (kind === 'orbit') caption = 'Каждый третий залп  ×3';
+          if (kind === 'gate') {
+            const o = gate.options[0];
+            caption =
+              (gate.passed ? 'В отряд  +' : o.kind === 'drain' ? 'Потери  −' : 'Подкрепление  +') + o.v;
+          }
+          if (kind === 'loot')
+            caption = [
+              'Соберите добычу',
+              'Золото  +8',
+              'Здоровье  +18',
+              'Маг  +1',
+              'Орёл  +1',
+              'Страж  +1',
+              'Гном  +1',
+            ][drops];
+          if (kind === 'boss')
+            caption = b.status === 'won' ? 'Босс повержен' : b.airFired ? 'Пять залпов  ×5' : 'Жезл орбит';
+          q.font = '600 30px Golos';
+          q.fillStyle = '#ffedbb';
+          q.fillText(caption, W / 2, H - 115, W - 44);
           q.font = '600 23px Golos';
           q.fillStyle = '#fff7e2';
           q.fillText('СТРАЖИ  РАССВЕТА     ·     ' + version, W / 2, H - 54);
           q.shadowBlur = 0;
+          if (frames - i <= 12) {
+            q.fillStyle = 'rgba(0,0,0,' + (i + 13 - frames) / 12 + ')';
+            q.fillRect(0, 0, W, H);
+          }
           if (t === length - 1) {
-            if (kind === 'turrets') {
-              for (const event of ['skill', 'turret', 'mage', 'dwarf', 'eagle', 'warn', 'breach'])
-                if (!seen.has(event)) throw Error('Missing combat event ' + event);
-              if (!seen.has('plate') && !seen.has('hurt') && !seen.has('block'))
-                throw Error('Guard did not brace');
-            }
-            if (kind === 'gates' && (b.mage !== 3 || b.eagle !== 2 || b.coins !== 8))
-              throw Error('Paired rewards not collected');
-            if (kind === 'boss' && b.status !== 'won') throw Error('Final boss still active');
+            const required = {
+              bow: ['impact', 'boost1', 'boost2'],
+              orbit: ['impact', 'boost1', 'boost3'],
+              loot: ['coin', 'gate'],
+              gate: ['drain2', 'drain1', 'add1', 'add2', 'add3', 'gate'],
+              boss: ['open', 'guard', 'blocked', 'arrival', 'airStrike', 'boost5', 'fall'],
+            };
+            for (const event of required[kind]) if (!seen.has(event)) throw Error(kind + ' missing ' + event);
+            if (
+              kind === 'loot' &&
+              (drops !== loot.length ||
+                b.hp !== b.maxHP ||
+                b.coins !== 8 ||
+                !b.guard ||
+                !b.dwarf ||
+                !b.mage ||
+                !b.eagle)
+            )
+              throw Error('Incomplete collection');
+            if (kind === 'gate' && (!gate.passed || b.followers !== 12))
+              throw Error('Gate did not recruit three archers');
+            if (kind === 'boss' && (b.status !== 'won' || orbitShots !== 5 || !b.airHits))
+              throw Error('Incomplete duel: ' + [b.status, orbitShots, b.airHits]);
             start += length;
             chapter++;
           }
@@ -215,8 +301,18 @@ async function render(out) {
           const samples = new Int16Array(buf.length * 2);
           for (let c = 0; c < 2; c++) {
             const data = buf.getChannelData(c);
-            for (let i = 0; i < buf.length; i++)
-              samples[2 * i + c] = Math.max(-32767, Math.min(32767, Math.round(data[i] * 32767)));
+            let at = 0;
+            for (const scene of scenes) {
+              const end = at + scene.frames * 1600;
+              let peak = 0;
+              for (let i = at; i < end; i++) {
+                const fade = Math.min(1, (buf.length - i - 1) / 19200);
+                peak = Math.max(peak, Math.abs(data[i]));
+                samples[2 * i + c] = Math.round(data[i] * fade * 32767);
+              }
+              if (!(peak > 0.01 && peak < 1)) throw Error(scene.kind + ' invalid audio peak ' + peak);
+              at = end;
+            }
           }
           const bytes = new Uint8Array(samples.buffer);
           let s = '';
