@@ -152,6 +152,7 @@ const Paint = (() => {
     fireTime = -10,
     lean = 0,
     fallTime = 0,
+    aftermathTime = 0,
     mode = 'auto',
     economy = false,
     slow = 0,
@@ -1619,7 +1620,7 @@ const Paint = (() => {
   let volleyPower = 0;
   let firedWeapon = 0;
   function launchFlare(x, y, size, recoil, tier) {
-    const [,,,,, colour, kind] = World.weapons[firedWeapon];
+    const weapon = World.weapons[firedWeapon], colour = weapon[5], kind = weapon[6];
     if (muzzle?.kind !== kind || muzzle.tier !== tier) {
       const stamp = document.createElement('canvas');
       stamp.width = 224;
@@ -1787,7 +1788,7 @@ const Paint = (() => {
     // A faster weapon recovers sooner. All motion is clocked by the fight,
     // including the idle pose, so an interrupted game cannot advance it.
     const speed = World.weapons[firedWeapon][3];
-    const recoil = reduced.matches ? 0 : Math.max(0, 1 - (b.time - fireTime) * (3.4 + speed));
+    const recoil = reduced.matches ? 0 : Math.max(0, 1 - (b.time + aftermathTime - fireTime) * (3.4 + speed));
     const t = cast ? cast.age : 1;
     const rise = !reduced.matches && t < 0.48 ? Math.sin((Math.PI * t) / 0.48) : 0;
     const breath = Math.sin(time * (2.65 + (b.hero % 7) * 0.16)) * 0.015;
@@ -2331,11 +2332,11 @@ const Paint = (() => {
     if (ratio === 1) c.drawImage(blade, tx, ty);
     else c.drawImage(blade, tx / ratio, ty / ratio, edge, edge);
   }
-  function volley(b, tier, still) {
+  function volley(b, tier, still, after) {
     // At nine or more overlapping shots the fine feathering is lost and
     // obscures the target. Use the single-stroke path for every family.
     const dense = b.shots.length > 8;
-    const time = still ? 0 : b.time;
+    const time = still ? 0 : b.time + after;
     if (dense && ++shotStamp > 65535) {
       shotCells.fill(0);
       shotStamp = 1;
@@ -2345,14 +2346,15 @@ const Paint = (() => {
     // colour run, then draw the icons above the trails. Reuse the projected
     // coordinates for both passes so the grid and the two layers stay aligned.
     if (!dense) {
-      for (const p of b.shots) shot(p, time, tier);
+      for (const p of b.shots) if (p.life > after) shot(p, time, tier, after);
       return;
     }
     let n = 0,
       ink = null;
     const length = unit * (0.44 + tier * 0.025);
     for (const p of b.shots) {
-      const f = 1 - p.life / p.max,
+      if (p.life <= after) continue;
+      const f = 1 - (p.life - after) / p.max,
         py = p.startY + (p.u.y - p.startY) * f;
       const x = screenX(p.startX + (p.u.x - p.startX) * f, py),
         y = screenY(py) - unit * scale(py) * 0.48;
@@ -2499,8 +2501,8 @@ const Paint = (() => {
     c.restore();
     return art.complete;
   }
-  function shot(p, time, tier) {
-    const f = 1 - p.life / p.max;
+  function shot(p, time, tier, after) {
+    const f = 1 - (p.life - after) / p.max;
     const px = p.startX + (p.u.x - p.startX) * f,
       py = p.startY + (p.u.y - p.startY) * f;
     const x = screenX(px, py),
@@ -8149,7 +8151,7 @@ const Paint = (() => {
   const barriers = [];
   let defence = 0, deflectedAt = -10;
   function bossDefence(b, still) {
-    const age = (b.time - deflectedAt) / 0.28;
+    const age = (b.time + aftermathTime - deflectedAt) / 0.28;
     if (!defence || age >= 1 || age < 0 || lastBoss !== b.boss) return;
     let art = barriers[defence];
     if (!art) {
@@ -8807,6 +8809,8 @@ const Paint = (() => {
     c.drawImage(stamp, x - w / 2, y - w * 1.43, w, w * 1.5);
   }
   function paint(b, dt, steering = false) {
+    const afterMatch = b.status !== 'battle';
+    aftermathTime = afterMatch ? aftermathTime + dt : 0;
     // Smooth out short frame spikes, then keep the lower budget until the quality setting changes.
     if (mode === 'auto' && !economy && dt > 0) {
       if (dt > 0.029) slow++;
@@ -8874,7 +8878,9 @@ const Paint = (() => {
       layerSize[i] = 0;
     }
     const tier = b.previewTier ?? World.effectTier(b.level.n, b.base);
-    if (b.shots.length) volley(b, tier, still);
+    // At settlement the simulation stops. Let the last shots reach their
+    // targets on a presentation clock without mutating pooled shots or saves.
+    if (b.shots.length && (!still || !afterMatch)) volley(b, tier, still, aftermathTime);
     if (activeHits && !b.boss) drawContacts(dt, still);
     for (const o of b.drops) pickup(o, still ? 0 : b.time);
     // Keep the boss in front of the spell lane and converging projectiles.
@@ -9080,7 +9086,7 @@ const Paint = (() => {
     for (const row of layers) row.length = 0;
     cast = null;
     lean = 0;
-    fallTime = 0;
+    fallTime = aftermathTime = 0;
     fireTime = -10;
     for (const key in releases) releases[key] = -10;
     shakes = flash = 0;
