@@ -24,6 +24,7 @@ async function main() {
       window.Paint = { media: (key) => (key === 'audio/realm.mp3' ? 'data:audio/mpeg;base64,' + bank : '') };
     }, bank);
     await page.addScriptTag({ path: require.resolve('../src/world') });
+    await page.addScriptTag({ path: require.resolve('../src/battle') });
     const {
       auditions,
       samples: results,
@@ -79,6 +80,84 @@ async function main() {
           samples.push({
             name: 'power-' + shotBoost,
             fire: () => sound.battle('shot', 'starwheel', { ...b, shotBoost }),
+          });
+        }
+        for (const [name, prepare] of [
+          [
+            'drum',
+            (m) => {
+              m.drumLife = 1;
+            },
+          ],
+          [
+            'tide',
+            (m) => {
+              m.tideLife = 0.9;
+            },
+          ],
+          [
+            'parry',
+            (m) => {
+              m.cells = 3;
+              m.warn(0, 0.2, 0.33, 1, null);
+            },
+          ],
+          ['late', (m) => m.warn(0.15, 0.3, 0.55, 1, null)],
+          [
+            'interrupt',
+            (m) => {
+              m.startDrill();
+              m.light = 100;
+              m.warn(0, 0.2, 1.12, 1, m.boss);
+            },
+          ],
+        ]) {
+          const m = new Battle(100, save);
+          prepare(m);
+          samples.push({ name: 'hint-' + name, fire: () => sound.cues(m) });
+        }
+        for (const type of World.troops.keys()) {
+          for (const [freeze, dot] of [
+            [1, 0],
+            [0, 1],
+          ])
+            samples.push({
+              name: 'status-' + type + '-' + freeze,
+              fire: () => sound.battle('death', { type, x: 0, freeze, dot }, b),
+            });
+        }
+        for (let i = 96; i < 120; i++) {
+          const name = ['prismCast', 'galeCast', 'plumeCast', 'bloomCast', 'paperCast', 'skyCast'][
+            Math.floor((i - 96) / 4)
+          ];
+          samples.push({
+            name: 'spell-' + i,
+            fire: () =>
+              sound.battle(name, i, {
+                ...b,
+                spellLife: 1,
+                spellHits: 4,
+                sigilBonus: 3,
+                sigilWidth: 0.6,
+                sigilX: -0.45,
+              }),
+          });
+        }
+        for (const kind of ['chain', 'bounce', 'squall', 'katana', 'skyfoil']) {
+          const segment = { kind, from: { x: -0.65 }, to: { x: 0.65 } };
+          samples.push({ name: 'chain-' + kind, fire: () => sound.battle('chain', segment, b) });
+        }
+        for (const [kind, v, charge] of [
+          ['drain', 2, 1],
+          ['drain', 2, 2],
+          ['drain', 1, 0],
+          ['add', 1, 0],
+          ['add', 2, 0],
+        ]) {
+          const gate = { options: [{ kind, v, charge }] };
+          samples.push({
+            name: 'charged-' + kind + v + charge,
+            fire: () => sound.battle('shot', 'bow', { ...b, x: -0.51, gate }),
           });
         }
         for (const [hp, open, reserve] of [
@@ -255,16 +334,18 @@ async function main() {
             onset = 0,
             biasStart = 0,
             biasEnd = 0,
+            jumpEnd = 0,
             peak = 0;
           for (let i = start; i < start + rate * 2.2; i++) {
             l += left[i] ** 2;
             r += right[i] ** 2;
             if (i - start < 0.18 * rate) onset += left[i] ** 2;
             if (i - start < 0.12 * rate) biasStart += left[i] ** 2 - right[i] ** 2;
+            if (i - start > 0.158 * rate && i - start < 0.26 * rate) jumpEnd += right[i] ** 2 - left[i] ** 2;
             if (i - start > 0.24 * rate) biasEnd += right[i] ** 2 - left[i] ** 2;
             peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
           }
-          return { name, l, r, peak, biasStart, biasEnd, onset: Math.sqrt(onset / (rate * 0.18)) };
+          return { name, l, r, peak, biasStart, biasEnd, jumpEnd, onset: Math.sqrt(onset / (rate * 0.18)) };
         };
         return { auditions, samples: samples.map(measure), nodes };
       },
@@ -281,11 +362,22 @@ async function main() {
     const [muted, left, right] = results.splice(-3);
     assert.equal(muted.peak, 0);
     assert.ok(left.l > left.r * 2 && right.r > right.l * 2);
-    for (const prefix of ['relic-', 'inspectSeal-', 'engraving-', 'power-', 'armour-']) {
+    for (const prefix of [
+      'relic-',
+      'inspectSeal-',
+      'engraving-',
+      'power-',
+      'armour-',
+      'hint-',
+      'spell-',
+      'charged-',
+    ]) {
       const voices = results.filter(({ name }) => name.startsWith(prefix));
       assert.ok(voices.length > 1);
       assert.equal(new Set(voices.map(({ l }) => l)).size, voices.length, prefix);
     }
+    for (const jump of results.filter((s) => s.name.startsWith('chain-')))
+      assert.ok(jump.biasStart > 0 && jump.jumpEnd > 0, jump.name + ' travelled left to right');
     const handLeft = results.find((s) => s.name === 'hand-1');
     const handRight = results.find((s) => s.name === 'hand-0');
     assert.ok(handLeft.l > handLeft.r * 2 && handRight.r > handRight.l * 2);

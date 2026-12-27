@@ -939,3 +939,57 @@ test('ricochets follow the first real jump, preserve original weapon and drop ou
   sound.battle('chain', segment, b);
   assert.equal(active.size, 13);
 });
+test('all 24 channelled hero attacks follow bonus, tier and target without stacking a second voice', async () => {
+  const { sound, play, active, sources } = await mixer();
+  const b = {
+    x: -0.75,
+    sigilX: 0.65,
+    sigilWidth: 0.72,
+    spellLife: 1,
+    spellHits: 5,
+    base: 1,
+    level: World.stage(1),
+  };
+  const voices = new Set();
+  for (let i = 96; i < 120; i++) {
+    const name = ['prismCast', 'galeCast', 'plumeCast', 'bloomCast', 'paperCast', 'skyCast'][
+      Math.floor((i - 96) / 4)
+    ];
+    const cast = () => String(play(() => sound.battle(name, i, b), name));
+    b.sigilBonus = 0;
+    b.previewTier = 0;
+    voices.add(cast());
+    b.sigilBonus = 4;
+    voices.add(cast());
+    b.previewTier = 3;
+    voices.add(cast());
+    assert.equal(active.size, 1);
+    if ([98, 101, 102, 106, 109, 111].includes(i)) assert.ok(sources.at(-1).pan > 0);
+    if ([97, 110, 115, 116, 117, 119].includes(i))
+      assert.ok(sources.at(-1).startPan * sources.at(-1).pan < 0);
+  }
+  assert.equal(voices.size, 24 * 3);
+});
+test('crowds preserve commands, status deaths, and distinguish a missed explosive from a breach', async () => {
+  const { sound, play, active, sources, save, clock } = await mixer();
+  const b = new Battle(1, save);
+  for (const name of ['dawn', 'wall', 'parry', 'airStrike', 'downbeat', 'tide', 'ebb']) {
+    sound.update(save, 'pause');
+    sound.update(save, 'army');
+    for (let i = 0; i < 16; i++) sound.play('tick');
+    sound.battle(name, 0, b);
+    assert.equal(active.size, 17, name);
+    clock.currentTime++;
+  }
+  for (const type of World.troops.keys()) {
+    const die = (freeze, dot) =>
+      String(play(() => sound.battle('death', { type, x: 0, freeze, dot }, b), 'death'));
+    assert.equal(new Set([die(0, 0), die(1, 0), die(0, 1)]).size, 3);
+    assert.equal(die(1, 0), die(1, 1));
+  }
+  const n = sources.length;
+  sound.battle('breach', { type: 7, x: 0.66 }, b);
+  assert.equal(sources.length, n);
+  sound.battle('breach', { type: 7, x: 0.21 }, b);
+  assert.equal(sources.length, n + 1);
+});

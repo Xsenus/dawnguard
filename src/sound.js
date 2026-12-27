@@ -435,6 +435,9 @@ const Sound = (() => {
   // Buffer sources are single-use. The gain envelope and stereo panner can
   // be reused once 'ended' has detached them, even after an interrupted cue.
   const maxVoices = 22;
+  // A tap has already committed the command. Its main cue can displace an
+  // ordinary voice. Decorative tails still drop out under the 16-voice cap.
+  const commands = new Set(['dawn', 'wall', 'parry', 'ship', 'drum', 'crest', 'ebb']);
   const gains = [],
     panners = [];
   function release(node, pool) {
@@ -481,6 +484,7 @@ const Sound = (() => {
     const now = ctx.currentTime;
     if (cooldown > 0 && now - (recent.get(lane) ?? -10) < cooldown) return;
     if (lane === 'test') stopPreview();
+    if (commands.has(lane)) priority = true;
     if (voices.size >= 16 && !priority) return;
     if (voices.size >= maxVoices) {
       // Keep warning cues and the outcome audible even during a crowded boss attack.
@@ -1117,6 +1121,44 @@ const Sound = (() => {
       play('tide', 0.26, 0, 0, 'tideNow', 1.42, 'fx', true, 0.32, 0, 234);
     }
   }
+  // The six final sets of heroes each have four signature weapons.
+  // Continuous spells already calculate their bonus and target positions.
+  // Use those values to guide the next move, even if a gate swapped weapons.
+  function spell(h, b) {
+    const key = World.weapons[h + 8][6];
+    const hits = b.spellHits || 0;
+    const final = b.spellLife === 0;
+    const bonus = Math.min(6, b.sigilBonus || 0);
+    const rank = tier(b);
+    let start = b.x,
+      end = b.x;
+    if (h === 97 || h === 110) end = -b.x; // mirrored blades
+    if (h === 98 || h === 101 || h === 102 || h === 109 || h === 111 || (h === 106 && hits > 3))
+      start = end = b.sigilX ?? b.x;
+    if (h === 104) start = end = (b.scales || 0) * 0.6;
+    if (h === 105 || h === 115 || h === 117) start = b.sigilX ?? b.x;
+    if (h === 116 && b.sigilWidth * b.x < 0) start = b.sigilWidth;
+    if (h === 119) {
+      // The two stars sweep symmetrically. Cross the whole band in one voice.
+      end = b.sigilWidth || 0;
+      start = -end;
+    }
+    const bend = contacts[World.material(key)][3];
+    play(
+      key,
+      0.29 + 0.013 * bonus,
+      start,
+      0.2,
+      'spell',
+      weight(b, rank) * (1.02 + 0.04 * bonus) * (final ? 0.86 : 1),
+      'fx',
+      final,
+      (final ? 0.48 : 0.31) + 0.04 * rank,
+      0,
+      bend * (1 + 0.14 * bonus + 0.1 * rank),
+      end,
+    );
+  }
   function battle(k, v, b) {
     if (!decoded || !settings?.fx || !settings.volumes.fx || muted || situation === 'pause') return;
     const x = b.x,
@@ -1181,8 +1223,14 @@ const Sound = (() => {
           -115,
         );
         break;
+
       case 'skyCast':
-        play(['airgun', 'moorhook', 'arcprong', 'starwheel'][v - 116], 0.35, x, 0.2, 'spell', 1.12);
+      case 'paperCast':
+      case 'bloomCast':
+      case 'plumeCast':
+      case 'galeCast':
+      case 'prismCast':
+        spell(v, b);
         break;
       case 'paper':
         // Combat has moved the next crane. Lead the player towards it.
@@ -1192,9 +1240,7 @@ const Sound = (() => {
         play('kingsbow', 0.42, x, 0.12, 'flock', 0.82);
         play('halo', 0.37, x, 0.09, 'paper', 1.64);
         break;
-      case 'paperCast':
-        play(['silkfan', 'bamboolance', 'lunaring', 'kingsbow'][v - 112], 0.35, x, 0.2, 'spell', 1.06);
-        break;
+
       case 'sprout':
         play('gardenbow', 0.33, b.seedX ?? x, 0.1, 'sprout', 1.08, 'fx', false, 0.35, 0, 160);
         break;
@@ -1202,9 +1248,7 @@ const Sound = (() => {
         play('oakstaff', 0.38, b.seedX ?? x, 0.12, 'wood', 0.82, 'fx', false, 0.59, 0, -184);
         play('halo', 0.27, b.seedX ?? x, 0.1, 'roots', 1.48, 'fx', false, 0.3, 0.075, 115, x);
         break;
-      case 'bloomCast':
-        play(['amberaxe', 'gardenbow', 'icefang', 'oakstaff'][v - 108], 0.35, x, 0.2, 'spell', 1.07);
-        break;
+
       case 'plumeCatch':
         play('wing', 0.29, b.plumeX ?? x, 0.1, 'quill', 1.27, 'fx', false, 0.37, 0, 183, 0);
         break;
@@ -1216,9 +1260,7 @@ const Sound = (() => {
         play('sunwing', 0.4, x, 0.13, 'quill', 0.83);
         play('daybreak', 0.44, x, 0.12, 'flare', 1.28);
         break;
-      case 'plumeCast':
-        play(['sandblade', 'oasis', 'starstaff', 'sunwing'][v - 104], 0.38, x, 0.2, 'spell', 1.03);
-        break;
+
       case 'galeReady':
         play('halo', 0.24, -0.66 * lane, 0.12, 'breeze', 0.73);
         break;
@@ -1226,9 +1268,7 @@ const Sound = (() => {
         play('daybreak', 0.42, x, 0.13, 'gust', 1.43);
         play('halo', 0.3, x, 0.11, 'breeze', 1.1);
         break;
-      case 'galeCast':
-        play(['seaedge', 'forgeaxe', 'moonrod', 'skyarc'][v - 100], 0.35, x, 0.2, 'spell', 1.08);
-        break;
+
       case 'facet':
         play(
           v < 0 ? 'forge' : v > 0 ? 'arrows' : 'halo',
@@ -1248,9 +1288,7 @@ const Sound = (() => {
         play('daybreak', 0.49, x, 0.1, 'sol', 1.23);
         play('halo', 0.3, x, 0.09, 'glass', 1.65);
         break;
-      case 'prismCast':
-        play(['lotusfork', 'nightfang', 'leafbow', 'glassmaul'][v - 96], 0.36, x, 0.21, 'spell', 1.06);
-        break;
+
       case 'sunFocus':
         play('daybreak', 0.44, lane, 0.1, 'sol', 1.05);
         play('gearbow', 0.35, lane, 0.12, 'accent', 0.8);
@@ -1313,7 +1351,7 @@ const Sound = (() => {
         );
         break;
       case 'drumReady':
-        play('stun', 0.28, x, 0.14, 'drumReady', 0.72);
+        play('stun', 0.28, x, 0.14, 'drumReady', 0.72, 'fx', false, 0.49, 0, -117);
         break;
       case 'downbeat':
         play('caldera', 0.5, x, 0.14, 'drum', 0.72);
@@ -1342,10 +1380,10 @@ const Sound = (() => {
         play('cog', 0.48, x, 0.12, 'reverse', 0.61);
         break;
       case 'tideReady':
-        play('pick', 0.3, x, 0.25, 'tideReady', 0.76);
+        play('pick', 0.3, x, 0.25, 'tideReady', 0.76, 'fx', false, 0.38, 0, 100);
         break;
       case 'tide':
-        play('moonwake', 0.54, x, 0.12, 'surf', 0.69);
+        play('moonwake', 0.54, x, 0.12, 'crest', 0.69);
         play('halo', 0.4, x, 0.1, 'crests', 1.42);
         break;
       case 'ebb':
@@ -1523,14 +1561,14 @@ const Sound = (() => {
         if (voices.size >= 13 || ctx.currentTime - (recent.get('arcJump') ?? -10) < 0.42) break;
         const material = World.material(v.kind);
         const [key, gain, speed, bend] = contacts[material];
-        const weight = clips[v.kind]?.[2] ?? 1;
+        const pitch = clips[v.kind]?.[2] ?? 1;
         play(
           key,
           gain * 0.86,
           v.from.x,
           0.42,
           'arcJump',
-          speed * (0.88 + weight * 0.31),
+          speed * (0.88 + pitch * 0.31),
           'fx',
           false,
           0.22,
@@ -1569,7 +1607,15 @@ const Sound = (() => {
         if (v.boss || voices.size >= 16 || ctx.currentTime - (recent.get('death') ?? -10) < 0.34) break;
         const [name, gain, rate, , bend] = troops[v.type];
         const speed = rate * inflection('death');
-        if (play(name, gain, v.x, 0.34, 'death', speed, 'fx', false, 0.82, 0, bend)) advance('death');
+        // Same status priority as the death pose. Keep each species' pitch.
+        const frozen = v.freeze > 0;
+        const burning = v.dot > 0;
+        const key = frozen ? 'ice' : burning ? 'flame' : name;
+        const curve = frozen ? 225 + bend * 0.25 : burning ? -252 + bend * 0.25 : bend;
+        if (
+          play(key, gain, v.x, 0.34, 'death', speed, 'fx', false, frozen || burning ? 0.35 : 0.82, 0, curve)
+        )
+          advance('death');
         break;
       }
       case 'hurt': {
@@ -1590,9 +1636,26 @@ const Sound = (() => {
         );
         break;
       }
-      case 'breach':
-        play('impact', 0.35, v.x, 0.34, 'breach', 0.74 * troops[v.type][3]);
+      case 'breach': {
+        const [, , , rate, bend] = troops[v.type];
+        // A missed explosive passes silently through the empty lane.
+        if (v.type === 7 && Math.abs(v.x - x) >= 0.4) break;
+        play(
+          v.type === 7 ? 'blast' : v.type === 1 ? 'forge' : 'impact',
+          0.29,
+          v.x,
+          0.34,
+          'breach',
+          0.84 * rate,
+          'fx',
+          false,
+          0.36,
+          0,
+          bend,
+          x,
+        );
         break;
+      }
       case 'block':
         if (b.dome > 0) play('halo', 0.22, x, 0.6, 'block', 0.91, 'fx', false, 0.43, 0, 152);
         else play('stun', 0.19, x, 0.6, 'block', 1.21, 'fx', false, 0.47, 0, -98);
