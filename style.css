@@ -1842,6 +1842,7 @@ body.low #modal {
   color: #9eaeae;
 }
 .login-form .transfer {
+  min-height: 36px;
   display: flex;
   align-items: center;
   gap: 9px;
