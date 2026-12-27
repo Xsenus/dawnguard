@@ -4706,7 +4706,8 @@
           save[slot] = focusId;
           clearRun();
           store({ type: 'equip', slot, value: focusId });
-        }
+          Sound.ui(slot === 'hero' ? 'equipHero' : 'equipWeapon', focusId);
+        } else Sound.ui('close');
         home();
         break;
       }

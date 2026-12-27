@@ -5682,7 +5682,7 @@ const Battle = (({
           this.turretTimer = 0.5;
           for (const side of [-1, 1]) {
             const u = this.choose(side * 0.36);
-            if (u) this.fire(u, this.power() * 0.36, 'blast', '#ffb74c', 'dwarf', side * 0.32);
+            if (u) this.fire(u, this.power() * 0.36, 'blast', '#ffb74c', 'turret', side * 0.32);
           }
         }
       }
