@@ -3733,9 +3733,10 @@ const Paint = (() => {
           y: v.y,
           id: v.id,
           big: v.boss,
+          effect: v.boss ? 0 : frozen ? 1 : v.dot > 0 ? 2 : 0,
           age: 0,
           life: march.fall,
-          rank: v.boss ? (b.previewTier ?? World.effectTier(b.level.n, b.base)) : 0,
+          rank: b.previewTier ?? World.effectTier(b.level.n, b.base),
           crown: b.level.tier,
           tint: v.boss ? World.weapons[b.weapon][5] : tint,
           // A frozen target settles in place, light troops tumble and a
@@ -3746,7 +3747,7 @@ const Paint = (() => {
             ? b.level.bossSprite
             : v.type
               ? v.type + 3
-              : Math.floor((b.time * 10 + v.id * 7) * 0.68) % 4,
+              : frozen ? 0 : Math.floor((b.time * 10 + v.id * 7) * 0.68) % 4,
           scale: v.boss
             ? 2.55 + 0.45 * b.level.tier
             : v.type === 8 || v.type === 5
@@ -3862,6 +3863,41 @@ const Paint = (() => {
     }
     c.restore();
   }
+  // Shards fall under gravity, embers drift upward. Keep each burst to a
+  // single draw and limit the atlas to two elements × four ranks × six poses.
+  const fragments = [];
+  function fracture(p, age, size) {
+    const ice = p.effect === 1;
+    const frame = Math.min(5, (age * 6) | 0);
+    const id = (ice ? 0 : 24) + p.rank * 6 + frame;
+    let art = fragments[id];
+    if (!art) {
+      art = fragments[id] = document.createElement('canvas');
+      art.width = art.height = 128;
+      const q = art.getContext('2d');
+      const t = frame / 5;
+      const core = new Path2D(ice ? 'M0 -14 L1 0 L-2 10 L-5 0 Z' : 'M1 -5 Q9 6 0 8 Q-6 7 1 -5');
+      const flake = new Path2D(ice ? 'M0 -14 L6 -2 L-2 10 L-5 0 Z' : 'M3 -15 Q2 -8 6 -2 Q9 8 0 9 Q-13 6 3 -15');
+      const count = 5 + p.rank * 2;
+      for (let i = 0; i < count; i++) {
+        const a = i * 2.4 + 0.5;
+        const radius = 11 + t * (24 + (i % 3) * 5);
+        q.save();
+        q.translate(64 + Math.cos(a) * radius, 64 + Math.sin(a) * radius * 0.58 +
+          (ice ? 38 * t * t - 17 * t : -27 * t));
+        q.rotate(ice ? a + t * 3 : 0.42 * Math.sin(a + 4 * t));
+        q.scale(1 - 0.55 * t, 1 - 0.23 * t);
+        q.fillStyle = ice ? '#53cfff' : '#ff6b0f';
+        q.fill(flake);
+        q.fillStyle = ice ? '#eeffff' : '#fff1a4';
+        q.fill(core);
+        q.restore();
+      }
+    }
+    const r = size * (0.74 + 0.36 * age + 0.055 * p.rank);
+    c.globalAlpha = Math.min(1, (1 - age) * 2);
+    c.drawImage(art, -r, -r - size * 0.48, 2 * r, 2 * r);
+  }
   function aftermath(dt) {
     if (!corpses.length) return;
     if (reduced.matches) corpses.length = 0;
@@ -3877,8 +3913,18 @@ const Paint = (() => {
       c.save();
       c.globalAlpha = 1 - age * age;
       c.translate(x, y);
-      c.rotate(side * age * age * (p.big ? 0.88 : 1.55 * p.inertia));
-      tile(p.sheet, p.tile, 0, 0, size * (1 - age * 0.2));
+      if (p.effect) {
+        const frozen = p.effect === 1;
+        if (frozen) c.globalAlpha = Math.max(0, 1 - age * 1.7);
+        c.save();
+        if (!frozen) c.rotate(side * age * age * p.inertia);
+        tile(p.sheet, p.tile, 0, 0, size * (1 - age * (frozen ? 0.48 : 0.29)));
+        c.restore();
+        fracture(p, age, size);
+      } else {
+        c.rotate(side * age * age * (p.big ? 0.88 : 1.55 * p.inertia));
+        tile(p.sheet, p.tile, 0, 0, size * (1 - age * 0.2));
+      }
       c.restore();
       if (p.big) brokenCrown(p, x, y - size * 0.47, size, age);
     }
