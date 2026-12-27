@@ -2244,6 +2244,7 @@
     if (!viewport || el.modal.hidden) return;
     const field = document.activeElement;
     const editing = el.paper.contains(field) && field.matches('.login-form input:not([type="checkbox"])');
+    if (!editing && !el.modal.style.height) return;
     const height = el.modal.parentElement.clientHeight;
     const compact = viewport.scale === 1 && height - viewport.height > 64;
     if (compact && (editing || (el.modal.style.height && el.paper.querySelector('.login-form')))) {
