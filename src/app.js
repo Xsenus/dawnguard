@@ -64,6 +64,29 @@
   };
   const prefersTouch = () =>
     navigator.maxTouchPoints > 0 || innerWidth < 600 || matchMedia('(pointer: coarse)').matches;
+  // Keep the thumb layout local to this screen. A cloud restore, a different
+  // account or an exported save must never change this device preference.
+  const layoutKey = 'dawn.controls.v1';
+  let leftHand = false,
+    largeButtons = false;
+  function setLayout() {
+    el.arena.classList.toggle('left-hand', leftHand);
+    el.arena.classList.toggle('large-buttons', largeButtons);
+  }
+  try {
+    const stored = window.localStorage.getItem(layoutKey);
+    leftHand = stored === 'left' || stored === 'left-large';
+    largeButtons = stored === 'right-large' || stored === 'left-large';
+  } catch {}
+  setLayout();
+  function storeLayout() {
+    setLayout();
+    try {
+      window.localStorage.setItem(layoutKey, (leftHand ? 'left' : 'right') + (largeButtons ? '-large' : ''));
+    } catch {
+      toast('Расположение кнопок сохранится до закрытия страницы.');
+    }
+  }
   let touch = prefersTouch();
   window.addEventListener('resize', () => {
     touch = prefersTouch();
@@ -2669,6 +2692,16 @@
           )
           .join('') +
         '</select></label>' +
+        '<label class="quality">Умение героя<select id="handControls">' +
+        '<option value="right">Справа</option><option value="left"' +
+        (leftHand ? ' selected' : '') +
+        '>Слева</option></select></label>' +
+        btn(
+          'sizeControls',
+          'Крупные кнопки боя<i></i>',
+          'setting',
+          'role="switch" aria-checked="' + largeButtons + '"',
+        ) +
         list +
         '</div>' +
         (paused
@@ -2715,7 +2748,11 @@
         Sound.play({ fx: 'bow', menu: 'open', ambient: 'march' }[key], 0.36, 0, 0.2, 'test', 1, key, true);
     } else if (e.target.id === 'effectTier') {
       previewTier = e.target.value === '' ? null : Number(e.target.value);
-      Sound.ui('toggle');
+      Sound.ui('tier', e.target.selectedIndex);
+    } else if (e.target.id === 'handControls') {
+      leftHand = e.target.value === 'left';
+      storeLayout();
+      Sound.ui('hand', Number(leftHand));
     } else if (e.target.id === 'regionJump') {
       jumpToChapter(Number(e.target.value));
     } else if (e.target.id === 'quality') {
@@ -2836,7 +2873,9 @@
       '<div class="guidetext lessons">' +
         controls +
         '<p>Отряд стреляет сам. Стойте напротив цели, чтобы нанести больше урона. Пропущенные орки отнимают здоровье.</p>' +
-        '<p><strong>Выйдите из красной полосы</strong> до удара. Чтобы применить умение, нажмите на значок героя справа внизу.</p>' +
+        '<p><strong>Выйдите из красной полосы</strong> до удара. Чтобы применить умение, нажмите на значок героя ' +
+        (leftHand ? 'слева' : 'справа') +
+        ' внизу. В настройках можно поменять сторону и увеличить кнопки боя на этом устройстве.</p>' +
         section(
           'С чего начать',
           '<p><strong>Выбирайте ворота.</strong> Встаньте слева или справа до того, как ворота дойдут до отряда. Золотой указатель отмечает выбор. Попадания повышают бонус лучников и уменьшают штраф красных ворот. Множитель действует на лучников. В каждой десятой битве последние ворота дают выбор между умножением числа лучников в 100 раз с градом стрел и щитом на 12 секунд.</p>' +
@@ -3424,7 +3463,9 @@
       else if (b.time < 7.8)
         hint = touch ? 'Ведите отряд пальцем влево и вправо' : 'Ведите отряд мышью, пальцем или стрелками';
       else if (b.time < 12 && b.skill <= 0)
-        hint = touch ? 'Нажмите на умение героя справа' : 'Умение героя · Пробел или кнопка справа';
+        hint =
+          (touch ? 'Нажмите на умение героя ' : 'Умение героя · Пробел или кнопка ') +
+          (leftHand ? 'слева' : 'справа');
       if (b.threats.length) hint = 'Выйдите из красной зоны!';
     }
     if (
@@ -4303,6 +4344,7 @@
         !available(screen === 'heroes', screen === 'heroes' ? heroes[id][2] : weapons[id][1])
         ? 'locked'
         : act,
+      id,
     );
     switch (act) {
       case 'banners':
@@ -4577,6 +4619,11 @@
           };
         settings();
         syncMusic();
+        break;
+      case 'sizeControls':
+        largeButtons = !largeButtons;
+        node.setAttribute('aria-checked', String(largeButtons));
+        storeLayout();
         break;
       case 'toggle': {
         const key = node.dataset.key;

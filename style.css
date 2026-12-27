@@ -902,7 +902,7 @@ h2 + .rule {
 #squad {
   position: absolute;
   bottom: 3.2%;
-  left: var(--gap);
+  inset-inline-start: var(--gap);
   display: flex;
   gap: 5px;
   align-items: center;
@@ -925,7 +925,7 @@ h2 + .rule {
 #cast {
   position: absolute;
   bottom: 4.5%;
-  right: 4%;
+  inset-inline-end: 4%;
   z-index: 3;
   border-radius: 50%;
   border: 3px solid #efcc7f;
@@ -1129,7 +1129,7 @@ h2 + .rule {
   }
   #squad {
     bottom: 16px;
-    left: 8px;
+    inset-inline-start: 8px;
     gap: 2px;
     width: 70%;
     flex-wrap: wrap;
@@ -1144,7 +1144,7 @@ h2 + .rule {
   }
   #cast {
     bottom: 35px;
-    right: 18px;
+    inset-inline-end: 18px;
     width: 56px;
   }
   #cast small {
@@ -2558,7 +2558,7 @@ body.low #modal {
   --fill: 0deg;
   position: absolute;
   z-index: 3;
-  right: calc(4% + clamp(66px, 7vw, 106px) + 24px);
+  inset-inline-end: calc(4% + clamp(66px, 7vw, 106px) + 24px);
   bottom: 4.5%;
   aspect-ratio: 1;
   width: clamp(54px, 5vw, 75px);
@@ -2638,7 +2638,7 @@ body.low #modal {
   #wall {
     width: 48px;
     bottom: 121px;
-    right: 22px;
+    inset-inline-end: 22px;
   }
   #wall small {
     font-size: 11px;
@@ -2654,7 +2654,7 @@ body.low #modal {
   #wall {
     width: 44px;
     bottom: 24px;
-    right: calc(4% + 74px);
+    inset-inline-end: calc(4% + 74px);
   }
   #wall small {
     font-size: 11px;
@@ -2768,7 +2768,7 @@ body.low #modal {
   position: absolute;
   z-index: 3;
   bottom: 4.5%;
-  right: calc(4% + clamp(66px, 7vw, 106px) + 24px);
+  inset-inline-end: calc(4% + clamp(66px, 7vw, 106px) + 24px);
   aspect-ratio: 1;
   width: clamp(54px, 5vw, 75px);
   background:
@@ -2783,7 +2783,7 @@ body.low #modal {
   color: #fff1b1;
 }
 #arena:has(#wall:not([hidden])) #dawn {
-  right: calc(4% + clamp(66px, 7vw, 106px) + clamp(54px, 5vw, 75px) + 46px);
+  inset-inline-end: calc(4% + clamp(66px, 7vw, 106px) + clamp(54px, 5vw, 75px) + 46px);
 }
 #dawn svg {
   width: 72%;
@@ -2936,10 +2936,10 @@ body.low #modal {
   #arena:has(#wall:not([hidden])) #dawn {
     width: 48px;
     bottom: 121px;
-    right: 22px;
+    inset-inline-end: 22px;
   }
   #arena:has(#wall:not([hidden])) #dawn {
-    right: 88px;
+    inset-inline-end: 88px;
   }
   #dawn small {
     font-size: 11px;
@@ -2955,12 +2955,12 @@ body.low #modal {
   #dawn {
     width: 44px;
     bottom: 24px;
-    right: calc(4% + 74px);
+    inset-inline-end: calc(4% + 74px);
   }
   #arena:has(#wall:not([hidden])) #dawn {
     width: 44px;
     bottom: 24px;
-    right: calc(4% + 132px);
+    inset-inline-end: calc(4% + 132px);
   }
   #arena:has(#dawn:not([hidden])) #squad {
     max-width: calc(91% - 183px);
@@ -2973,8 +2973,8 @@ body.low #modal {
 }
 @media (max-width: 740px) and (orientation: portrait) {
   #arena:has(#dawn:not([hidden])) #dawn {
-    left: 22px;
-    right: auto;
+    inset-inline-start: 22px;
+    inset-inline-end: auto;
   }
   #arena.duel:has(#dawn:not([hidden])) #hint {
     top: auto;
@@ -3213,7 +3213,7 @@ body.low #modal {
 .order-row .order-pending { color: #ffd688; }
 #tide {
   position: absolute;
-  right: max(12px, env(safe-area-inset-right));
+  inset-inline-end: max(12px, env(safe-area-inset-right));
   bottom: clamp(110px, 22vh, 185px);
   z-index: 4;
   width: clamp(74px, 9.5vh, 98px);
@@ -3275,7 +3275,7 @@ body.low #modal {
 }
 #air {
   position: absolute;
-  left: max(12px, env(safe-area-inset-left));
+  inset-inline-start: max(12px, env(safe-area-inset-left));
   bottom: clamp(110px, 22vh, 185px);
   z-index: 4;
   width: clamp(74px, 9.5vh, 98px);
@@ -3576,14 +3576,14 @@ body.low #modal {
     bottom: var(--spell-base);
   }
   #arena #cast {
-    right: var(--spell-edge);
+    inset-inline-end: var(--spell-edge);
   }
   #arena #wall,
   #arena #dawn {
-    right: calc(var(--spell-edge) + clamp(66px, 7vw, 106px) + 24px);
+    inset-inline-end: calc(var(--spell-edge) + clamp(66px, 7vw, 106px) + 24px);
   }
   #arena:has(#wall:not([hidden])) #dawn {
-    right: calc(var(--spell-edge) + clamp(66px, 7vw, 106px) + clamp(54px, 5vw, 75px) + 46px);
+    inset-inline-end: calc(var(--spell-edge) + clamp(66px, 7vw, 106px) + clamp(54px, 5vw, 75px) + 46px);
   }
   #arena #hint {
     bottom: max(100px, 3.2% + 70px, var(--safe-bottom) + 99px);
@@ -3608,7 +3608,7 @@ body.low #modal {
 @media (pointer: coarse) and (min-width: 741px) and (min-height: 551px) {
   #arena #streak,
   #arena #squad {
-    left: max(var(--gap), var(--safe-side));
+    inset-inline-start: max(var(--gap), var(--safe-side));
   }
   #arena #maneuver {
     right: max(var(--gap), var(--safe-side));
@@ -3645,7 +3645,7 @@ body.low #modal {
     --spell-size: clamp(62px, 7vw, 84px);
   }
   #arena #cast {
-    right: calc(22px + var(--safe-side));
+    inset-inline-end: calc(22px + var(--safe-side));
     width: var(--spell-size);
     bottom: var(--spell-base);
   }
@@ -3656,10 +3656,10 @@ body.low #modal {
   }
   #arena #wall,
   #arena #dawn {
-    right: calc(22px + var(--safe-side));
+    inset-inline-end: calc(22px + var(--safe-side));
   }
   #arena:has(#wall:not([hidden])) #dawn {
-    right: calc(88px + var(--safe-side));
+    inset-inline-end: calc(88px + var(--safe-side));
   }
   #arena :is(#tide, #air) {
     bottom: calc(var(--spell-base) + var(--spell-size) + 102px);
@@ -3693,10 +3693,10 @@ body.low #modal {
     text-shadow: 0 1px 3px #000, 0 0 5px #000;
   }
   #arena #air {
-    left: var(--hud-edge);
+    inset-inline-start: var(--hud-edge);
   }
   #arena #tide {
-    right: var(--hud-edge);
+    inset-inline-end: var(--hud-edge);
   }
   #arena #vitals b {
     font-size: clamp(11px, 1.5vw, 15px);
@@ -3756,7 +3756,7 @@ body.low #modal {
   #arena #squad {
     bottom: var(--hud-bottom);
     max-width: calc(100% - 104px);
-    left: 8px;
+    inset-inline-start: 8px;
   }
   #arena #squad span {
     padding: 2px;
@@ -3767,7 +3767,7 @@ body.low #modal {
     width: 22px;
   }
   #arena #cast {
-    right: 20px;
+    inset-inline-end: 20px;
     bottom: calc(var(--hud-bottom) + 30px);
   }
   #arena #wall,
@@ -3801,16 +3801,16 @@ body.low #modal {
   }
   #arena #cast {
     bottom: calc(var(--hud-bottom) + 26px);
-    right: calc(var(--hud-edge) + 20px);
+    inset-inline-end: calc(var(--hud-edge) + 20px);
   }
   #arena #wall,
   #arena #dawn,
   #arena:has(#wall:not([hidden])) #dawn {
     bottom: calc(var(--hud-bottom) + 26px);
-    right: calc(var(--hud-edge) + 92px);
+    inset-inline-end: calc(var(--hud-edge) + 92px);
   }
   #arena:has(#wall:not([hidden])) #dawn {
-    right: calc(var(--hud-edge) + 152px);
+    inset-inline-end: calc(var(--hud-edge) + 152px);
   }
   #arena #air,
   #arena #tide {
@@ -3820,7 +3820,7 @@ body.low #modal {
   }
   #arena #squad {
     bottom: var(--hud-bottom);
-    left: var(--hud-edge);
+    inset-inline-start: var(--hud-edge);
     width: auto;
     max-width: calc(100% - 2 * var(--hud-edge) - 210px);
     flex-wrap: wrap;
@@ -3897,5 +3897,51 @@ body.low #modal {
   .effect-choice label {
     gap: 4px;
     font-size: 13px;
+  }
+}
+
+/* Only the horizontal anchors change sides. Keep the playing field, artwork,
+   text, target coordinates, airborne objects and pause button in world space. */
+#arena.left-hand :is(#cast, #wall, #dawn, #air, #tide, #squad) {
+  direction: rtl;
+}
+#arena.left-hand :is(#cast, #wall, #dawn, #air, #tide, #squad) > * {
+  direction: ltr;
+}
+#arena.large-buttons #cast {
+  min-width: 68px;
+}
+#arena.large-buttons :is(#wall, #dawn) {
+  min-width: 56px;
+}
+#arena.large-buttons :is(#air, #tide) {
+  min-width: 74px;
+}
+@media (max-width: 740px) and (orientation: portrait) {
+  #arena.large-buttons.duel:has(#dawn:not([hidden])) #hint {
+    bottom: max(30%, var(--hud-bottom) + 197px);
+  }
+  #arena.large-buttons #cast {
+    bottom: calc(var(--hud-bottom) + 32px);
+  }
+  #arena.large-buttons #wall,
+  #arena.large-buttons #dawn,
+  #arena.large-buttons:has(#wall:not([hidden])) #dawn {
+    bottom: calc(var(--hud-bottom) + 128px);
+  }
+  #arena.large-buttons :is(#air, #tide) {
+    bottom: calc(var(--hud-bottom) + 200px);
+  }
+}
+@media (max-height: 550px) and (min-aspect-ratio: 6/5) {
+  #arena.large-buttons #cast {
+    min-width: 60px;
+  }
+  #arena.large-buttons :is(#wall, #dawn) {
+    min-width: 52px;
+  }
+  #arena.large-buttons :is(#air, #tide) {
+    min-width: 70px;
+    bottom: calc(var(--hud-bottom) + 97px);
   }
 }
