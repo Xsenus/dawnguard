@@ -28,7 +28,7 @@ async function test() {
         (require('node:fs').existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
       headless: true,
     });
-    const page = await browser.newPage({ serviceWorkers: 'block' });
+    const page = await browser.newPage({ serviceWorkers: 'block', timezoneId: 'Asia/Kathmandu' });
     page.setDefaultTimeout(7500);
     let fields, method;
     const errors = [];
@@ -50,6 +50,17 @@ async function test() {
     const veteran = process.argv.includes('--veteran');
     const flags = process.argv.includes('--banners');
     const cheaper = process.argv.includes('--cheaper');
+    if (cheaper) {
+      // An exhausted guest quota resets at UTC midnight, even for
+      // devices whose offset is not a whole number of hours.
+      await page.goto(root + '/');
+      await page.waitForSelector('#profile[data-state=guest]');
+      await page.evaluate(() => {
+        localStorage.setItem('dawn.ads.v1.guest', JSON.stringify({ last: Date.now(), wins: 0, shown: 3 }));
+      });
+      await page.click('[data-act=shop]');
+      assert.match(await page.textContent('.ad-control'), /3 \/ 3.*Сброс.*05:45 по местному времени/);
+    }
     const stars = cheaper ? 24 : flags ? 40 : veteran ? 1500 : hearts ? 24 : journey ? 50 : progress ? 75 : 0;
     const guest = stars ? { ...require('../src/world').fresh(), stars: Array(stars).fill(1) } : undefined;
     const result = await page.request.post(root + '/api/register', {
@@ -69,6 +80,18 @@ async function test() {
       assert.equal(old.status(), 200);
       const oldFields = (await old.json()).fields;
       data.invoice = Number(oldFields.InvId);
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.goto(root + '/');
+      await page.waitForSelector('#profile[data-state=online]');
+      await page.click('[data-act=shop]');
+      // Extend the short break from a pending invoice without paying for it.
+      const [granted] = await Promise.all([
+        page.waitForResponse((r) => r.url().endsWith('/api/ad/quiet')),
+        page.getByText('Продлить до 24 часов · бесплатно').click(),
+      ]);
+      assert.equal(granted.status(), 200);
+      assert.ok((await granted.json()).until > Date.now() + 86390000);
+      await page.waitForSelector('[data-act=quietToday]', { state: 'detached' });
       const run = Replay.create(1, profile.state, randomUUID());
       const b = simulate(1, profile.state, true, 1 / 60, (b, cast) => Replay.step(b, run, cast && !b.skill));
       assert.equal(b.status, 'won');
@@ -82,10 +105,11 @@ async function test() {
         assert.equal(stale.status(), 409);
         assert.equal((await stale.json()).error, 'price');
       }
-      await page.setViewportSize({ width: 375, height: 812 });
       await page.goto(root + '/');
       await page.waitForSelector('#profile[data-state=online]');
       await page.click('[data-act=shop]');
+      await page.waitForSelector('.ad-control span');
+      assert.equal(await page.locator('[data-act=quietToday]').count(), 0);
       await page.click('.offers [data-act=order][data-id="1"]');
       await page.waitForSelector('#lowerPrice');
       assert.match(await page.textContent('#lowerPrice'), /159 ₽.*199 ₽.*40 ₽/);
@@ -212,7 +236,7 @@ async function test() {
     if (sku === 'guild')
       assert.match(
         (await page.textContent('#paper')).replace(/\s/g, ''),
-        /героидоступнысуровня4450,арсеналсуровня11750/,
+        /героидоступнысуровня4600,арсеналсуровня12150/,
       );
     const milestone = await page.textContent('.next-price');
     if (flags) assert.match(milestone, /20.*откроется бесплатно/);
@@ -251,6 +275,16 @@ async function test() {
     assert.deepEqual(await rights(), []);
     await page.getByText('Ожидает оплаты', { exact: false }).first().waitFor({ state: 'attached' });
     const { OutSum, InvId, Shp_order } = fields;
+    if (bundle && !veteran) {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.click('#paper [data-act=orders]');
+      await page.selectOption('#orderProduct', 'guild');
+      await page.waitForSelector('[data-status=all] option[value=guild][selected]', { state: 'attached' });
+      await page.selectOption('#orderPeriod', '7');
+      await page.waitForSelector('#periodNote');
+      assert.match(await page.textContent('.order-row'), /Сумма учтена.*не платите повторно/);
+      assert.ok(await page.locator('#paper').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    }
     if (sku === 'map' && !progress) {
       const activeLimits = (await (await page.request.get(root + '/api/shop')).json()).limits;
       assert.equal(activeLimits.available, 40);
@@ -274,6 +308,7 @@ async function test() {
       await page.click('.offers [data-act=order][data-id="1"]');
       await page.waitForSelector('#purchase');
       assert.equal(await page.getAttribute('#purchase', 'data-invoice'), InvId);
+      assert.match(await page.textContent('#paper'), /Выставлен .*по местному времени/);
       const unpaid = page.locator('#purchase input[name=unpaid]');
       assert.equal(await unpaid.count(), 1);
       assert.equal(await unpaid.evaluate((el) => el.checkValidity()), false);
@@ -292,7 +327,19 @@ async function test() {
       form: { OutSum, InvId, Shp_order, SignatureValue },
     });
     assert.equal(await notification.text(), 'OK' + InvId);
-    // Wait for automatic delivery while the user stays in the shop.
+    // Test explicit refresh while the provider confirms a pending order
+    // in the background. The other scenarios exercise automatic delivery.
+    if (bundle && !veteran) {
+      await page.click('#refreshOrders');
+      await page.waitForSelector('.order-row .order-paid');
+      assert.equal(await page.inputValue('#orderPeriod'), '7');
+      assert.equal(await page.inputValue('#orderProduct'), 'guild');
+      assert.deepEqual(await page.locator('.order-summary b').allTextContents(), ['219 ₽', '0 ₽', '0 ₽']);
+      assert.equal(await page.locator('.order-row').count(), 1);
+      assert.equal(await page.locator('#purchase').count(), 0);
+      await page.click('[data-act=restoreBuys]');
+      await page.waitForSelector('.offers');
+    }
     if (hearts) {
       await page.waitForSelector('.heart-offer [data-act=hearts].primary');
       assert.equal(await page.locator('.heart-offer [data-act=order]').count(), 0);
@@ -385,6 +432,9 @@ async function test() {
       await page.click('#invoiceSearch button');
       await page.waitForSelector('.order-row .order-paid');
       assert.equal(await page.locator('.order-row').count(), 1);
+      await page.click('#refreshOrders');
+      await page.getByText('История обновлена', { exact: false }).waitFor();
+      assert.equal(await page.inputValue('#invoiceSearch input'), InvId);
       assert.ok(await page.locator('#paper').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
       if (process.env.SCREENSHOTS) {
         await page.waitForSelector('#toast', { state: 'hidden' });

@@ -133,7 +133,7 @@ header,
   display: block;
   position: relative;
   background-image: url('assets/roster.webp');
-  background-size: 400% 2900%;
+  background-size: 400% 3000%;
   background-position: var(--px) var(--py);
   width: clamp(52px, 5vw, 78px);
   aspect-ratio: 1;
@@ -221,7 +221,7 @@ h3,
   flex: none;
   width: 32px;
   aspect-ratio: 1;
-  background: url('assets/armory.webp') var(--px) var(--py) / 400% 3300% no-repeat;
+  background: url('assets/armory.webp') var(--px) var(--py) / 400% 3400% no-repeat;
   vertical-align: middle;
   filter: drop-shadow(0 2px 3px #0008);
 }
@@ -771,7 +771,16 @@ h2 + .rule {
   pointer-events: none;
   background: linear-gradient(#020a0ed1, transparent 18%, transparent 78%, #010a0ea6);
 }
+/* Decorative combat readouts are part of the steering surface. */
+#arena .hud,
+#bossHp {
+  pointer-events: none;
+}
+#arena .hud button {
+  pointer-events: auto;
+}
 #field {
+  -webkit-touch-callout: none;
   touch-action: none;
   cursor: crosshair;
 }
@@ -3240,4 +3249,32 @@ body.low #modal {
   border: 0;
   box-shadow: none;
   border-radius: 50%;
+}
+#air {
+  position: absolute;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: clamp(110px, 22vh, 185px);
+  z-index: 4;
+  width: clamp(74px, 9.5vh, 98px);
+  aspect-ratio: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  color: #ffdf96;
+  font: 600 clamp(12px, 1.65vh, 16px)/1.08 system-ui, sans-serif;
+  border: 1px solid #ffdc7f;
+  border-radius: 50%;
+  background: radial-gradient(circle, #773424 2%, #361225 62%, transparent 64%),
+    conic-gradient(currentColor var(--flight), #281622 0);
+  text-shadow: 0 1px 3px #24111b;
+  box-shadow: 0 3px 14px #000b, 0 0 18px #ffa72b55;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+#air svg { width: 48%; }
+#air span { font-size: .9em; font-variant-numeric: tabular-nums; }
+#air:active { transform: scale(.96); }
+#air[hidden] { display: none; }
+@media (max-height: 520px), (max-width: 600px) {
+  #air { bottom: 86px; width: 65px; font-size: 11px; }
 }

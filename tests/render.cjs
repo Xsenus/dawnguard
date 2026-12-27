@@ -1,7 +1,8 @@
 const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-const previous = execFileSync('git', ['show', 'v1.29.0:src/paint.js']);
+const previous = execFileSync('git', ['show', 'v1.30.0:src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -12,6 +13,7 @@ const server = createServer({ file: ':memory:', origin: '' });
     headless: true,
   });
   const output = Array.from({ length: 8 }, () => [[], []]);
+  const impact = [];
   for (const i of [0, 1, 1, 0, 0, 1]) {
     const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     if (!i)
@@ -101,11 +103,40 @@ const server = createServer({ file: ':memory:', origin: '' });
           if (j) samples[sparks].push((performance.now() - t) / 24);
         }
       }
-      return samples;
+      // Measure one draw per flashing enemy outside the timing loop. Disable
+      // all other units and record only the blits performed by that layer.
+      b.shots.length = 0;
+      b.followers = 0;
+      b.gate = null;
+      Paint.clear();
+      const ctx = canvas.getContext('2d');
+      const blit = ctx.drawImage;
+      const seen = new Set();
+      let pixels = 0;
+      let draws = 0;
+      ctx.drawImage = function (source, ...args) {
+        if (source instanceof ImageBitmap) {
+          draws++;
+          seen.add(source);
+          pixels += source.width * source.height;
+        }
+        return blit.call(this, source, ...args);
+      };
+      for (const u of b.units) u.flash = 0.054;
+      Paint.paint(b, 1 / 60);
+      delete ctx.drawImage;
+      const cached = [...seen].reduce((area, s) => area + s.width * s.height, 0);
+      return { samples, pixels, cached, draws };
     });
-    for (const mode of [0, 1, 2, 3, 4, 5, 6, 7]) output[mode][i].push(...result[mode]);
+    for (const mode of [0, 1, 2, 3, 4, 5, 6, 7]) output[mode][i].push(...result.samples[mode]);
+    assert.equal(result.draws, 135);
+    impact[i] = { sampled: result.pixels, cached: result.cached };
     await p.close();
   }
+  // Use absolute budgets so this regression check survives a baseline update.
+  assert.ok(impact[1].sampled < 510000);
+  assert.ok(impact[1].cached < 292000);
+  console.log('Mass impact source pixels, v1.30.0 and current build', impact);
   for (const [mode, samples] of output.entries())
     console.log(
       [
@@ -118,7 +149,7 @@ const server = createServer({ file: ':memory:', origin: '' });
         'Six concurrent telegraphs',
         'Aimed volley',
       ][mode],
-      'median paint time in ms, v1.29.0 and current build',
+      'median paint time in ms, v1.30.0 and current build',
       samples.map((arr) => {
         arr.sort((a, b) => a - b);
         return (arr[8] + arr[9]) / 2;
