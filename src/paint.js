@@ -1560,6 +1560,52 @@ const Paint = (() => {
     }
     return art;
   }
+  // Prism and nova can both mark one enemy, including after a weapon gate.
+  // Read the combat state, so restoring a replay never needs a visual timer.
+  const markArt = [];
+  function targetMark(u, x, y, s, time, pixels) {
+    const n = (u.crystal ? 3 : 0) + (u.marks || 0);
+    let art = markArt[n];
+    if (!art) {
+      art = markArt[n] = document.createElement('canvas');
+      art.width = art.height = 72;
+      const q = art.getContext('2d');
+      q.translate(36, 36);
+      q.lineJoin = 'round';
+      if (u.crystal) {
+        q.drawImage(haloTexture('#ac57ff'), -36, -36, 72, 72);
+        const jewel = new Path2D('M0 -26 L18 -4 L0 21 L-18 -4Z');
+        q.strokeStyle = '#2c1445';
+        q.lineWidth = 12;
+        q.stroke(jewel);
+        q.fillStyle = '#9b35d7';
+        q.fill(jewel);
+        q.strokeStyle = '#ffdfff';
+        q.lineWidth = 4;
+        q.stroke(jewel);
+        q.fillStyle = '#fff6ff';
+        q.fill(new Path2D('M0 -20 L-13 -4 L0 12Z'));
+        q.fillStyle = '#5afaff';
+        q.fill(new Path2D('M1 -20 L12 -4 L1 -7Z'));
+      }
+      for (let i = 0; i < u.marks; i++) {
+        q.save();
+        q.translate((i - (u.marks - 1) / 2) * 25, u.crystal ? 22 : 0);
+        const star = new Path2D('M0 -14 L4 -4 L12 0 L4 4 L0 14 L-4 4 L-12 0 L-4 -4Z');
+        q.lineWidth = 8;
+        q.strokeStyle = '#41171c';
+        q.stroke(star);
+        q.fillStyle = '#ffdb59';
+        q.fill(star);
+        q.restore();
+      }
+    }
+    const edge = Math.min(34, Math.max(15, s * 0.53));
+    const dx = x + s * (u.boss ? 0.32 : 0.39) - edge / 2;
+    const dy = y - s * (u.boss ? 0.87 : 0.85) - edge / 2 + (time ? 1.6 * Math.sin(time * 6) : 0);
+    const k = pixels ? ratio : 1;
+    c.drawImage(art, dx * k, dy * k, edge * k, edge * k);
+  }
   function enemy(u, b, still, pixels = false) {
     const big = u.boss,
       l = b.level;
@@ -1588,6 +1634,7 @@ const Paint = (() => {
       soldier('horde', idx, sx, foot, s, aura | flash, pixels);
       if (!pixels && b.units.length <= (economy ? 10 : 24) && u.freeze <= 0) windup(u, b, idx, sx, foot, s, still);
       if (u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s, pixels);
+      if (u.crystal || u.marks) targetMark(u, x, y, s, still ? 0 : b.time, pixels);
       return;
     }
     if (big) {
@@ -1621,6 +1668,7 @@ const Paint = (() => {
         tile(sheet, idx, 0, 0, s * (1 + pull * 0.07));
         c.restore();
       }
+      if (u.crystal || u.marks) targetMark(u, x, y, s, still ? 0 : b.time, false);
       if (!still && u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * 2.4);
       return;
     }
@@ -1633,6 +1681,7 @@ const Paint = (() => {
     if (b.units.length <= (economy ? 10 : 24) && u.freeze <= 0) windup(u, b, idx, sx, foot, s, still);
     if (!still && u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * 9);
     if (u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
+    if (u.crystal || u.marks) targetMark(u, x, y, s, still ? 0 : b.time, false);
   }
   // Draw directly on the pixel grid in depth order. Preserve the final pixel
   // of health. The rim becomes taller at 25%, even without colour.
@@ -3568,10 +3617,11 @@ const Paint = (() => {
   // recent colours, including allies and projectiles fired before a gate.
   const contactArt = new Map();
   let lastContact;
-  function contactStamp(kind, colour, tier) {
-    if (lastContact?.kind === kind && lastContact.colour === colour && lastContact.tier === tier)
+  function contactStamp(kind, colour, tier, weakness = false) {
+    if (lastContact?.kind === kind && lastContact.colour === colour &&
+        lastContact.tier === tier && lastContact.weakness === weakness)
       return lastContact;
-    const key = kind + '/' + tier + '/' + colour;
+    const key = kind + '/' + tier + '/' + colour + (weakness ? '!' : '');
     lastContact = contactArt.get(key);
     if (lastContact) return lastContact;
     const material = World.material(kind);
@@ -3651,7 +3701,20 @@ const Paint = (() => {
     }
     const spin = material === 'moon' || material === 'bounce' || material === 'rift' || material === 'flame';
     const heavy = material === 'blast' || material === 'stun' || material === 'ice';
-    lastContact = { kind, stamp, colour, tier, spin, heavy };
+    if (weakness) {
+      // Split the ring into four facets so the weak-point strike survives
+      // downscaling. This costs no extra draw on the battlefield.
+      q.resetTransform();
+      q.translate(48, 48);
+      q.lineWidth = 4;
+      q.strokeStyle = kind === 'glacier' ? '#86eeff' : kind === 'prism' ? '#f699ff' : '#ffe155';
+      const facet = new Path2D('M-16 -32 L0 -45 L16 -32 M-4 -27 L0 -34 L4 -27Z');
+      for (let j = 0; j < 4; j++) {
+        q.stroke(facet);
+        q.rotate(Math.PI / 2);
+      }
+    }
+    lastContact = { kind, stamp, colour, tier, spin, heavy, weakness };
     if (contactArt.size >= 24) contactArt.delete(contactArt.keys().next().value);
     contactArt.set(key, lastContact);
     return lastContact;
@@ -3737,17 +3800,34 @@ const Paint = (() => {
   // lets a boss register a hit even during a wave of simultaneous deaths.
   const contacts = [];
   let activeHits = 0;
-  function contact(u, p, b) {
+  function contact(u, p, b, bonus, merge) {
+    // When the second bolt breaks the first bolt's crystal on the same tick,
+    // promote its pending stamp. A closed boss shield takes priority.
+    const weakness = bonus > 1 && !(u.boss && defence);
+    if (merge) {
+      if (!weakness && !(u.boss && defence)) return;
+      for (let i = activeHits - 1; i >= 0; i--) {
+        const hit = contacts[i];
+        if (hit.target !== u || hit.art.weakness === weakness) continue;
+        hit.art = contactStamp(p.kind, p.color, hit.art.tier, weakness);
+        hit.age = 0;
+        hit.size = hit.base + (weakness ? 0.18 : 0);
+        return;
+      }
+      return;
+    }
     const limit = economy ? 6 : 20;
     if (activeHits >= limit + (u.boss ? 1 : 0)) return;
     const tier = b.previewTier ?? World.effectTier(b.level.n, b.base);
     const hit = (contacts[activeHits++] ??= {});
-    hit.art = contactStamp(p.kind, p.color, tier);
+    hit.target = u;
+    hit.art = contactStamp(p.kind, p.color, tier, weakness);
     hit.x = u.x;
     hit.y = u.y;
     hit.age = 0;
     hit.life = (hit.art.heavy ? 0.2 : 0.16) + tier * 0.02;
-    hit.size = (u.boss ? 0.78 : hit.art.heavy ? 0.57 : 0.46) + tier * 0.085 + charge(p) * 0.36;
+    hit.base = (u.boss ? 0.78 : hit.art.heavy ? 0.57 : 0.46) + tier * 0.085 + charge(p) * 0.36;
+    hit.size = hit.base + (weakness ? 0.18 : 0);
     hit.height = u.boss ? 1.24 : 0.46;
   }
   function drawContacts(dt, still) {
@@ -3757,7 +3837,10 @@ const Paint = (() => {
     for (let i = 0; i < activeHits; i++) {
       const hit = contacts[i];
       const age = (hit.age += dt) / hit.life;
-      if (age >= 1) continue;
+      if (age >= 1) {
+        hit.target = null;
+        continue;
+      }
       // Swap expired records to the tail for reuse without allocations.
       contacts[i] = contacts[count];
       contacts[count++] = hit;
@@ -3990,7 +4073,7 @@ const Paint = (() => {
           defence = u.reserve <= 0 ? 2 : 1;
           deflectedAt = b.time;
         } else defence = 0;
-        if (u === lastBoss && b.time - lastSpark < 0.1) return;
+        if (u === lastBoss && b.time - lastSpark < 0.1) return contact(u, p, b, v.bonus, true);
         lastBoss = u;
         lastSpark = b.time;
       } else {
@@ -3999,12 +4082,13 @@ const Paint = (() => {
           row = Math.floor(u.y * 48);
         if (col >= 0 && col < 64 && row >= 0 && row < 48) {
           const slot = row * 64 + col;
-          if (impactColors[slot] === p.color && impactTimes[slot] > b.time) return;
+          if (impactColors[slot] === p.color && impactTimes[slot] > b.time)
+            return contact(u, p, b, v.bonus, true);
           impactTimes[slot] = b.time + (economy ? 0.16 : 0.11);
           impactColors[slot] = p.color;
         }
       }
-      contact(u, p, b);
+      contact(u, p, b, v.bonus, false);
       return;
     }
     if (event === 'shot') {
