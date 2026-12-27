@@ -3860,6 +3860,35 @@ body.low #modal {
   }
 }
 
+.kit-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.kit-emblem {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: clamp(46px, 8vh, 78px);
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+.kit-emblem > * {
+  grid-area: 1 / 1;
+}
+.kit-emblem canvas {
+  width: 100%;
+  min-width: 0;
+  transform-origin: 50% 46%;
+}
+.kit-emblem :is(.face, .sprite) {
+  position: relative;
+  width: 56%;
+  margin-bottom: 8%;
+  box-shadow: none;
+  border: 0;
+}
 .effect-choice,
 .effect-choice label {
   display: flex;

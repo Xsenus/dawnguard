@@ -84,7 +84,25 @@ async function main() {
       await choice.tap();
       assert.ok(await list.evaluate((node) => node.isConnected));
       assert.ok((await page.textContent('.details')).includes(items[id][0]));
+      const emblem = page.locator('.kit-emblem');
+      const art = await emblem.evaluate((node) => {
+        const canvas = node.querySelector('canvas');
+        const select = document.querySelector('#effectTier');
+        const frames = new Set();
+        const timing = [];
+        for (let i = 0; i < 4; i++) {
+          select.value = String(i);
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          frames.add(canvas.toDataURL());
+          timing.push(node.getAnimations({ subtree: true }).map((a) => a.effect.getTiming().duration));
+        }
+        return [frames.size, timing];
+      });
+      assert.deepEqual(art, [4, [410, 485, 560, 635].map((ms) => [ms, ms])]);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       await rank.selectOption(String(tier));
+      assert.equal(await emblem.evaluate((node) => node.getAnimations({ subtree: true }).length), 0);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
       await tap('kitBack');
       assert.ok(
         await choice.evaluate((b) => document.activeElement === b && b.getBoundingClientRect().top > 0),

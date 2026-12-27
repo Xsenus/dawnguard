@@ -2872,6 +2872,83 @@ const Paint = (() => {
     contactArt.set(key, lastContact);
     return lastContact;
   }
+  // One still image on selection, no frame callback or simulation behind a
+  // dialog. Weapons use the same material stamp as an impact in combat.
+  function insignia(canvas, hero, id, tier) {
+    const q = canvas.getContext('2d');
+    const item = (hero ? World.heroes : World.weapons)[id];
+    const colour = item[hero ? 7 : 5];
+    const art = hero ? null : contactStamp(item[6], colour, tier);
+    q.clearRect(0, 0, 160, 160);
+    q.save();
+    q.translate(80, 74);
+    q.fillStyle = colour;
+    if (hero) {
+      q.drawImage(haloTexture(colour), -78, -74, 156, 156);
+      // A crown of rays in the hero's own spell colour.
+      q.save();
+      const n = 8 + (id % 4) + tier * 2;
+      for (let i = 0; i < n; i++) {
+        q.rotate((2 * Math.PI) / n);
+        q.beginPath();
+        q.moveTo(-8, -42);
+        q.lineTo(0, -(59 + ((i * 13 + id) % 15)));
+        q.lineTo(8, -42);
+        q.fill();
+      }
+      q.restore();
+    } else {
+      q.drawImage(art.stamp, -80, -80, 160, 160);
+    }
+    q.strokeStyle = '#ffe5a2';
+    q.lineWidth = 2;
+    q.fillStyle = hero ? '#162634' : '#0c1a21ed';
+    q.beginPath();
+    q.arc(0, 0, 47, 0, 2 * Math.PI);
+    q.fill();
+    q.stroke();
+    q.strokeStyle = '#112029';
+    q.lineWidth = 4;
+    for (let j = 0; j <= tier; j++) {
+      const x = (j - tier / 2) * 23;
+      const y = 69 - x * x * 0.006;
+      q.fillStyle = '#ffdb7c';
+      q.beginPath();
+      q.moveTo(x, y - 14);
+      q.lineTo(x + 11, y);
+      q.lineTo(x, y + 14);
+      q.lineTo(x - 11, y);
+      q.closePath();
+      q.fill();
+      q.stroke();
+    }
+    q.restore();
+    if (!canvas.animate) return;
+    const sprite = canvas.nextElementSibling;
+    for (const layer of [canvas, sprite]) {
+      for (const animation of layer.getAnimations()) animation.cancel();
+    }
+    if (reduced.matches) return;
+    const duration = 410 + 75 * tier;
+    const timing = { duration, easing: 'cubic-bezier(.16,.76,.26,1)' };
+    const angle = hero ? -22 : art.spin ? -105 : art.heavy ? 12 : -38;
+    canvas.animate(
+      [
+        { transform: 'scale(.5) rotate(' + angle + 'deg)', opacity: 0.3 },
+        { transform: 'scale(1.09) rotate(4deg)', opacity: 1, offset: 0.62 },
+        { transform: 'none', opacity: 1 },
+      ],
+      timing,
+    );
+    sprite.animate(
+      [
+        { transform: hero ? 'translateY(12%) scale(.8)' : 'rotate(-32deg)' },
+        { transform: hero ? 'translateY(-4%)' : 'rotate(8deg) scale(1.15)' },
+        { transform: 'none' },
+      ],
+      timing,
+    );
+  }
   // Snapshot coordinates, never the pooled projectile. One reserved slot
   // lets a boss register a hit even during a wave of simultaneous deaths.
   const contacts = [];
@@ -8666,6 +8743,7 @@ const Paint = (() => {
       return activate(new Set([...names, 'bridge']), false);
     },
     prepare,
+    insignia,
     quality,
     idle,
     paint,

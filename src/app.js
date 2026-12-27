@@ -2520,10 +2520,16 @@
             btn('rankedKit', 'Снарядиться для общего рейтинга', 'action trial')
           : ''),
     );
+    showInsignia();
     const card = el.paper.querySelector('.collection .chosen');
     card.scrollIntoView({ block: 'nearest' });
     if (id !== undefined) revealKit();
     else el.paper.scrollTop = 0;
+  }
+
+  function showInsignia() {
+    const canvas = el.paper.querySelector('.kit-emblem canvas');
+    Paint.insignia(canvas, screen === 'heroes', focusId, previewTier ?? campaignTier());
   }
 
   function revealKit() {
@@ -2540,10 +2546,13 @@
       req = it[hero ? 2 : 1],
       allowed = available(hero, req);
     return (
-      '<h3>' +
+      '<h3 class="kit-heading"><span class="kit-emblem" aria-hidden="true">' +
+      '<canvas width="160" height="160"></canvas>' +
+      (hero ? face(focusId) : weaponIcon(focusId)) +
+      '</span><span>' +
       it[0] +
       (hero ? ' · ' + it[3] + (req > save.next && allowed ? ' · Личный зачёт' : '') : '') +
-      '</h3><p>' +
+      '</span></h3><p>' +
       (hero ? it[4] : it[2]) +
       (!hero && current !== focusId
         ? '<br><span class="compare">Текущее оружие · ' +
@@ -2598,6 +2607,7 @@
     focusId = id;
     const details = el.paper.querySelector('.details');
     details.innerHTML = kitDetails(screen === 'heroes');
+    showInsignia();
     if (!touch) details.querySelector('select').focus({ preventScroll: true });
     revealKit();
   }
@@ -2795,6 +2805,7 @@
         Sound.play({ fx: 'bow', menu: 'open', ambient: 'march' }[key], 0.36, 0, 0.2, 'test', 1, key, true);
     } else if (e.target.id === 'effectTier') {
       previewTier = e.target.value === '' ? null : Number(e.target.value);
+      showInsignia();
       Sound.ui('tier', e.target.selectedIndex);
     } else if (e.target.id === 'moveControls') {
       movement = e.target.selectedIndex;
@@ -4734,6 +4745,7 @@
         select(act);
         break;
       case 'audition': {
+        showInsignia();
         if (save.muted || !save.fx || save.volumes.fx === 0) {
           toast('Звуки боя отключены в настройках');
           break;
