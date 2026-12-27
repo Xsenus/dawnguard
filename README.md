@@ -1,6 +1,6 @@
 # Стражи Рассвета · сборки 1.32.5
 
-Сборки для проверки перед публикацией. [Исходники игры](https://github.com/Xsenus/dawnguard/tree/43fa480d3821db2903afdeeead506b0b92754c80) · [Инструкция для площадок](https://github.com/Xsenus/dawnguard/blob/improve/combat-and-mobile-1.32/PUBLISHING.md). Сверьте номер 1.32.5 в настройках. Версия на сайте может отличаться.
+Сборки для проверки перед публикацией. [Исходники игры](https://github.com/Xsenus/dawnguard/tree/61085e878bbbf209504901a9f0bf984a1f3ec4ec) · [Инструкция для площадок](https://github.com/Xsenus/dawnguard/blob/improve/combat-and-mobile-1.32/PUBLISHING.md). Сверьте номер 1.32.5 в настройках. Версия на сайте может отличаться.
 
 | Назначение | Файл |
 | --- | --- |
