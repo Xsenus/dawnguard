@@ -127,12 +127,14 @@ function layout(insets) {
 // Emulated browser insets in CSS pixels. Include both asymmetric system
 // navigation and displays with a centered cutout in portrait.
 const safeAreas = {
+  '360x500': { top: 26, bottom: 20 },
   '360x640': { top: 24, bottom: 24 },
   '375x812': { top: 44, bottom: 34 },
   '412x915': { top: 36, bottom: 24 },
   '640x360': { left: 24, right: 48, bottom: 16 },
   '740x360': { left: 24, right: 24, bottom: 16 },
   '720x720': { top: 24, bottom: 16 },
+  '844x264': { left: 47, right: 47, bottom: 21 },
   '844x320': { left: 47, right: 47, bottom: 21 },
   '812x375': { left: 44, right: 44, bottom: 21 },
   '896x414': { left: 44, right: 44, bottom: 21 },
@@ -392,6 +394,18 @@ async function audit(browser, origin, width, height, errors) {
     await tick(22);
     await capture('battle');
     await rotate('battle');
+    if (height <= 270) {
+      // A call or an app switch can interrupt the first few seconds of battle.
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      await wait('#paper[data-screen="pause"]');
+      const checkpoint = await page.evaluate(() => localStorage.getItem('dawn.guards.save.v1.run'));
+      assert.ok(checkpoint && JSON.parse(checkpoint).steps > 0, label + ' missing checkpoint after blur');
+      await inView('#paper [data-act="home"]');
+      await capture('interrupted');
+      await click('resume');
+      await wait('#modal[hidden]');
+      await tick(3);
+    }
     await view('pause');
     await rotate('pause');
     await view('guide', 'battle-guide');
@@ -515,6 +529,10 @@ async function main() {
         process.env.CHROMIUM || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
     });
     const displays = [
+      // CSS viewport with both browser toolbars visible.
+      [640, 240],
+      [844, 264],
+      [360, 500],
       [480, 320],
       [653, 280],
       [844, 320],

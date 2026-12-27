@@ -4124,3 +4124,104 @@ body.low #modal {
     grid-template-columns: minmax(0, 5em) minmax(64px, 1fr) 3em;
   }
 }
+
+/* With both browser bars visible, a landscape phone can have less than
+   250px above its home indicator. Keep the whole pause menu tappable. */
+@media (max-height: 300px) and (min-width: 460px),
+       (max-height: 520px) and (orientation: portrait) {
+  #paper[data-screen='pause'] .column {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #paper[data-screen='pause'] .column :is(.primary, #syncStatus) {
+    grid-column: 1 / -1;
+  }
+  #paper[data-screen='pause'] .action {
+    min-width: 0;
+    padding: 5px;
+  }
+}
+@media (max-height: 300px) and (min-width: 460px) {
+  #paper[data-screen='pause'] {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 4px 10px;
+  }
+  #paper[data-screen='pause'] > .column {
+    align-self: center;
+    padding-left: 10px;
+    gap: 6px;
+  }
+  #paper[data-screen='pause'] h2 + .rule {
+    margin: 4px auto;
+  }
+  #paper[data-screen='pause'] p {
+    margin-block: 2px;
+  }
+  #paper:has(> .close) {
+    scroll-padding-top: 56px;
+  }
+  #paper .close + h2 {
+    min-height: 50px;
+    font-size: 23px;
+  }
+  #paper > .close {
+    top: 3px;
+    margin-block: 3px -47px;
+  }
+  /* Show the comparison controls next to the name, before lengthy stats. */
+  #paper .details:has(.kit-heading) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr);
+    column-gap: 8px;
+    align-items: center;
+  }
+  #paper .details .effect-choice {
+    grid-area: 1 / 2;
+    margin: 0;
+    gap: 4px;
+  }
+  #paper .details:has(.kit-heading) > :is(p, .actions) {
+    grid-column: 1 / -1;
+  }
+  #arena:not(.duel) #loot {
+    top: calc(var(--hud-top) + 65px);
+    padding: 3px 8px;
+    font-size: 14px;
+  }
+  #arena :is(#streak, #maneuver) {
+    top: calc(var(--hud-top) + 46px);
+  }
+  #arena.large-buttons :is(#air, #tide) {
+    bottom: calc(var(--hud-bottom) + 88px);
+  }
+  #arena:has(#dawn:not([hidden])) #hint {
+    bottom: calc(var(--hud-bottom) + 94px);
+  }
+  #arena.large-buttons:has(#dawn:not([hidden])) #hint {
+    bottom: calc(var(--hud-bottom) + 100px);
+  }
+  #arena:has(:is(#air, #tide):not([hidden])) :is(#streak, #maneuver) {
+    padding-block: 2px;
+    top: calc(var(--hud-top) + 44px);
+  }
+  #home .fight {
+    width: max(150px, 52vh);
+  }
+  #home .titleblock {
+    top: calc(48% - var(--safe-bottom) / 2);
+  }
+}
+@media (max-height: 520px) and (orientation: portrait) {
+  #arena.large-buttons :is(#air, #tide) {
+    bottom: calc(var(--hud-bottom) + 192px);
+  }
+  #arena.large-buttons:not(.duel) #loot {
+    padding-block: 4px;
+    font-size: 14px;
+  }
+  #paper[data-screen='results'] h2 + .rule {
+    margin: 6px auto;
+  }
+  #paper[data-screen='results'] .battle-score {
+    line-height: 1.35;
+  }
+}
