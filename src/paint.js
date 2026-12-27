@@ -586,19 +586,23 @@ const Paint = (() => {
   // Bake its coloured rim and halo into the size-band stamp to avoid changing
   // blend mode twice per soldier. Keep these larger stamps in their own bounded cache.
   const auras = stampCache(192, 32 * 32 * 16);
-  function auraStamp(stamp, px, key, kind) {
+  function auraStamp(stamp, px, key, kind, edge) {
     // Low two bits encode frost/fire. The next two select a bright or
     // fading impact, so hit glints stay at the correct depth in a crowd.
     const id = key * 16 + kind;
     const glint = kind >> 2;
     kind &= 3;
-    let halo;
-    const edge = px / 4;
+    // A hit on an ordinary soldier has a radius of 0.52 * px. Include
+    // the whole shadow below it without a frost/fire margin on all sides.
+    const width = px + edge * 2;
+    const height = kind ? width : edge + stamp.height;
+    const center = px / 2 + edge;
     const canvas =
       typeof OffscreenCanvas === 'function'
-        ? new OffscreenCanvas(px + edge * 2, px + edge * 2)
+        ? new OffscreenCanvas(width, height)
         : document.createElement('canvas');
-    canvas.width = canvas.height = px + edge * 2;
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
     const q = canvas.getContext('2d');
     q.drawImage(stamp, edge, edge);
     if (kind) {
@@ -606,7 +610,6 @@ const Paint = (() => {
       q.fillStyle = kind === 1 ? '#6ad4ff4a' : kind === 2 ? '#ff4c2036' : '#cc8dff48';
       q.fillRect(0, 0, canvas.width, canvas.height);
       q.globalCompositeOperation = 'destination-over';
-      const center = px * 0.75;
       const gradient = q.createRadialGradient(center, center, 0, center, center, center);
       gradient.addColorStop(0, '#ffffffed');
       gradient.addColorStop(0.54, kind === 1 ? '#55ceffb3' : kind === 2 ? '#ff6424b3' : '#d091ffbd');
@@ -615,7 +618,6 @@ const Paint = (() => {
       q.fillRect(0, 0, canvas.width, canvas.height);
     }
     if (glint) {
-      const center = px * 0.75;
       const gleam = q.createRadialGradient(center, center, 0, center, center, px * 0.52);
       gleam.addColorStop(0, '#fff1c8');
       gleam.addColorStop(1, '#fff1c800');
@@ -624,21 +626,20 @@ const Paint = (() => {
       q.fillStyle = gleam;
       q.fillRect(0, 0, canvas.width, canvas.height);
     }
-    halo = canvas.transferToImageBitmap?.() || canvas;
-    return auras.store(id, halo);
+    return auras.store(id, canvas.transferToImageBitmap?.() || canvas);
   }
   function soldier(sheet, idx, x, y, s, aura = 0) {
     if (s * ratio > 112) return tile(sheet, idx, x, y, s);
     const px = Math.max(8, Math.round((s * ratio) / 4) * 4);
     const key = (offsets[sheet] + idx) * 32 + (px >> 2);
+    const pad = aura & 3 ? px / 4 : aura ? Math.ceil(px * 0.02) : 0;
     // A cached burning/frozen unit already contains its base frame. Keep the
     // normal sprite out of the hot cache until we actually need it.
     let stamp = aura ? auras.data[key * 16 + aura] : soldiers.data[key];
     if (!stamp) {
       stamp = soldiers.data[key] || makeSoldier(sheet, idx, px, key);
-      if (aura) stamp = auraStamp(stamp, px, key, aura);
+      if (aura) stamp = auraStamp(stamp, px, key, aura, pad);
     }
-    const pad = aura ? px / 4 : 0;
     const tx = Math.round(x * ratio - px / 2) - pad,
       ty = Math.round(y * ratio - px) - pad;
     if (ratio === 1) c.drawImage(stamp, tx, ty);
