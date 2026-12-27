@@ -4405,6 +4405,9 @@
       refresh();
     }
   }
+  // These actions can be declined or fail an affordability check. Play the
+  // equipment cue only once the player has accepted the change.
+  const confirmedCues = new Set(['buy', 'relic', 'heart', 'engraving', 'rune', 'setBanner']);
   document.addEventListener('click', (e) => {
     const node = e.target.closest('button');
     if (!node || node.disabled || pending || screen === 'ending') return;
@@ -4412,13 +4415,14 @@
     else Sound.init();
     const act = node.dataset.act,
       id = Number(node.dataset.id);
-    Sound.ui(
-      act === 'inspect' &&
-        !available(screen === 'heroes', screen === 'heroes' ? heroes[id][2] : weapons[id][1])
-        ? 'locked'
-        : act,
-      id,
-    );
+    if (!confirmedCues.has(act))
+      Sound.ui(
+        act === 'inspect' &&
+          !available(screen === 'heroes', screen === 'heroes' ? heroes[id][2] : weapons[id][1])
+          ? 'locked'
+          : act,
+        id,
+      );
     switch (act) {
       case 'banners':
         banners();
@@ -4430,6 +4434,7 @@
         if (!styles[id] || !World.bannerOpen(save, rights(), id)) break;
         save.banner = id;
         store({ type: 'banner', value: id });
+        Sound.ui(act, id);
         home();
         toast('Выбрано · ' + styles[id]);
         break;
@@ -4534,7 +4539,8 @@
           save[act] = id;
           clearRun();
           store({ type: 'equip', slot: act, value: id });
-        }
+          Sound.ui(act, id);
+        } else Sound.ui('close');
         select('weapons');
         break;
       case 'account':
@@ -4794,6 +4800,7 @@
         save.relic = id === save.relic ? -1 : id;
         clearRun();
         store({ type: 'equip', slot: 'relic', value: save.relic });
+        Sound.ui(act, save.relic);
         treasury();
 
         break;
@@ -4814,6 +4821,7 @@
         save.gold -= price;
         clearRun();
         store({ type: 'buy', index: id });
+        Sound.ui(act, id);
 
         refresh();
         forge();
