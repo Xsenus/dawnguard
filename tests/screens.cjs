@@ -413,7 +413,7 @@ async function audit(browser, origin, width, height, errors) {
     }
     await zoom?.evaluate((el) => el.remove());
     // A long handle should truncate without pushing counters or settings offscreen.
-    const nickname = ('СтражСеверныхВрат' + width).slice(-20);
+    const nickname = ('СтражСеверныхВрат' + label).slice(-20);
     await page.fill('#auth [name="name"]', nickname);
     await page.fill('#auth [name="password"]', randomUUID());
     await page.locator('#auth').evaluate((form) => form.requestSubmit());
