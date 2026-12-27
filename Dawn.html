@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="application-version" content="1.32.1">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="application-version" content="1.32.2">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#071619">
   <meta name="description" content="Стражи Рассвета — фэнтезийная игра о защите ста двадцати шести земель. Выбирайте ворота, призывайте союзников и пройдите 12 600 битв.">
   <meta property="og:title" content="Стражи Рассвета">
@@ -2990,7 +2990,7 @@ body.low #modal {
   }
   #arena.duel:has(#dawn:not([hidden])) #hint {
     top: auto;
-    bottom: 30%;
+    bottom: max(30%, var(--hud-bottom) + 175px);
   }
 }
 #dawn.twin:not(.interrupt) {
@@ -3512,6 +3512,26 @@ body.low #modal {
     font-size: 34px;
   }
 }
+@media (max-height: 550px) and (max-width: 499px) {
+  #paper:is([data-screen='results'], [data-screen='training']) .column {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  #paper:is([data-screen='results'], [data-screen='training']) .column > :is(.primary, #nextAd),
+  #paper[data-screen='results'] .column:has([data-act='advance']) > [data-act='home'] {
+    grid-column: 1 / -1;
+  }
+  #paper:is([data-screen='results'], [data-screen='training']) .column .action {
+    min-width: 0;
+    min-height: 42px;
+    padding: 5px 4px;
+    font-size: 14px;
+  }
+  #paper:is([data-screen='results'], [data-screen='training']) h2 {
+    padding: 0;
+    font-size: 25px;
+  }
+}
 @media (max-height: 550px) and (min-width: 500px) {
   #paper:is([data-screen='pause'], [data-screen='training'], [data-screen='results']) {
     width: min(660px, 100%);
@@ -3852,6 +3872,35 @@ body.low #modal {
   }
 }
 
+.kit-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.kit-emblem {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: clamp(46px, 8vh, 78px);
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+.kit-emblem > * {
+  grid-area: 1 / 1;
+}
+.kit-emblem canvas {
+  width: 100%;
+  min-width: 0;
+  transform-origin: 50% 46%;
+}
+.kit-emblem :is(.face, .sprite) {
+  position: relative;
+  width: 56%;
+  margin-bottom: 8%;
+  box-shadow: none;
+  border: 0;
+}
 .effect-choice,
 .effect-choice label {
   display: flex;
@@ -3912,6 +3961,27 @@ body.low #modal {
   }
 }
 
+/* Keep five-digit stages on one line on the cover display of a foldable. */
+@media (max-width: 310px) and (orientation: portrait) {
+  #arena #vitals {
+    gap: 4px;
+    padding-right: 3px;
+  }
+  #arena #vitals .face {
+    width: 28px;
+  }
+  #arena #vitals .bar {
+    width: 54px;
+  }
+  #arena #battleInfo {
+    left: 100px;
+    right: 48px;
+  }
+  #arena #titleLevel {
+    font-size: 15px;
+  }
+}
+
 /* Only the horizontal anchors change sides. Keep the playing field, artwork,
    text, target coordinates, airborne objects and pause button in world space. */
 #arena.left-hand :is(#cast, #wall, #dawn, #air, #tide, #squad) {
@@ -3955,6 +4025,77 @@ body.low #modal {
   #arena.large-buttons :is(#air, #tide) {
     min-width: 70px;
     bottom: calc(var(--hud-bottom) + 97px);
+  }
+}
+
+/* Keep the dismissal control within reach as the scrollable paper moves.
+   The title and close button share a row, with room for the focus outline. */
+@media (max-width: 940px), (pointer: coarse) {
+  #paper:has(> .close) {
+    padding-top: 0;
+    scroll-padding-top: 72px;
+  }
+  #paper > .close {
+    position: sticky;
+    top: 8px;
+    right: auto;
+    float: right;
+    z-index: 4;
+    margin: 8px 0 -52px -44px;
+    width: 44px;
+    height: 44px;
+  }
+  #paper .close + h2 {
+    display: grid;
+    place-items: center;
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: linear-gradient(120deg, #193638, #102831);
+    min-height: 60px;
+    margin-inline: -6px;
+    padding: 5px 52px;
+    box-shadow: 0 1px #e5bc7066, 0 6px 6px #05131b88;
+  }
+  #paper .close + h2 + .rule {
+    display: none;
+  }
+  #paper .close + h2 + .rule + * {
+    margin-top: 12px;
+  }
+  #paper .login-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #paper .login-form button {
+    overflow-wrap: anywhere;
+    padding-inline: 8px;
+  }
+  #paper .login-form :is(button, input:not([type='checkbox'])) {
+    min-height: 44px;
+  }
+}
+@media (max-height: 360px) {
+  #paper:has(.login-form) {
+    padding-bottom: 12px;
+    scroll-padding-bottom: 6px;
+  }
+  #paper .login-form {
+    gap: 8px;
+  }
+  #paper .login-form input:not([type='checkbox']) {
+    margin-top: 3px;
+    padding-block: 8px;
+  }
+}
+@media (max-width: 360px) {
+  #paper .quality {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 4px;
+    padding-block: 6px;
+  }
+  #paper .volume {
+    grid-template-columns: minmax(0, 5em) minmax(64px, 1fr) 3em;
   }
 }
 </style>
@@ -13937,7 +14078,7 @@ const Battle = (({
           this.turretTimer = 0.5;
           for (const side of [-1, 1]) {
             const u = this.choose(side * 0.36);
-            if (u) this.fire(u, this.power() * 0.36, 'blast', '#ffb74c', 'dwarf', side * 0.32);
+            if (u) this.fire(u, this.power() * 0.36, 'blast', '#ffb74c', 'turret', side * 0.32);
           }
         }
       }
@@ -14821,18 +14962,23 @@ const Paint = (() => {
     Math.random(),
   ]);
   function size() {
-    W = innerWidth;
-    H = innerHeight;
+    const prevW = W, prevH = H, prevRatio = ratio;
+    W = Math.max(1, innerWidth);
+    H = Math.max(1, innerHeight);
     const pixels = economy ? 740000 : mode === 'high' ? 3600000 : 2000000;
     ratio = Math.min(devicePixelRatio || 1, economy ? 1 : 2, Math.sqrt(pixels / (W * H)));
     document.body.classList.toggle('low', economy);
+    if (W === prevW && H === prevH && ratio === prevRatio) return;
     for (const [el, ct] of [
       [field, c],
       [dust, dc],
     ]) {
       const scale = el === dust ? Math.min(ratio, 1, Math.sqrt(600000 / (W * H))) : ratio;
-      el.width = Math.round(W * scale);
-      el.height = Math.round(H * scale);
+      const width = Math.max(1, Math.round(W * scale));
+      const height = Math.max(1, Math.round(H * scale));
+      // Reassigning even an unchanged dimension clears the backing store.
+      if (el.width !== width) el.width = width;
+      if (el.height !== height) el.height = height;
       ct.setTransform(scale, 0, 0, scale, 0, 0);
     }
     unit = Math.min(W * 0.134, H * 0.094);
@@ -14856,7 +15002,11 @@ const Paint = (() => {
       e.ellipse(16, 16, 3, 5.6, 0.51, 0, Math.PI * 2);
       e.fill();
     }
-    for (const [x, y, r, k] of motes) {
+    // Keep an even ember density on a small display. A phone previously
+    // paid for the desktop's 88 overlapping glow sprites at every refresh.
+    const count = Math.min(economy ? 32 : 88, Math.max(18, Math.ceil((W * H) / (economy ? 15000 : 7800))));
+    for (let i = 0; i < count; i++) {
+      const [x, y, r, k] = motes[i];
       dc.globalAlpha = ((0.46 + 0.43 * Math.sin(t * 1.7 + x * 50)) * r) / 2;
       dc.drawImage(
         ember,
@@ -15737,6 +15887,71 @@ const Paint = (() => {
     { rate: 5.1, lift: 0.039, sway: 0.052, fall: 0.5, tint: '#a4e7ff' }, // Troll
   ];
   const bossMarch = { rate: 10, lift: 0.016, sway: 0, fall: 0.8, tint: '#ffce72' };
+  // Each attack has a distinct silhouette. Construct the Paths lazily so
+  // opening a menu never needs the battlefield renderer or its art.
+  const attackMarks = [
+    'M-42 30 Q-2 -25 44 -33 Q-3 -10 -42 30 Z', // axe
+    'M-28 -27 L0 -36 L28 -27 Q30 12 0 39 Q-30 12 -28 -27 Z M0 -22 V20 M-16 -7 H16',
+    'M0 -39 V34 M-14 10 L0 36 L14 10 M-10 -38 L0 -25 L10 -38',
+    'M0 -41 L31 8 L0 39 L-31 8 Z M0 -17 L12 6 L0 18 L-12 6 Z',
+    'M-32 19 Q-32 -11 -3 -32 M-19 29 Q-16 -8 14 -33 M-3 34 Q3 -8 31 -24', // claws
+    'M-41 -1 L-15 -1 L-25 -20 L-7 -11 L0 -37 L8 -11 L31 -16 L15 0 L41 3 M-21 16 H21 M-12 30 H12',
+    'M-32 -31 Q0 -11 29 36 Q-5 5 -32 -31 Z M33 -32 Q22 -8 -33 32 Q-4 -9 33 -32 Z',
+    'M-38 -16 L-12 -11 L0 -39 L9 -10 L36 -18 L16 4 L34 25 L6 18 L-6 39 L-15 17 L-40 20 L-21 0 Z',
+    'M-43 4 L-27 -12 L-12 7 L0 -31 L12 7 L27 -12 L43 4 M-27 21 L0 32 L27 21',
+  ];
+  const strikes = [];
+  let strikeCount = 0;
+  function recordStrike(u, ranged) {
+    if (strikeCount >= (economy ? 3 : 7)) return;
+    const hit = (strikes[strikeCount++] ??= {});
+    hit.x = u.x;
+    hit.y = Math.min(0.8, u.y);
+    hit.type = u.type;
+    hit.age = 0;
+    hit.ranged = ranged;
+  }
+  function strikeMark(type) {
+    const style = marches[type];
+    if (style.mark) return style.mark;
+    const mark = (style.mark = document.createElement('canvas'));
+    mark.width = mark.height = 96;
+    const q = mark.getContext('2d');
+    q.drawImage(haloTexture(style.tint), 0, 0, 96, 96);
+    q.translate(48, 48);
+    const path = new Path2D(attackMarks[type]);
+    q.lineCap = q.lineJoin = 'round';
+    q.lineWidth = 9;
+    q.strokeStyle = '#43101c';
+    q.stroke(path);
+    q.fillStyle = style.tint;
+    if (type !== 2 && type !== 4 && type !== 5 && type !== 8) q.fill(path, 'evenodd');
+    q.lineWidth = 5;
+    q.strokeStyle = '#fff2ca';
+    q.stroke(path);
+    return mark;
+  }
+  function drawStrikes(dt, still) {
+    let count = 0;
+    for (let i = 0; i < strikeCount; i++) {
+      const hit = strikes[i];
+      const age = (hit.age += dt) / (hit.ranged ? 0.32 : marches[hit.type].fall);
+      if (age >= 1) continue;
+      strikes[i] = strikes[count];
+      strikes[count++] = hit;
+      const f = still ? 0.4 : age;
+      const x = screenX(hit.x, hit.y);
+      // Draw a ranged release above the sender. A breach lands below
+      // the line, clear of the active dodge lanes and the squad counter.
+      const y =
+        screenY(hit.y) + (hit.ranged ? -unit * scale(hit.y) * (1.1 + f * 0.4) : unit * (0.32 + f * 0.6));
+      const r = unit * (hit.ranged ? 0.31 : 0.44) * (0.8 + f * 0.55);
+      c.globalAlpha = Math.min(1, (1 - age) * 1.65);
+      c.drawImage(strikeMark(hit.type), x - r, y - r, r * 2, r * 2);
+    }
+    c.globalAlpha = 1;
+    strikeCount = count;
+  }
   function enemy(u, b, still) {
     const big = u.boss,
       l = b.level;
@@ -15972,10 +16187,93 @@ const Paint = (() => {
     else c.drawImage(ranks, x / ratio, y / ratio, ranks.width / ratio, ranks.height / ratio);
   }
   const escorts = [
-    { kind: 'mage', cell: 4, lift: 0.068, rate: 3.8 },
-    { kind: 'guard', cell: 5, lift: 0.02, rate: 6 },
-    { kind: 'dwarf', cell: 7, lift: 0.038, rate: 9 },
+    { kind: 'mage', cell: 4, lift: 0.068, rate: 3.8, tint: '#cc88ff' },
+    { kind: 'guard', cell: 5, lift: 0.02, rate: 6, tint: '#72deff' },
+    { kind: 'dwarf', cell: 7, lift: 0.038, rate: 9, tint: '#ff8839' },
   ];
+  const eagle = { kind: 'eagle', tint: '#ffcc51' };
+  const releases = { mage: -10, guard: -10, dwarf: -10, eagle: -10, turret: -10, echo: -10 };
+  // Only the lead ally in each role emits a flare. Draw all its rays and
+  // facets once, then animate that single texture with the attack pose.
+  function allyFlare(ally, x, y, strength, tier) {
+    let mark = ally.stamp;
+    if (!mark) {
+      mark = ally.stamp = document.createElement('canvas');
+      mark.width = mark.height = 96;
+      const q = mark.getContext('2d');
+      q.drawImage(haloTexture(ally.tint), 0, 0, 96, 96);
+      q.translate(48, 48);
+      q.strokeStyle = '#fff8df';
+      q.fillStyle = ally.tint;
+      q.lineWidth = 3.5;
+      q.lineJoin = 'round';
+      if (ally.kind === 'mage') {
+        q.beginPath();
+        q.arc(0, 0, 26, 0, Math.PI * 2);
+        q.stroke();
+        q.fillStyle = '#fff4ff';
+        q.fill(new Path2D('M0 -43 L8 -9 L38 0 L8 9 L0 43 L-8 9 L-38 0 L-8 -9 Z'));
+      } else if (ally.kind === 'guard') {
+        const rim = new Path2D('M0 -34 L28 -24 Q30 16 0 36 Q-30 16 -28 -24 Z');
+        q.fill(rim);
+        q.stroke(rim);
+        q.fillStyle = '#083357';
+        q.fill(new Path2D('M0 -24 L6 -5 L21 0 L6 5 L0 25 L-6 5 L-21 0 L-6 -5 Z'));
+      } else if (ally.kind === 'dwarf') {
+        q.fillStyle = '#fff1aa';
+        q.fill(
+          new Path2D('M0 -44 L8 -14 L30 -29 L17 -6 L43 -1 L13 7 L0 20 L-13 7 L-43 -1 L-17 -6 L-30 -29 L-8 -14 Z'),
+        );
+      } else {
+        q.fillStyle = '#fff7b2';
+        for (let i = 0; i < 2; i++) {
+          q.scale(-1, 1);
+          q.fill(new Path2D('M0 17 Q18 -23 45 -24 L31 -10 L43 -9 L27 1 L36 3 L0 22 Z'));
+        }
+      }
+    }
+    const r = unit * (0.2 + 0.03 * tier + 0.09 * strength);
+    c.globalAlpha = Math.min(1, strength * 1.6);
+    c.drawImage(mark, x - r, y - r, r * 2, r * 2);
+    c.globalAlpha = 1;
+  }
+  function drawEscorts(b, x, y, s, time, tier) {
+    // Reserve room for the hero, then fill complete rows on each flank.
+    // If a flank runs out of space, reinforcements form on the open side
+    // rather than being clamped on top of each other at the viewport edge.
+    const gap = s * 0.72;
+    const left = Math.max(0, Math.floor((x - s * 0.6) / gap));
+    const right = Math.max(0, Math.floor((W - x - s * 0.6) / gap));
+    const cols = Math.max(1, Math.min(6, left + right));
+    const leftCols = Math.min(left, Math.max(Math.ceil(cols / 2), cols - right));
+    const balanced = Math.min(leftCols, cols - leftCols) * 2;
+    const reserve = b.turret > 0 || b.mirror > 0 ? 2 : 0;
+    const count = Math.min(3, b.mage) + Math.min(3, b.guard) + Math.min(3, b.dwarf) + reserve;
+    // Interleave classes by rank so every specialist has a lead position.
+    let slot = count;
+    for (let row = 2; row >= 0; row--) {
+      for (let j = escorts.length - 1; j >= 0; j--) {
+        const ally = escorts[j];
+        if (row >= b[ally.kind]) continue;
+        slot--;
+        const col = slot % cols;
+        const side = col < balanced ? (col % 2 ? 1 : -1) : leftCols > cols / 2 ? -1 : 1;
+        const distance = col < balanced ? col >> 1 : col - balanced / 2;
+        const back = Math.floor(slot / cols);
+        const sx = x + side * (0.89 * s + gap * distance);
+        const age = b.time - releases[ally.kind];
+        const power = reduced.matches ? 0 : Math.max(0, 1 - age * 3.8);
+        const lift = ally.lift * Math.sin(time * ally.rate + row * 2);
+        const offset = ally.kind === 'mage' ? 0.21 : ally.kind === 'guard' ? 0.12 : -0.1;
+        const sy = y - s * (0.18 + back * 0.7 + lift + offset * power);
+        tile('guard', ally.cell, sx, sy, s * (0.78 + power * 0.08));
+        if (!row && power > 0) {
+          const guard = ally.kind === 'guard';
+          allyFlare(ally, sx, sy - s * (guard ? 0.31 : 0.83), power, tier);
+        }
+      }
+    }
+  }
   // Build just the equipped hero's crest. The tips fan out from behind the
   // shoulders on each release, leaving the face and the squad counter clear.
   const crest = document.createElement('canvas');
@@ -16047,33 +16345,26 @@ const Paint = (() => {
     const sz = Math.min(unit * 0.85, step * 1.57);
     const time = reduced.matches ? 0 : b.time;
     drawRanks(amount, cols, step, sz, base, sy, time);
-    for (let j = 0; j < escorts.length; j++) {
-      const escort = escorts[j];
-      for (let i = 0; i < Math.min(3, b[escort.kind]); i++) {
-        const sx = World.clamp(
-          x + ((j + i) % 2 ? -1 : 1) * s * (0.78 + (i + j) * 0.5),
-          s * 0.39,
-          W - s * 0.39,
-        );
-        const lift = escort.lift * Math.sin(time * escort.rate + i * 2);
-        tile('guard', escort.cell, sx, sy + s * (i * 0.25 - 0.16 + j * 0.07 - lift), s * 0.78);
-      }
-    }
+    if (b.mage || b.guard || b.dwarf) drawEscorts(b, x, sy, s, time, tier);
     if (b.counter > 0) {
       c.lineWidth = 2;
       for (let j = 0; j < b.counter; j++)
         oval(x, sy - s * (0.14 + j * 0.13), s * (0.68 + j * 0.08), s * 0.17, '#91ffdc', true);
     }
     if (b.turret > 0 || b.mirror > 0) {
+      const salvo = reduced.matches ? 0 : Math.max(0, 1 - (time - releases.turret) * 5);
+      const flank = x < s * 1.32 ? 1 : W - x < s * 1.32 ? -1 : 0;
       for (const side of [-1, 1]) {
-        const px = x + side * s * 0.85;
+        const px = x + s * (side === -flank ? flank * 1.61 : side * 0.89);
         if (b.turret > 0) {
+          const kick = salvo * (0.1 + tier * 0.025);
           c.save();
-          c.translate(px, sy - s * 0.24);
+          c.translate(px, sy - s * (0.24 - kick));
           c.scale(-side, 1);
+          c.rotate(-kick);
           tile('sentinels', 10, 0, s * 0.14, s * 0.74);
           c.restore();
-          if (b.turretTimer > 0.31) light(px - side * 0.26 * s, sy - s * 0.73, s * 0.45, '#ffb04e');
+          if (salvo > 0) light(px - side * 0.26 * s, sy - s * 0.73, s * (0.32 + kick), '#ffb04e', salvo);
         } else {
           c.save();
           c.globalAlpha = 0.5;
@@ -16178,19 +16469,19 @@ const Paint = (() => {
     if (b.hp <= 0) {
       light(x, sy - s * 0.47, s * 1.4, '#ff2209', 0.44);
     }
-    for (let i = 0; i < Math.min(4, b.eagle); i++) {
-      const sx = World.clamp(
-        x + Math.cos(time * 1.64 + i * Math.PI * 0.71) * s * 1.65,
-        s * 0.53,
-        W - s * 0.53,
-      );
-      tile(
-        'guard',
-        8 + (Math.floor(time * 9 + i) % 4),
-        sx,
-        sy - s * (1.46 + 0.22 * Math.sin(time * 3 + i)),
-        s * 1.16,
-      );
+    if (b.eagle) {
+      const birds = Math.min(4, b.eagle);
+      const dive = reduced.matches ? 0 : Math.max(0, 1 - (time - releases.eagle) * 3.25);
+      const radius = s * (0.7 + 0.51 * birds);
+      const centre = World.clamp(x, radius, W - radius);
+      for (let i = 0; i < birds; i++) {
+        const phase = time * 2.4 + i * 1.4;
+        const column = i - (birds - 1) / 2;
+        const sx = centre + s * (column * 1.08 + Math.cos(phase) * 0.16);
+        const syBird = sy - s * (1.87 + Math.sin(phase) * 0.12 + dive * 0.43 - Math.abs(column) * 0.09);
+        tile('guard', 8 + (Math.floor(time * 9 + i + dive * 2) % 4), sx, syBird, s * 1.11);
+        if (!i && dive > 0) allyFlare(eagle, sx, syBird - s * 0.68, dive, tier);
+      }
     }
     const total = b.followers + 1 + b.mage + b.eagle + b.dwarf + b.guard;
     const label = total >= 1000000 ? World.squadSize(total) : String(total);
@@ -16570,10 +16861,20 @@ const Paint = (() => {
   // Dense volleys share nearby angles. Bake the halo into each blade and
   // avoid a second draw + additive blend pass across an entire formation.
   const blades = new Map();
+  // Spinning discs from one volley share the frame's exact angle. Reuse
+  // its last atlas entry and scaled bounds, including across adjacent hits.
+  let lastBlade;
   function weaponStamp(special, angle, size, x, y, p) {
+    const glow = economy ? 0 : p.u.boss ? 1 : 2;
+    if (
+      lastBlade && lastBlade.special === special && lastBlade.angle === angle &&
+      lastBlade.size === size && lastBlade.ratio === ratio && lastBlade.glow === glow
+    ) {
+      drawBlade(lastBlade, x, y);
+      return true;
+    }
     const step = ((Math.round((angle * 24) / Math.PI) % 48) + 48) % 48;
     const px = Math.ceil(size * ratio * 0.81);
-    const glow = economy ? 0 : p.u.boss ? 1 : 2;
     const key = ((special * 48 + step) * 64 + px) * 3 + glow;
     let blade = blades.get(key);
     if (!blade) {
@@ -16607,11 +16908,23 @@ const Paint = (() => {
       }
       blades.set(key, blade);
     }
+    lastBlade ??= {};
+    lastBlade.special = special;
+    lastBlade.angle = angle;
+    lastBlade.size = size;
+    lastBlade.ratio = ratio;
+    lastBlade.glow = glow;
+    lastBlade.blade = blade;
+    lastBlade.px = px;
+    lastBlade.edge = (2 * px) / ratio;
+    drawBlade(lastBlade, x, y);
+    return true;
+  }
+  function drawBlade({ blade, px, edge }, x, y) {
     const tx = Math.round(x * ratio) - px,
       ty = Math.round(y * ratio) - px;
     if (ratio === 1) c.drawImage(blade, tx, ty);
-    else c.drawImage(blade, tx / ratio, ty / ratio, (2 * px) / ratio, (2 * px) / ratio);
-    return true;
+    else c.drawImage(blade, tx / ratio, ty / ratio, edge, edge);
   }
   function volley(b, tier, still) {
     // At nine or more overlapping shots the fine feathering is lost and
@@ -17041,7 +17354,43 @@ const Paint = (() => {
         c.stroke(m.ring);
       }
     if (pending) c.restore();
-    for (const a of hits) if (!combos || a.life <= 1.5) threat(a, b);
+    // A boss often sends a full fan on the same beat. Resolve the matching
+    // lanes as one path so their overlap never obscures a neighbouring cue.
+    // Later beats and moving casters keep independent charge and geometry.
+    for (let i = 0; i < hits.length;) {
+      const a = hits[i];
+      if (combos && a.life > 1.5) {
+        i++;
+        continue;
+      }
+      let end = i + 1;
+      while (end < hits.length) {
+        const next = hits[end];
+        if (next.source !== a.source || next.life !== a.life || next.max !== a.max) break;
+        end++;
+      }
+      const top = a.source?.y ?? 0;
+      const charge = 1 - a.life / (combos ? Math.min(1.5, a.max) : a.max);
+      const group = warningGroup(hits, i, end, top);
+      c.globalAlpha = 0.085 + charge * 0.19;
+      c.fillStyle = '#ff1800';
+      c.fill(group.strip);
+      c.globalAlpha = 1;
+      c.strokeStyle = '#ff5848';
+      c.lineWidth = 1;
+      c.stroke(group.strip);
+      const t = charge ** 1.8;
+      const y = screenY(0.84);
+      const py = screenY(top) * (1 - t) + y * t;
+      for (const lane of group.lanes) {
+        const { x, r, tile } = lane;
+        c.drawImage(tile.rim, x - tile.w, y - tile.y, tile.w * 2, tile.height);
+        if (charge > 0) oval(x, y, r * charge, unit * 0.27 * charge, '#ff4629b9');
+        const originX = a.source?.x ?? lane.aim;
+        attackHead(screenX(originX, top) * (1 - t) + x * t, py, a.source);
+      }
+      i = end;
+    }
   }
   // Mark the closest paired strike, never a later lane or an overlapping
   // hazard. Draw above the formation so the route is visible in a crowd.
@@ -17096,7 +17445,7 @@ const Paint = (() => {
       y = Math.ceil((h + 3) * ratio);
     const rim = document.createElement('canvas');
     rim.width = w * 2;
-    rim.height = y * 2;
+    rim.height = y + Math.ceil(Math.max(h + 3, unit * 0.34 + 16) * ratio);
     const q = rim.getContext('2d');
     q.translate(w, y);
     q.scale(ratio, ratio);
@@ -17116,58 +17465,65 @@ const Paint = (() => {
       q.lineTo(sign * (r - Math.min(7, r * 0.21)), 0);
       q.fill();
     }
-    art = { rim, w: w / ratio, y: y / ratio };
+    // Bake a bright warning diamond with a contrasting stroke into the rim.
+    // No font dependency or separate caption draw for each danger zone.
+    q.translate(0, unit * 0.34);
+    q.beginPath();
+    q.moveTo(0, -13);
+    q.lineTo(10, 0);
+    q.lineTo(0, 13);
+    q.lineTo(-10, 0);
+    q.closePath();
+    q.fillStyle = '#511313';
+    q.strokeStyle = '#ffb883';
+    q.lineWidth = 1.4;
+    q.fill();
+    q.stroke();
+    q.fillStyle = '#fff6db';
+    q.fillRect(-1.6, -6.5, 3.2, 8.5);
+    q.fillRect(-1.6, 4, 3.2, 3);
+    art = { rim, w: w / ratio, y: y / ratio, height: rim.height / ratio };
     if (landingRings.size >= 12) landingRings.delete(landingRings.keys().next().value);
     landingRings.set(key, art);
     return art;
   }
-  function threat(a, b) {
-    const x = screenX(a.x, 0.84),
-      y = screenY(0.84),
-      r = half(0.84) * a.radius;
-    const originX = a.source?.x ?? a.x,
-      originY = a.source?.y ?? 0;
-    // Long combos show a fine outline for later strikes. Only approaching
-    // hazards fill the road, so the current escape route stays visible.
-    const charge = 1 - a.life / (b.level.chapter >= 50 ? Math.min(1.5, a.max) : a.max);
-    const top = originY * H;
-    let marker = markers.get(a);
-    if (
-      !marker ||
-      marker.w !== W ||
-      marker.h !== H ||
-      marker.x !== x ||
-      marker.r !== r ||
-      marker.ratio !== ratio
-    ) {
-      marker = { x, r, w: W, h: H, ring: landingRing(r), top: null, ratio };
-      markers.set(a, marker);
+  function warningGroup(hits, start, end, top) {
+    const first = hits[start];
+    let group = markers.get(first);
+    // resolveThreats compacts its array in place. Validate the whole group,
+    // including lane order, before reusing a path on the following frame.
+    if (group && group.w === W && group.h === H && group.ratio === ratio && group.lanes.length === end - start) {
+      let valid = true;
+      for (let i = start; i < end; i++) {
+        const lane = group.lanes[i - start];
+        if (lane.aim !== hits[i].x || lane.radius !== hits[i].radius) {
+          valid = false;
+          break;
+        }
+      }
+      if (valid && group.top === top) return group;
+      if (!valid) group = null;
+    } else group = null;
+    if (!group) {
+      group = { w: W, h: H, ratio, lanes: [] };
+      for (let i = start; i < end; i++) {
+        const { x: aim, radius } = hits[i];
+        const r = half(0.84) * radius;
+        group.lanes.push({ aim, radius, x: screenX(aim, 0.84), r, tile: landingRing(r) });
+      }
+      markers.set(first, group);
     }
-    if (marker.top !== top) {
-      const strip = new Path2D();
-      strip.moveTo(screenX(a.x - a.radius, originY), top);
-      strip.lineTo(x - r, y);
-      strip.lineTo(x + r, y);
-      strip.lineTo(screenX(a.x + a.radius, originY), top);
+    const strip = new Path2D();
+    for (const { aim, radius, x, r } of group.lanes) {
+      strip.moveTo(screenX(aim - radius, top), screenY(top));
+      strip.lineTo(x - r, screenY(0.84));
+      strip.lineTo(x + r, screenY(0.84));
+      strip.lineTo(screenX(aim + radius, top), screenY(top));
       strip.closePath();
-      marker.top = top;
-      marker.strip = strip;
     }
-    c.globalAlpha = 0.085 + charge * 0.19;
-    c.fillStyle = '#ff1800';
-    c.fill(marker.strip);
-    c.globalAlpha = 1;
-    c.strokeStyle = '#ff5848';
-    c.lineWidth = 1;
-    c.stroke(marker.strip);
-    const tile = marker.ring;
-    c.drawImage(tile.rim, x - tile.w, y - tile.y, tile.w * 2, tile.y * 2);
-    oval(x, y, r * charge, unit * 0.27 * charge, '#ff4629b9');
-    caption('!', x, y + unit * 0.34, 24, 28);
-    const t = charge ** 1.8,
-      px = screenX(originX, originY) * (1 - t) + x * t,
-      py = top * (1 - t) + y * t;
-    attackHead(px, py, a.source);
+    group.top = top;
+    group.strip = strip;
+    return group;
   }
   const activeArcs = new Map(),
     bolts = [];
@@ -17294,6 +17650,83 @@ const Paint = (() => {
     contactArt.set(key, lastContact);
     return lastContact;
   }
+  // One still image on selection, no frame callback or simulation behind a
+  // dialog. Weapons use the same material stamp as an impact in combat.
+  function insignia(canvas, hero, id, tier) {
+    const q = canvas.getContext('2d');
+    const item = (hero ? World.heroes : World.weapons)[id];
+    const colour = item[hero ? 7 : 5];
+    const art = hero ? null : contactStamp(item[6], colour, tier);
+    q.clearRect(0, 0, 160, 160);
+    q.save();
+    q.translate(80, 74);
+    q.fillStyle = colour;
+    if (hero) {
+      q.drawImage(haloTexture(colour), -78, -74, 156, 156);
+      // A crown of rays in the hero's own spell colour.
+      q.save();
+      const n = 8 + (id % 4) + tier * 2;
+      for (let i = 0; i < n; i++) {
+        q.rotate((2 * Math.PI) / n);
+        q.beginPath();
+        q.moveTo(-8, -42);
+        q.lineTo(0, -(59 + ((i * 13 + id) % 15)));
+        q.lineTo(8, -42);
+        q.fill();
+      }
+      q.restore();
+    } else {
+      q.drawImage(art.stamp, -80, -80, 160, 160);
+    }
+    q.strokeStyle = '#ffe5a2';
+    q.lineWidth = 2;
+    q.fillStyle = hero ? '#162634' : '#0c1a21ed';
+    q.beginPath();
+    q.arc(0, 0, 47, 0, 2 * Math.PI);
+    q.fill();
+    q.stroke();
+    q.strokeStyle = '#112029';
+    q.lineWidth = 4;
+    for (let j = 0; j <= tier; j++) {
+      const x = (j - tier / 2) * 23;
+      const y = 69 - x * x * 0.006;
+      q.fillStyle = '#ffdb7c';
+      q.beginPath();
+      q.moveTo(x, y - 14);
+      q.lineTo(x + 11, y);
+      q.lineTo(x, y + 14);
+      q.lineTo(x - 11, y);
+      q.closePath();
+      q.fill();
+      q.stroke();
+    }
+    q.restore();
+    if (!canvas.animate) return;
+    const sprite = canvas.nextElementSibling;
+    for (const layer of [canvas, sprite]) {
+      for (const animation of layer.getAnimations()) animation.cancel();
+    }
+    if (reduced.matches) return;
+    const duration = 410 + 75 * tier;
+    const timing = { duration, easing: 'cubic-bezier(.16,.76,.26,1)' };
+    const angle = hero ? -22 : art.spin ? -105 : art.heavy ? 12 : -38;
+    canvas.animate(
+      [
+        { transform: 'scale(.5) rotate(' + angle + 'deg)', opacity: 0.3 },
+        { transform: 'scale(1.09) rotate(4deg)', opacity: 1, offset: 0.62 },
+        { transform: 'none', opacity: 1 },
+      ],
+      timing,
+    );
+    sprite.animate(
+      [
+        { transform: hero ? 'translateY(12%) scale(.8)' : 'rotate(-32deg)' },
+        { transform: hero ? 'translateY(-4%)' : 'rotate(8deg) scale(1.15)' },
+        { transform: 'none' },
+      ],
+      timing,
+    );
+  }
   // Snapshot coordinates, never the pooled projectile. One reserved slot
   // lets a boss register a hit even during a wave of simultaneous deaths.
   const contacts = [];
@@ -17363,6 +17796,21 @@ const Paint = (() => {
   }
   function fx(event, v, b, effects) {
     if (event === 'chain') return chainArc(v);
+    if (event === 'warn') {
+      const source = b.threats[b.threats.length - 1]?.source;
+      if (source && !source.boss && (source.type === 2 || source.type === 3)) recordStrike(source, true);
+      return;
+    }
+    if (event === 'breach') {
+      recordStrike(v, false);
+      return;
+    }
+    if (event === 'ally') {
+      if (v === 'mage' || v === 'dwarf' || v === 'eagle' || v === 'turret' || v === 'echo')
+        releases[v] = b.time;
+      return;
+    }
+    if (b.guard && (event === 'hurt' || event === 'block' || event === 'plate')) releases.guard = b.time;
     function ring(px, py, col, s = 1) {
       particles.push({ x: px, y: py, col, s, ring: true, life: 0.36, max: 0.36 });
     }
@@ -17994,11 +18442,16 @@ const Paint = (() => {
       const px = screenX(b.anchorX, 0.79),
         py = screenY(0.79) - unit * 0.46;
       const active = b.x * b.anchorX <= 0 && Math.abs(b.x - b.anchorX) > 0.05;
+      const pulse = reduced.matches ? 0 : Math.max(0, 1 - (b.time - releases.echo) * 6);
       c.translate(px, py);
       c.globalAlpha = active ? 1 : 0.64;
       light(0, 0, unit * 1.1, '#aa26ff', active ? 0.95 : 0.5);
       c.translate(0, unit * 0.09 * Math.sin(t * 5));
-      facet(unit * 0.5, '#c176ff');
+      facet(unit * (0.5 + pulse * 0.22), '#c176ff');
+      if (pulse > 0) {
+        c.lineWidth = 1.8;
+        oval(0, 0, unit * (0.9 - pulse * 0.5), unit * 0.3, '#eabaff', true);
+      }
       if (active) line(0, 0, screenX(b.x, 0.79) - px, 0, '#debaff8c', 2);
     }
     if (b.arcs && b.thunder > 0) {
@@ -22876,6 +23329,7 @@ const Paint = (() => {
     if (activeHits && b.boss) drawContacts(dt, still);
     if (b.boss?.hp > 0 && (b.shatter > 0 || (b.canDawn() && b.interruptWindow()))) bossTarget(b);
     friends(b, tier);
+    if (strikeCount) drawStrikes(dt, still);
     if (b.thread || b.loopFlash > 0) dreamThread(b);
     if (b.pact || b.sealFlash > 0) pactField(b);
     if (b.drumLife > 0 || b.drumFlash > 0) drumField(b);
@@ -23048,6 +23502,7 @@ const Paint = (() => {
     activeHits = 0;
     rewards.length = 0;
     contacts.length = 0;
+    strikeCount = 0;
     impactColors.fill(null);
     lastBoss = null;
     layerSize.fill(0);
@@ -23056,6 +23511,7 @@ const Paint = (() => {
     lean = 0;
     fallTime = 0;
     fireTime = -10;
+    for (const key in releases) releases[key] = -10;
     shakes = flash = 0;
   }
   // Legacy consumers may request the default field. The menu only draws dust,
@@ -23065,6 +23521,7 @@ const Paint = (() => {
       return activate(new Set([...names, 'bridge']), false);
     },
     prepare,
+    insignia,
     quality,
     idle,
     paint,
@@ -23509,6 +23966,16 @@ const Sound = (() => {
   function stopPreview() {
     for (const v of voices) if (v.lane === 'test' || v.lane === 'testTail') stop(v);
   }
+  // Buffer sources are single-use. The gain envelope and stereo panner can
+  // be reused once 'ended' has detached them, even after an interrupted cue.
+  const maxVoices = 22;
+  const gains = [],
+    panners = [];
+  function release(node, pool) {
+    node.disconnect();
+    if (pool.length < maxVoices) pool.push(node);
+  }
+  const stereo = (x) => Math.max(-0.75, Math.min(0.75, x * 0.62));
   function play(
     key,
     level = 0.4,
@@ -23521,6 +23988,7 @@ const Sound = (() => {
     limit = Infinity,
     delay = 0,
     bend = 0,
+    destination = pan,
   ) {
     if (
       muted ||
@@ -23539,7 +24007,7 @@ const Sound = (() => {
           token = ++pending;
         decoding.then(() => {
           if (token === pending && decoded && performance.now() - time < 430)
-            play(key, level, pan, cooldown, lane, rate, group, priority, limit, delay, bend);
+            play(key, level, pan, cooldown, lane, rate, group, priority, limit, delay, bend, destination);
         });
       }
       return;
@@ -23548,19 +24016,19 @@ const Sound = (() => {
     if (cooldown > 0 && now - (recent.get(lane) ?? -10) < cooldown) return;
     if (lane === 'test') stopPreview();
     if (voices.size >= 16 && !priority) return;
-    if (voices.size >= 22) {
+    if (voices.size >= maxVoices) {
       // Keep warning cues and the outcome audible even during a crowded boss attack.
       for (const old of voices)
         if (!old.priority) {
           stop(old);
           break;
         }
-      if (voices.size >= 22) return;
+      if (voices.size >= maxVoices) return;
     }
     if (cooldown > 0) recent.set(lane, now);
     const [offset, length, pitch = 1] = clips[key],
       node = ctx.createBufferSource(),
-      gain = ctx.createGain(),
+      gain = gains.pop() ?? ctx.createGain(),
       speed = pitch * rate,
       start = now + delay,
       sample = lane === 'test' && key === 'march',
@@ -23576,6 +24044,10 @@ const Sound = (() => {
     // Some voices begin in the middle of a source clip. Fade both cut points,
     // keeping the envelope in wall-clock time even for slowed, upgraded shots.
     const amp = gain.gain;
+    // A scheduled preview may have been stopped before its attack. Clear
+    // both future ramps and the old base value before attaching a new source.
+    amp.cancelScheduledValues?.(0);
+    amp.value = 0;
     if (group !== 'music' && amp.linearRampToValueAtTime) {
       amp.setValueAtTime(0, start);
       amp.linearRampToValueAtTime(level, start + 0.003);
@@ -23584,19 +24056,25 @@ const Sound = (() => {
     } else amp.value = level;
     node.connect(gain);
     let pos;
-    if (pan && ctx.createStereoPanner) {
-      pos = ctx.createStereoPanner();
-      pos.pan.value = Math.max(-0.75, Math.min(0.75, pan * 0.62));
+    if ((pan || destination) && ctx.createStereoPanner) {
+      pos = panners.pop() ?? ctx.createStereoPanner();
+      pos.pan.cancelScheduledValues?.(0);
+      pos.pan.value = stereo(pan);
+      if (pan !== destination && pos.pan.linearRampToValueAtTime) {
+        pos.pan.setValueAtTime(stereo(pan), start);
+        pos.pan.linearRampToValueAtTime(stereo(destination), start + seconds * 0.74);
+      }
       gain.connect(pos);
       pos.connect(groups[group]);
     } else gain.connect(groups[group]);
     const v = { node, group, lane, priority };
     voices.add(v);
     node.onended = () => {
+      node.onended = null;
       voices.delete(v);
       node.disconnect();
-      gain.disconnect();
-      pos?.disconnect();
+      release(gain, gains);
+      if (pos) release(pos, panners);
     };
     // The buffer source's duration is in source time (before playbackRate).
     node.start(start, offset, seconds * speed);
@@ -23648,7 +24126,6 @@ const Sound = (() => {
     ranks: 'open',
     relic: 'pick',
     buy: 'forge',
-    equip: 'equip',
     accept: 'pick',
   };
   const uiRates = {
@@ -23686,7 +24163,20 @@ const Sound = (() => {
       stopPreview();
       recent.delete('test');
     }
+    // The Equip button can also be Back or lead to a confirmation.
+    // Wait for the accepted selection, after cancelling any preview.
+    if (act === 'equip') return;
     const index = Number.isInteger(id) && id >= 0 ? id : 0;
+    if (act === 'equipHero' || act === 'equipWeapon') {
+      const hero = act === 'equipHero';
+      const key = hero ? heroSounds[index] : World.weapons[index]?.[6];
+      if (!clips[key]) return;
+      const rate = hero ? 0.94 * (calls[index] || 1) : 1.12;
+      const gain = Math.min(0.42, (clips[key][3] || 0.23) * 1.85);
+      const bend = hero ? 142 : contacts[World.material(key)][3];
+      play(key, gain, 0, 0.08, 'equipped', rate, 'menu', true, hero ? 0.46 : 0.29, 0, bend);
+      return;
+    }
     let key = uiMap[act] || 'tick',
       rate = uiRates[act] || 1,
       pan = 0,
@@ -23696,6 +24186,11 @@ const Sound = (() => {
       pan = index === 1 ? -0.78 : 0.78;
       rate = index === 1 ? 0.89 : 1.12;
       length = 0.24;
+    } else if (act === 'movement') {
+      key = 'bounce';
+      rate = 0.82 + index * 0.18;
+      bend = (index - 1) * 115;
+      length = 0.22;
     } else if (act === 'tier') {
       rate = index ? 1.29 - index * 0.13 : 1.46;
       bend = index * 50;
@@ -23798,13 +24293,15 @@ const Sound = (() => {
     if (p.aurora === 2) return 'venom';
     return fallback;
   }
+  // Matches Combat.damage: only reduced damage makes the armour ring.
+  const penetrating = new Set(['pierce', 'stun', 'lance', 'khopesh', 'trident']);
   function contact(key, b, u, p) {
     const test = !p,
       material = World.material(key);
     const pitch = clips[key === 'foxfire' ? 'flame' : key]?.[2] ?? 1;
     const [sound, gain, rate, bend] = contacts[test ? material : hitMaterial(p, material)];
     const t = tier(b),
-      armour = u.type === 1,
+      armour = u.type === 1 && !penetrating.has(key),
       targetPitch = u.boss ? bossRate(b.level) * 0.82 : (troops[u.type]?.[3] ?? 1),
       speed = rate * (0.65 + pitch * 0.35) * weight(b, t) * targetPitch,
       killed = u.hp <= 0;
@@ -23901,7 +24398,39 @@ const Sound = (() => {
     ['rock', 0.17, 1.25, 1.06, -136],
     ['roar', 0.15, 0.77, 0.66, -218],
   ];
-  const allies = { mage: 'chain', eagle: 'bounce', dwarf: 'pierce', echo: 'prism' };
+  // Combat.fire emits immediately after appending the shot. Read its launch
+  // and target while the pooled projectile is still owned by this attack.
+  const allies = {
+    mage: ['chain', 0.098, 1.15, 176, 0],
+    eagle: ['eagle', 0.065, 1.37, 214, 0.04],
+    dwarf: ['blast', 0.12, 0.84, -175, 0.08],
+    turret: ['cannon', 0.125, 0.98, -212, 0],
+    echo: ['prism', 0.115, 1.03, -125, 0.03],
+  };
+  function escort(origin, b) {
+    if (voices.size >= 16) return;
+    const p = b.shots?.at(-1);
+    const start = p?.startX ?? (origin === 'echo' ? b.anchorX : b.x) ?? 0;
+    const target = p?.u?.x ?? start;
+    const [key, gain, speed, bend, delay] = allies[origin];
+    const t = tier(b);
+    // Two turret mounts fire simultaneously. Let the first carry the
+    // salvo and share its cooldown with the second, independent of dwarves.
+    play(
+      key,
+      gain,
+      start,
+      1.3,
+      origin,
+      speed * weight(b, t),
+      'fx',
+      false,
+      0.3 + t * 0.026,
+      delay,
+      bend * (1 + t * 0.14),
+      target,
+    );
+  }
   const gates = {
     weapon: 'equip',
     drain: 'break',
@@ -23977,14 +24506,15 @@ const Sound = (() => {
   }
   function battle(k, v, b) {
     if (!decoded || !settings?.fx || !settings.volumes.fx || muted || situation === 'pause') return;
-    const x = b.x;
+    const x = b.x,
+      lane = Number.isFinite(v) ? v : x;
     switch (k) {
       case 'dawnReady':
         play('equip', 0.22, x, 0.9, 'dawnReady', 1.25);
         break;
       case 'dawn':
-        play('arrows', 0.42, x, 0.4, 'dawn', 1.25);
-        play('sun', 0.25, x, 0.4, 'ray', 0.75);
+        play('arrows', 0.42, lane, 0.4, 'dawn', 1.25);
+        play('sun', 0.25, lane, 0.4, 'ray', 0.75);
         break;
       case 'copy':
         play('folio', 0.32, x, 0.6, 'copy', 0.83);
@@ -24052,7 +24582,7 @@ const Sound = (() => {
         play(['sandblade', 'oasis', 'starstaff', 'sunwing'][v - 104], 0.38, x, 0.2, 'spell', 1.03);
         break;
       case 'galeReady':
-        play('halo', 0.24, x, 0.12, 'breeze', 0.73);
+        play('halo', 0.24, -0.66 * lane, 0.12, 'breeze', 0.73);
         break;
       case 'gale':
         play('daybreak', 0.42, x, 0.13, 'gust', 1.43);
@@ -24072,12 +24602,12 @@ const Sound = (() => {
         play(['lotusfork', 'nightfang', 'leafbow', 'glassmaul'][v - 96], 0.36, x, 0.21, 'spell', 1.06);
         break;
       case 'sunFocus':
-        play('daybreak', 0.44, x, 0.1, 'sol', 1.05);
-        play('gearbow', 0.35, x, 0.12, 'accent', 0.8);
+        play('daybreak', 0.44, lane, 0.1, 'sol', 1.05);
+        play('gearbow', 0.35, lane, 0.12, 'accent', 0.8);
         break;
       case 'sunFrost':
-        play('icehook', 0.46, x, 0.1, 'sol', 1.24);
-        play('halo', 0.4, x, 0.1, 'accent', 1.47);
+        play('icehook', 0.46, lane, 0.1, 'sol', 1.24);
+        play('halo', 0.4, lane, 0.1, 'accent', 1.47);
         break;
       case 'petalArc':
       case 'clockFire':
@@ -24086,18 +24616,18 @@ const Sound = (() => {
         play(
           { petalArc: 'petalblade', clockFire: 'gearbow', sporeNet: 'mycoscythe', crownRay: 'sunlance' }[k],
           0.4,
-          x,
+          lane,
           0.2,
           'spell',
           0.86,
         );
         break;
       case 'chime':
-        play('halo', 0.4, x, 0.1, 'chime', 0.95);
+        play('halo', 0.4, lane, 0.1, 'chime', 0.95);
         break;
       case 'peal':
-        play('daybreak', 0.44, x, 0.1, 'chime', 1.22);
-        play('halo', 0.35, x, 0.12, 'accent', 1.45);
+        play('daybreak', 0.44, lane, 0.1, 'chime', 1.22);
+        play('halo', 0.35, lane, 0.12, 'accent', 1.45);
         break;
       case 'hivePulse':
       case 'icePull':
@@ -24106,18 +24636,18 @@ const Sound = (() => {
         play(
           { hivePulse: 'apiary', icePull: 'icehook', fracture: 'rubyaxe', broadside: 'ghostedge' }[k],
           0.4,
-          x,
+          lane,
           0.2,
           'spell',
           0.86,
         );
         break;
       case 'trace':
-        play('halo', 0.31, x, 0.14, 'trace', 0.84);
+        play('halo', 0.31, lane, 0.14, 'trace', 0.84);
         break;
       case 'reclaim':
-        play('daybreak', 0.41, x, 0.14, 'trace', 1.31);
-        play('stun', 0.3, x, 0.14, 'accent', 1.14);
+        play('daybreak', 0.41, lane, 0.14, 'trace', 1.31);
+        play('stun', 0.3, lane, 0.14, 'accent', 1.14);
         break;
       case 'gust':
       case 'mapleCut':
@@ -24152,11 +24682,11 @@ const Sound = (() => {
         play('volta', 0.45, x, 0.26, 'arc', 0.82);
         break;
       case 'thread':
-        play('pick', 0.3, x, 0.25, 'thread', 1.18);
+        play('pick', 0.3, b.thread?.x ?? x, 0.25, 'thread', 1.18);
         break;
       case 'loop':
-        play('lotus', 0.53, x, 0.12, 'return', 1.16);
-        play('halo', 0.4, x, 0.1, 'threadEnd', 1.38);
+        play('lotus', 0.53, b.loopX ?? x, 0.12, 'return', 1.16);
+        play('halo', 0.4, b.loopX ?? x, 0.1, 'threadEnd', 1.38);
         break;
       case 'unwind':
         play('cog', 0.48, x, 0.12, 'reverse', 0.61);
@@ -24193,7 +24723,7 @@ const Sound = (() => {
         // Both rewards have already sounded in their own lanes.
         break;
       case 'forged':
-        play('anvil', 0.56, x, 0.5, 'forged', 0.84);
+        play('anvil', 0.56, lane, 0.5, 'forged', 0.84);
         break;
       case 'crossbolt':
         play('squall', 0.43, v, 0.4, 'crossbolt', 0.88);
@@ -24229,7 +24759,11 @@ const Sound = (() => {
         play('halo', 0.22, v, 0.32, 'crystal', 1.4);
         break;
       case 'plate':
-        play('break', 0.35, x, 0.24, 'plate', 1.4);
+        // Combat.hurt has already spent the plate. Do not lose the
+        // shattering of the last one to a previous deflection's cooldown.
+        if (b.plates > 0)
+          play('forge', 0.29, x, 0.24, 'plate', 1.24 - Math.min(6, b.plates) * 0.055, 'fx', false, 0.34);
+        else play('break', 0.35, x, 0.24, 'lastPlate', 1.36, 'fx', true, 0.54, 0, -235);
         break;
       case 'surf':
         play('tide', 0.34, x, 0.4, 'surf', 0.84);
@@ -24308,12 +24842,12 @@ const Sound = (() => {
         shot(v, b);
         break;
       case 'ally':
-        play(allies[v], 0.095, v === 'echo' ? b.anchorX : x, 1.3, 'ally-' + v, 1.22, 'fx', false, 0.32);
+        escort(v, b);
         break;
       case 'impact':
         // Reject simultaneous pellets before looking up materials and tier.
         if (voices.size < 16 && ctx.currentTime - (recent.get('impact') ?? -10) >= impactInterval)
-          contact(v.p.kind, b, v.u, v.p);
+          contact(v.p.origin === 'turret' ? 'cannon' : v.p.kind, b, v.u, v.p);
         break;
       case 'death': {
         // The following 'fall' owns the boss death cue.
@@ -24323,43 +24857,78 @@ const Sound = (() => {
         if (play(name, gain, v.x, 0.34, 'death', speed, 'fx', false, 0.82, 0, bend)) advance('death');
         break;
       }
-      case 'hurt':
-        play('break', 0.44, x, 0.35, 'hurt', 0.9, 'fx', true);
+      case 'hurt': {
+        const critical = b.hp <= b.maxHP * 0.3;
+        const rate = (critical ? 0.77 : 0.96) - Math.min(6, b.guard || 0) * 0.016;
+        play(
+          'break',
+          0.44,
+          x,
+          0.35,
+          'hurt',
+          rate,
+          'fx',
+          true,
+          critical ? 0.96 : 0.68,
+          0,
+          critical ? -310 : -84,
+        );
         break;
+      }
       case 'breach':
         play('impact', 0.35, v.x, 0.34, 'breach', 0.74 * troops[v.type][3]);
         break;
       case 'block':
-        play('stun', 0.19, x, 0.6, 'block', 1.21);
+        if (b.dome > 0) play('halo', 0.22, x, 0.6, 'block', 0.91, 'fx', false, 0.43, 0, 152);
+        else play('stun', 0.19, x, 0.6, 'block', 1.21, 'fx', false, 0.47, 0, -98);
         break;
       case 'warn': {
         const a = b.threats.at(-1);
         // Wide sweeps can reach the player even when their centre is far away.
         if (Math.abs(a.x - x) <= a.radius + 0.18) {
           const boss = a.source?.boss;
-          const rate = boss ? bossRate(b.level) : a.source?.type === 2 ? 1.37 : a.source ? 1.1 : 0.94;
+          const archer = a.source?.type === 2;
+          const rate = boss ? bossRate(b.level) : archer ? 1.37 : a.source ? 1.1 : 0.94;
           // The boss shortens its recovery time below 48% HP. A rising cue
           // warns of that transition using the same single warning source.
           const enraged = boss && a.source.hp < a.source.max * 0.48;
-          play('warning', 0.16, a.x, 0.53, 'danger', rate, 'fx', true, 0.51, 0, enraged ? 340 : 0);
+          // Only the caster's wind-up moves. Keep boss and terrain warnings
+          // stationary on the unsafe lane, never on a distant boss sprite.
+          const caster = !boss && a.source;
+          const windup = caster ? (archer ? -155 : 221) : enraged ? 340 : 0;
+          play('warning', 0.16, caster?.x ?? a.x, 0.53, 'danger', rate, 'fx', true, 0.51, 0, windup, a.x);
         }
         break;
       }
       case 'land': {
         const boss = v.source?.boss;
-        const key = boss ? bossCue(b.level) : v.source?.type === 2 ? 'bow' : v.source ? 'chain' : 'rock';
+        const archer = !boss && v.source?.type === 2;
+        let key, speed;
+        if (boss) {
+          key = bossCue(b.level);
+          speed = 1.18 * bossRate(b.level);
+        } else if (v.source) {
+          key = archer ? 'pierce' : 'rift';
+          speed = archer ? 1.31 : 0.92;
+        } else {
+          // Keep the warning universal. The strike carries the regional wave's timbre.
+          const chapter = b.level.chapter ?? 0;
+          key = chapter ? regionCue(chapter) : 'rock';
+          speed = 1.24 - chapter * 0.0016;
+        }
+        const near = Math.abs(v.x - x) <= v.radius + 0.13;
         play(
           key,
-          0.17,
+          near ? 0.17 : 0.1,
           v.x,
           0.39,
           'land',
-          boss ? 1.18 * bossRate(b.level) : 1.24,
+          speed,
           'fx',
           false,
-          0.48,
+          archer ? 0.24 : 0.48,
           0,
-          -135,
+          archer ? -234 : !boss && v.source ? 195 : -135,
         );
         break;
       }
@@ -24479,6 +25048,10 @@ const Sound = (() => {
   // Keep the thumb layout local to this screen. A cloud restore, a different
   // account or an exported save must never change this device preference.
   const layoutKey = 'dawn.controls.v1';
+  const movementKey = 'dawn.movement.v1';
+  const movementLabels = ['По касанию', 'Сдвиг', 'Быстрый сдвиг'];
+  let movement = 0;
+  let previousFingerX = null;
   let leftHand = false,
     largeButtons = false;
   function setLayout() {
@@ -24489,6 +25062,8 @@ const Sound = (() => {
     const stored = window.localStorage.getItem(layoutKey);
     leftHand = stored === 'left' || stored === 'left-large';
     largeButtons = stored === 'right-large' || stored === 'left-large';
+    const mode = window.localStorage.getItem(movementKey);
+    if (mode === '1' || mode === '2') movement = Number(mode);
   } catch {}
   setLayout();
   function storeLayout() {
@@ -24502,6 +25077,7 @@ const Sound = (() => {
   let touch = prefersTouch();
   window.addEventListener('resize', () => {
     touch = prefersTouch();
+    previousFingerX = null;
   });
   let save = World.fresh(),
     level = 1,
@@ -26358,6 +26934,9 @@ const Sound = (() => {
         '</div>',
       true,
     );
+    // Login, recovery and registration all reuse the auth dialog. Starting
+    // a different form must not keep the previous form's bottom scroll.
+    el.paper.scrollTop = 0;
     if (cloud.player) $('#auth input').value = cloud.player.name;
     $('#auth input').focus({ preventScroll: true });
   }
@@ -26639,7 +27218,29 @@ const Sound = (() => {
     .map(([id, t], i) => btn(id, sprite(i, 'lobby') + t, ''))
     .join('');
   $('#links').insertAdjacentHTML('beforeend', btn('shop', sprite(5, 'lobby') + 'Лавка', ''));
+  // Some browsers only resize the visual viewport when the keyboard opens.
+  // Limit the dialog itself, keeping the canvas and any paused run untouched.
+  const viewport = window.visualViewport;
+  function fitForm() {
+    if (!viewport || el.modal.hidden) return;
+    const field = document.activeElement;
+    const editing = el.paper.contains(field) && field.matches('.login-form input:not([type="checkbox"])');
+    if (!editing && !el.modal.style.height) return;
+    const height = el.modal.parentElement.clientHeight;
+    const compact = viewport.scale === 1 && height - viewport.height > 64;
+    if (compact && (editing || (el.modal.style.height && el.paper.querySelector('.login-form')))) {
+      el.modal.style.height = Math.floor(viewport.height) + 'px';
+      el.modal.style.top = Math.max(0, Math.round(viewport.offsetTop)) + 'px';
+      if (editing) field.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    } else if (el.modal.style.height) {
+      el.modal.style.height = el.modal.style.top = '';
+    }
+  }
+  viewport?.addEventListener('resize', fitForm);
+  viewport?.addEventListener('scroll', fitForm);
+  el.paper.addEventListener('focusin', fitForm);
   function hideModal() {
+    el.modal.style.height = el.modal.style.top = '';
     if (['auth', 'recovery', 'security', 'order', 'orders', 'shop'].includes(screen))
       el.paper.replaceChildren();
     el.modal.hidden = true;
@@ -26663,6 +27264,7 @@ const Sound = (() => {
     screen = key;
     const target = el.paper.querySelector('.primary:not([disabled]),.close');
     target?.focus({ preventScroll: true });
+    if (el.modal.style.height) fitForm();
   }
   function home() {
     if (practice) {
@@ -26899,10 +27501,16 @@ const Sound = (() => {
             btn('rankedKit', 'Снарядиться для общего рейтинга', 'action trial')
           : ''),
     );
+    showInsignia();
     const card = el.paper.querySelector('.collection .chosen');
     card.scrollIntoView({ block: 'nearest' });
     if (id !== undefined) revealKit();
     else el.paper.scrollTop = 0;
+  }
+
+  function showInsignia() {
+    const canvas = el.paper.querySelector('.kit-emblem canvas');
+    Paint.insignia(canvas, screen === 'heroes', focusId, previewTier ?? campaignTier());
   }
 
   function revealKit() {
@@ -26919,10 +27527,13 @@ const Sound = (() => {
       req = it[hero ? 2 : 1],
       allowed = available(hero, req);
     return (
-      '<h3>' +
+      '<h3 class="kit-heading"><span class="kit-emblem" aria-hidden="true">' +
+      '<canvas width="160" height="160"></canvas>' +
+      (hero ? face(focusId) : weaponIcon(focusId)) +
+      '</span><span>' +
       it[0] +
       (hero ? ' · ' + it[3] + (req > save.next && allowed ? ' · Личный зачёт' : '') : '') +
-      '</h3><p>' +
+      '</span></h3><p>' +
       (hero ? it[4] : it[2]) +
       (!hero && current !== focusId
         ? '<br><span class="compare">Текущее оружие · ' +
@@ -26977,6 +27588,7 @@ const Sound = (() => {
     focusId = id;
     const details = el.paper.querySelector('.details');
     details.innerHTML = kitDetails(screen === 'heroes');
+    showInsignia();
     if (!touch) details.querySelector('select').focus({ preventScroll: true });
     revealKit();
   }
@@ -27108,6 +27720,20 @@ const Sound = (() => {
         '<option value="right">Справа</option><option value="left"' +
         (leftHand ? ' selected' : '') +
         '>Слева</option></select></label>' +
+        '<label class="quality">Движение<select id="moveControls" aria-label="Движение пальцем">' +
+        movementLabels
+          .map(
+            (label, index) =>
+              '<option value="' +
+              index +
+              '"' +
+              (movement === index ? ' selected' : '') +
+              '>' +
+              label +
+              '</option>',
+          )
+          .join('') +
+        '</select></label>' +
         btn(
           'sizeControls',
           'Крупные кнопки боя<i></i>',
@@ -27160,7 +27786,16 @@ const Sound = (() => {
         Sound.play({ fx: 'bow', menu: 'open', ambient: 'march' }[key], 0.36, 0, 0.2, 'test', 1, key, true);
     } else if (e.target.id === 'effectTier') {
       previewTier = e.target.value === '' ? null : Number(e.target.value);
+      showInsignia();
       Sound.ui('tier', e.target.selectedIndex);
+    } else if (e.target.id === 'moveControls') {
+      movement = e.target.selectedIndex;
+      Sound.ui('movement', movement);
+      try {
+        window.localStorage.setItem(movementKey, String(movement));
+      } catch {
+        toast('Управление сохранится до закрытия страницы.');
+      }
     } else if (e.target.id === 'handControls') {
       leftHand = e.target.value === 'left';
       storeLayout();
@@ -27288,6 +27923,9 @@ const Sound = (() => {
         '<p><strong>Выйдите из красной полосы</strong> до удара. Чтобы применить умение, нажмите на значок героя ' +
         (leftHand ? 'слева' : 'справа') +
         ' внизу. В настройках можно поменять сторону и увеличить кнопки боя на этом устройстве.</p>' +
+        (touch
+          ? '<p><strong>Движение.</strong> «По касанию» ведёт отряд к пальцу. В режиме «Сдвиг» коснитесь поля в любом месте и двигайте палец. Можно отпустить его и начать с другой точки. «Быстрый сдвиг» удваивает отклик.</p>'
+          : '') +
         section(
           'С чего начать',
           '<p><strong>Выбирайте ворота.</strong> Встаньте слева или справа до того, как ворота дойдут до отряда. Золотой указатель отмечает выбор. Попадания повышают бонус лучников и уменьшают штраф красных ворот. Множитель действует на лучников. В каждой десятой битве последние ворота дают выбор между умножением числа лучников в 100 раз с градом стрел и щитом на 12 секунд.</p>' +
@@ -27873,7 +28511,11 @@ const Sound = (() => {
     if (save.tips && level <= 3) {
       if (b.time < 3.6) hint = '←  Выберите ворота  →';
       else if (b.time < 7.8)
-        hint = touch ? 'Ведите отряд пальцем влево и вправо' : 'Ведите отряд мышью, пальцем или стрелками';
+        hint = touch
+          ? movement
+            ? 'Сдвигайте палец по полю'
+            : 'Ведите отряд пальцем влево и вправо'
+          : 'Ведите отряд мышью, пальцем или стрелками';
       else if (b.time < 12 && b.skill <= 0)
         hint =
           (touch ? 'Нажмите на умение героя ' : 'Умение героя · Пробел или кнопка ') +
@@ -29084,6 +29726,7 @@ const Sound = (() => {
         select(act);
         break;
       case 'audition': {
+        showInsignia();
         if (save.muted || !save.fx || save.volumes.fx === 0) {
           toast('Звуки боя отключены в настройках');
           break;
@@ -29118,7 +29761,8 @@ const Sound = (() => {
           save[slot] = focusId;
           clearRun();
           store({ type: 'equip', slot, value: focusId });
-        }
+          Sound.ui(slot === 'hero' ? 'equipHero' : 'equipWeapon', focusId);
+        } else Sound.ui('close');
         home();
         break;
       }
@@ -29173,13 +29817,24 @@ const Sound = (() => {
       if (e.pointerId !== steering) return;
       touch = true;
       lastTouch = performance.now();
+      if (movement) {
+        // Increment from the previous point, so dragging back from either
+        // clamp responds immediately. Keep absolute targets in the replay.
+        if (previousFingerX !== null)
+          match.move(match.target + (Paint.aim(e.clientX) - Paint.aim(previousFingerX)) * movement);
+        previousFingerX = e.clientX;
+        return;
+      }
     } else if (steering !== null || performance.now() - lastTouch < 350) return;
     match.move(Paint.aim(e.clientX));
   }
   el.field.addEventListener('pointerdown', (e) => {
     if (screen !== 'battle' || steering !== null) return;
     if (initialized) Sound.init();
-    if (isTouch(e)) steering = e.pointerId;
+    if (isTouch(e)) {
+      steering = e.pointerId;
+      previousFingerX = null;
+    }
     if (e.isTrusted && !el.field.hasPointerCapture?.(e.pointerId)) {
       // A WebView may already have cancelled a contact while gaining focus.
       try {
