@@ -3986,3 +3986,74 @@ body.low #modal {
     bottom: calc(var(--hud-bottom) + 97px);
   }
 }
+
+/* Keep the dismissal control within reach as the scrollable paper moves.
+   The title and close button share a row, with room for the focus outline. */
+@media (max-width: 940px), (pointer: coarse) {
+  #paper:has(> .close) {
+    padding-top: 0;
+    scroll-padding-top: 72px;
+  }
+  #paper > .close {
+    position: sticky;
+    top: 8px;
+    right: auto;
+    float: right;
+    z-index: 4;
+    margin: 8px 0 -52px -44px;
+    width: 44px;
+    height: 44px;
+  }
+  #paper .close + h2 {
+    display: grid;
+    place-items: center;
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: linear-gradient(120deg, #193638, #102831);
+    min-height: 60px;
+    margin-inline: -6px;
+    padding: 5px 52px;
+    box-shadow: 0 1px #e5bc7066, 0 6px 6px #05131b88;
+  }
+  #paper .close + h2 + .rule {
+    display: none;
+  }
+  #paper .close + h2 + .rule + * {
+    margin-top: 12px;
+  }
+  #paper .login-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #paper .login-form button {
+    overflow-wrap: anywhere;
+    padding-inline: 8px;
+  }
+  #paper .login-form :is(button, input:not([type='checkbox'])) {
+    min-height: 44px;
+  }
+}
+@media (max-height: 360px) {
+  #paper:has(.login-form) {
+    padding-bottom: 12px;
+    scroll-padding-bottom: 6px;
+  }
+  #paper .login-form {
+    gap: 8px;
+  }
+  #paper .login-form input:not([type='checkbox']) {
+    margin-top: 3px;
+    padding-block: 8px;
+  }
+}
+@media (max-width: 360px) {
+  #paper .quality {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 4px;
+    padding-block: 6px;
+  }
+  #paper .volume {
+    grid-template-columns: minmax(0, 5em) minmax(64px, 1fr) 3em;
+  }
+}

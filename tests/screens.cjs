@@ -92,6 +92,24 @@ function layout(insets) {
   if (root !== paper) {
     for (const el of siblings) if (outside(bounds(el))) issues.add(name(el) + ' leaves safe area');
   }
+  // Clip scrolled rows below the pinned header, just as for collections.
+  // Keep the title text and the close button in the overlap and hit tests.
+  const heading = root.querySelector('#modalTitle');
+  if (heading && paper.scrollTop && getComputedStyle(heading).position === 'sticky') {
+    const bottom = heading.getBoundingClientRect().bottom;
+    for (const el of controls) {
+      if (el.matches('.close')) continue;
+      const rect = bounds(el);
+      if (rect.top < bottom)
+        measured.set(el, { left: rect.left, right: rect.right, top: bottom, bottom: rect.bottom });
+    }
+  }
+  const close = root.querySelector('.close');
+  if (close && matchMedia('(pointer: coarse)').matches) {
+    const r = bounds(close);
+    if (outside(r) || !close.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))
+      issues.add('close unreachable');
+  }
   for (const [i, a] of siblings.entries()) {
     for (const b of siblings.slice(i + 1)) {
       if (!a.contains(b) && !b.contains(a) && overlap(bounds(a), bounds(b)))
@@ -243,6 +261,15 @@ async function audit(browser, origin, width, height, errors) {
           await capture('guide-' + i);
         }
       }
+      if (touch && ['guide', 'heroes', 'settings'].includes(act)) {
+        await page.locator('#paper').evaluate((el) => {
+          el.scrollTop = el.scrollHeight;
+        });
+        await inView('#paper .close');
+        await page.locator('#paper').evaluate((el) => {
+          el.scrollTop = 0;
+        });
+      }
       if (act === 'settings') {
         assert.equal(
           await page.textContent('#paper .version'),
@@ -365,10 +392,26 @@ async function audit(browser, origin, width, height, errors) {
     await capture('results');
     await click('home');
     await click('account');
-    await view('login');
-    await view('recover');
-    await click('login');
-    await view('register');
+    // Simulate large text in form controls without scaling the viewport.
+    const zoom = touch && (width <= 360 || height <= 360)
+      ? await page.addStyleTag({
+          content: `#paper[data-screen="auth"] :is(button, input, p, label) { font-size: 20px !important; }
+                    #paper[data-screen="auth"] h2 { font-size: 28px !important; }`,
+        })
+      : null;
+    for (const mode of ['login', 'recover', 'login', 'register']) {
+      await click(mode);
+      await inView('#auth[data-mode="' + mode + '"] input[name="name"]:focus');
+      await capture(mode);
+      if (zoom) {
+        const fields = page.locator('#auth input:not([type=checkbox])');
+        for (let i = 1; i < (await fields.count()); i++) {
+          await page.keyboard.press('Tab');
+          await inView('#auth input:focus');
+        }
+      }
+    }
+    await zoom?.evaluate((el) => el.remove());
     // A long handle should truncate without pushing counters or settings offscreen.
     const nickname = ('СтражСеверныхВрат' + width).slice(-20);
     await page.fill('#auth [name="name"]', nickname);
