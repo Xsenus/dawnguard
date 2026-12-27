@@ -174,12 +174,45 @@ async function audit(browser, origin, width, height, errors) {
     assert.ok(reachable, label + ' ' + selector + ' out of view');
   };
   const tick = (n) => page.evaluate((n) => window.step(n), n);
-  let count = 0;
+  let count = 0,
+    combatLayouts = 0;
   const capture = async (name) => {
     count++;
     await page.evaluate(() => document.fonts.ready);
     const issues = await page.evaluate(layout, insets);
     if (issues.length) errors.push(label + ' ' + name + ' ' + issues.slice(0, 9).join(', '));
+    if ((await page.isVisible('#arena')) && !(await page.isVisible('#modal'))) {
+      const field = page.locator('#arena');
+      const original = await field.getAttribute('class');
+      for (const [left, large] of [
+        [true, false],
+        [true, true],
+        [false, true],
+      ]) {
+        await field.evaluate(
+          (el, [left, large]) => {
+            el.classList.toggle('left-hand', left);
+            el.classList.toggle('large-buttons', large);
+          },
+          [left, large],
+        );
+        const gaps = await page.evaluate(layout, insets);
+        const cast = await page.locator('#cast').boundingBox();
+        if (!cast || cast.x < width / 2 !== left) gaps.push('wrong thumb side');
+        if (gaps.length)
+          errors.push([label, name, left ? 'left' : 'right', large ? 'large' : 'normal', ...gaps].join(' '));
+        if (process.env.SCREENSHOTS && left && large && ['boss', 'airship', 'late-battle'].includes(name)) {
+          await page.screenshot({
+            path: path.join(process.env.SCREENSHOTS, label, name + '-left-large.jpg'),
+            quality: 90,
+          });
+        }
+        combatLayouts++;
+      }
+      await field.evaluate((el, cls) => {
+        el.className = cls || '';
+      }, original);
+    }
     if (process.env.SCREENSHOTS && name !== 'recovery') {
       await page.screenshot({ path: path.join(process.env.SCREENSHOTS, label, name + '.jpg'), quality: 90 });
     }
@@ -406,7 +439,7 @@ async function audit(browser, origin, width, height, errors) {
     await tick(55);
     await capture('late-squad');
     await view('pause', 'late-pause');
-    console.log(label, count, 'screens');
+    console.log(label, count, 'screens +', combatLayouts, 'alternate layouts');
   } finally {
     await page.close();
   }

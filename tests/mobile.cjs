@@ -54,7 +54,8 @@ async function run(browser, url, width, height) {
   if (portable) {
     // Grant the document a storage origin, while denying every external resource.
     await page.route('**/*', (route) => {
-      if (route.request().url() === url + '/' && route.request().isNavigationRequest()) return route.continue();
+      if (route.request().url() === url + '/' && route.request().isNavigationRequest())
+        return route.continue();
       errors.push('Portable game requested ' + route.request().url().slice(0, 100));
       return route.abort();
     });
@@ -78,6 +79,19 @@ async function run(browser, url, width, height) {
   await page.waitForSelector('#arena:not([hidden])');
   await advance(50);
   await page.tap('[data-act=pause]');
+  // A device-only preference must neither replace the paused run nor
+  // follow the player across devices. Do this before the two-finger test.
+  const before = await checkpoint();
+  const castWidth = await page.locator('#cast').evaluate((el) => el.offsetWidth);
+  await page.tap('#paper [data-act=settings]');
+  assert.equal(await page.inputValue('#handControls'), 'right');
+  await page.locator('#handControls').selectOption('left');
+  await page.tap('[data-act=sizeControls]');
+  await page.tap('#paper [data-act=close]');
+  assert.deepEqual(await checkpoint(), before);
+  assert.equal(await page.evaluate(() => localStorage.getItem('dawn.controls.v1')), 'left-large');
+  assert.ok((await center('#cast'))[0] < width / 2);
+  assert.ok(await page.locator('#cast').evaluate((el, w) => el.offsetWidth > w, castWidth));
   // In landscape the exit button can be below the fold. A false pass is
   // possible if the touch misses the screen and blur alone pauses the game.
   const exit = await center('#paper [data-act=home]');
@@ -137,6 +151,7 @@ async function run(browser, url, width, height) {
   if (portable) {
     const saved = await checkpoint();
     await page.reload();
+    await page.waitForSelector('#arena.left-hand.large-buttons', { state: 'attached' });
     await page.getByRole('button', { name: 'Продолжить', exact: true }).waitFor();
     assert.deepEqual(await checkpoint(), saved);
   }

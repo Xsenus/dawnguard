@@ -81,6 +81,10 @@ async function main() {
     });
     await page.tap('#paper [data-act=settings]');
     await page.selectOption('#quality', 'low');
+    await page.selectOption('#handControls', 'left');
+    await tap('sizeControls');
+    const skill = await page.locator('#cast').boundingBox();
+    assert.ok(skill.x < 406 && skill.width >= 60);
     await tap('close');
     await expectStatic();
     assert.deepEqual(await checkpoint(), before);
