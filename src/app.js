@@ -254,9 +254,18 @@
     const shown = World.adDay(stats.last) === World.adDay(now) ? stats.shown || 0 : 0;
     const wins = Math.max(0, World.adWins(stars) - stats.wins);
     const seconds = Math.ceil((stats.last + World.adInterval(stars) - now) / 1000);
+    // The quota is counted by UTC day. Show that same boundary in the
+    // player's local time, including on daylight-saving transitions.
     const next =
       shown >= cap
-        ? 'Лимит на сегодня исчерпан'
+        ? 'Лимит показов исчерпан. Сброс ' +
+          new Date((World.adDay(now) + 1) * 86400000).toLocaleString('ru-RU', {
+            day: 'numeric',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+          }) +
+          ' по местному времени'
         : wins
           ? 'До паузы ещё побед · ' + wins + (seconds > 0 ? ' · не раньше чем через ' + seconds + ' с' : '')
           : seconds > 0
@@ -682,7 +691,10 @@
         ((commerce?.ad || portal?.ads) && !access('ads')
           ? '<div class="ad-control">' +
             (quietHere()
-              ? '<span>' + quietLabel() + '</span>'
+              ? '<span>' + quietLabel() + '</span>' +
+                (quietDeadline() < Date.now() + 23 * 3600000
+                  ? btn('quietToday', 'Продлить до 24 часов · бесплатно', 'action trial')
+                  : '')
               : adSchedule() + btn('quietToday', 'Без рекламы на 24 часа · бесплатно', 'action trial')) +
             '<small>Реклама отключается автоматически за звёзды. За 25 ★ — на 7 дней, за 50 ★ — на 14 дней, за 75 ★ — на 30 дней. Повторные бои проходят без рекламных пауз. За первую победу с одной звездой вы получите 20 минут без рекламы. Всегда действует самая длинная пауза. Первая победа на уровнях 5, 15, 25 и далее даёт 15 минут без рекламы. На каждом 10-м уровне — час, на каждом 100-м — сутки. Улучшите результат пройденного уровня и получите 10 минут без рекламы за каждую новую звезду.</small>' +
             (stars < World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
@@ -748,7 +760,7 @@
     if (!['orderProduct', 'orderPeriod'].includes(e.target.id) || screen !== 'orders') return;
     orderBook(null, $('#orderProduct').dataset.status, null, currentProduct(), currentDays());
   });
-  function orderBook(before = null, status = 'all', invoice = null, sku = null, days = 0) {
+  function orderBook(before = null, status = 'all', invoice = null, sku = null, days = 0, refresh = false) {
     const player = cloud.player?.id;
     if (!player) return;
     work(async () => {
@@ -760,6 +772,9 @@
         sku,
         days,
       });
+      // Re-read entitlements after the ledger, so a newly paid invoice
+      // unlocks its reward even if the player closes the history directly.
+      if (refresh && cloud.player?.id === player) await cloud.reload();
       if (cloud.player?.id !== player || !['shop', 'orders'].includes(screen)) return;
       const date = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
       const cards = orders
@@ -779,7 +794,9 @@
             o.status +
             '">' +
             status +
-            (o.status === 'pending' ? '' : ' · ' + date.format(o.updated)) +
+            (o.status === 'pending'
+              ? '</span><span>Сумма учтена в лимитах. Если деньги списаны, не платите повторно.'
+              : ' · ' + date.format(o.updated)) +
             '</span></article>'
           );
         })
@@ -865,6 +882,10 @@
             )
             .join('') +
           '</div>' +
+          '<div class="actions"><button type="button" class="action trial" id="refreshOrders">Обновить историю</button></div>' +
+          (refresh
+            ? '<p class="hint" role="status">История обновлена · ' + date.format(Date.now()) + '</p>'
+            : '') +
           (cards ||
             '<p class="hint" role="status">' +
               (invoice
@@ -901,6 +922,11 @@
           seller(),
         true,
       );
+      // Refresh exactly the displayed page. Never submit the search input
+      // again or resume a checkout when a payment notification is delayed.
+      const update = $('#refreshOrders');
+      update.onclick = () => orderBook(before, status, invoice, sku, days, true);
+      if (refresh) update.focus({ preventScroll: true });
     });
   }
   function seller() {
@@ -1011,7 +1037,9 @@
         invoice.invoice +
         ' · ' +
         price +
-        ' ₽<br>Если вы уже заплатили, проверьте статус. Повторно платить не нужно.</aside><div class="actions">' +
+        ' ₽<br>Выставлен ' +
+        new Date(invoice.created).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }) +
+        ' по местному времени. Если вы уже заплатили, проверьте статус. Повторно платить не нужно.</aside><div class="actions">' +
         btn('restoreBuys', 'Проверить оплату', 'action trial') +
         '</div>'
       );
