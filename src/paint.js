@@ -1100,6 +1100,71 @@ const Paint = (() => {
     { rate: 5.1, lift: 0.039, sway: 0.052, fall: 0.5, tint: '#a4e7ff' }, // Troll
   ];
   const bossMarch = { rate: 10, lift: 0.016, sway: 0, fall: 0.8, tint: '#ffce72' };
+  // Each attack has a distinct silhouette. Construct the Paths lazily so
+  // opening a menu never needs the battlefield renderer or its art.
+  const attackMarks = [
+    'M-42 30 Q-2 -25 44 -33 Q-3 -10 -42 30 Z', // axe
+    'M-28 -27 L0 -36 L28 -27 Q30 12 0 39 Q-30 12 -28 -27 Z M0 -22 V20 M-16 -7 H16',
+    'M0 -39 V34 M-14 10 L0 36 L14 10 M-10 -38 L0 -25 L10 -38',
+    'M0 -41 L31 8 L0 39 L-31 8 Z M0 -17 L12 6 L0 18 L-12 6 Z',
+    'M-32 19 Q-32 -11 -3 -32 M-19 29 Q-16 -8 14 -33 M-3 34 Q3 -8 31 -24', // claws
+    'M-41 -1 L-15 -1 L-25 -20 L-7 -11 L0 -37 L8 -11 L31 -16 L15 0 L41 3 M-21 16 H21 M-12 30 H12',
+    'M-32 -31 Q0 -11 29 36 Q-5 5 -32 -31 Z M33 -32 Q22 -8 -33 32 Q-4 -9 33 -32 Z',
+    'M-38 -16 L-12 -11 L0 -39 L9 -10 L36 -18 L16 4 L34 25 L6 18 L-6 39 L-15 17 L-40 20 L-21 0 Z',
+    'M-43 4 L-27 -12 L-12 7 L0 -31 L12 7 L27 -12 L43 4 M-27 21 L0 32 L27 21',
+  ];
+  const strikes = [];
+  let strikeCount = 0;
+  function recordStrike(u, ranged) {
+    if (strikeCount >= (economy ? 3 : 7)) return;
+    const hit = (strikes[strikeCount++] ??= {});
+    hit.x = u.x;
+    hit.y = Math.min(0.8, u.y);
+    hit.type = u.type;
+    hit.age = 0;
+    hit.ranged = ranged;
+  }
+  function strikeMark(type) {
+    const style = marches[type];
+    if (style.mark) return style.mark;
+    const mark = (style.mark = document.createElement('canvas'));
+    mark.width = mark.height = 96;
+    const q = mark.getContext('2d');
+    q.drawImage(haloTexture(style.tint), 0, 0, 96, 96);
+    q.translate(48, 48);
+    const path = new Path2D(attackMarks[type]);
+    q.lineCap = q.lineJoin = 'round';
+    q.lineWidth = 9;
+    q.strokeStyle = '#43101c';
+    q.stroke(path);
+    q.fillStyle = style.tint;
+    if (type !== 2 && type !== 4 && type !== 5 && type !== 8) q.fill(path, 'evenodd');
+    q.lineWidth = 5;
+    q.strokeStyle = '#fff2ca';
+    q.stroke(path);
+    return mark;
+  }
+  function drawStrikes(dt, still) {
+    let count = 0;
+    for (let i = 0; i < strikeCount; i++) {
+      const hit = strikes[i];
+      const age = (hit.age += dt) / (hit.ranged ? 0.32 : marches[hit.type].fall);
+      if (age >= 1) continue;
+      strikes[i] = strikes[count];
+      strikes[count++] = hit;
+      const f = still ? 0.4 : age;
+      const x = screenX(hit.x, hit.y);
+      // Draw a ranged release above the sender. A breach lands below
+      // the line, clear of the active dodge lanes and the squad counter.
+      const y =
+        screenY(hit.y) + (hit.ranged ? -unit * scale(hit.y) * (1.1 + f * 0.4) : unit * (0.32 + f * 0.6));
+      const r = unit * (hit.ranged ? 0.31 : 0.44) * (0.8 + f * 0.55);
+      c.globalAlpha = Math.min(1, (1 - age) * 1.65);
+      c.drawImage(strikeMark(hit.type), x - r, y - r, r * 2, r * 2);
+    }
+    c.globalAlpha = 1;
+    strikeCount = count;
+  }
   function enemy(u, b, still) {
     const big = u.boss,
       l = b.level;
@@ -2797,6 +2862,15 @@ const Paint = (() => {
   }
   function fx(event, v, b, effects) {
     if (event === 'chain') return chainArc(v);
+    if (event === 'warn') {
+      const source = b.threats[b.threats.length - 1]?.source;
+      if (source && !source.boss && (source.type === 2 || source.type === 3)) recordStrike(source, true);
+      return;
+    }
+    if (event === 'breach') {
+      recordStrike(v, false);
+      return;
+    }
     if (event === 'ally') {
       if (v === 'mage' || v === 'dwarf' || v === 'eagle') releases[v] = b.time;
       return;
@@ -8315,6 +8389,7 @@ const Paint = (() => {
     if (activeHits && b.boss) drawContacts(dt, still);
     if (b.boss?.hp > 0 && (b.shatter > 0 || (b.canDawn() && b.interruptWindow()))) bossTarget(b);
     friends(b, tier);
+    if (strikeCount) drawStrikes(dt, still);
     if (b.thread || b.loopFlash > 0) dreamThread(b);
     if (b.pact || b.sealFlash > 0) pactField(b);
     if (b.drumLife > 0 || b.drumFlash > 0) drumField(b);
@@ -8487,6 +8562,7 @@ const Paint = (() => {
     activeHits = 0;
     rewards.length = 0;
     contacts.length = 0;
+    strikeCount = 0;
     impactColors.fill(null);
     lastBoss = null;
     layerSize.fill(0);
