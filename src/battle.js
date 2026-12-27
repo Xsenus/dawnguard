@@ -1675,8 +1675,9 @@ const Battle = (({
         if (this.spellHits++ < 8) this.skill = Math.max(0, this.skill - 0.5);
         this.spellFlash = 0.34;
       }
-      this.emit('warn', x);
       this.threats.push({ x: clamp(x, -0.86, 0.86), radius, life: time, max: time, damage, source });
+      // Observers can now read the exact source, radius and clamped lane.
+      this.emit('warn', x);
     }
     // A mirrored rehearsal precedes the duel. The gap stays wide
     // enough to reach the next opening even after missing one input.
