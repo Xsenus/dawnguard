@@ -4418,3 +4418,104 @@ body.low #modal {
     margin-bottom: 0;
   }
 }
+
+/* Price, ownership and the free unlock threshold should remain readable
+   together, even when text is enlarged independently of the viewport. */
+@media (max-width: 940px), (pointer: coarse) {
+  #paper[data-screen='shop'] {
+    container: shop / inline-size;
+  }
+  #paper[data-screen='shop'] :is(.hint, .ad-control, .ad-control button, .offers .action),
+  #paper :is(.bundle, .offer) p {
+    font-size: max(.875rem, 14px);
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+  #paper :is(.ad-control, .earning, .bundle) small {
+    font-size: max(.8125rem, 13px);
+    line-height: 1.4;
+  }
+  #paper .ad-control button {
+    margin-inline: 0;
+  }
+  #paper .offers h3 {
+    font-size: max(1.25rem, 20px);
+    line-height: 1.14;
+    text-wrap: balance;
+  }
+  #paper .bundle .action {
+    white-space: normal;
+    min-width: 0;
+    flex-shrink: 0;
+    max-width: 100%;
+  }
+}
+@container shop (width < 41rem) {
+  #paper .offers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container shop (width < 26rem) {
+  #paper .offers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #paper .earning {
+    flex-wrap: wrap;
+  }
+  #paper .earning small {
+    white-space: normal;
+  }
+  #paper .offer .action {
+    min-width: 0;
+    margin-top: 2px;
+  }
+}
+@container shop (width < 19rem) {
+  #paper .offer,
+  #paper .bundle {
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 5px 9px;
+  }
+  #paper .offers :is(.sprite, .face, .pennant, .heart-icon) {
+    max-width: 100%;
+    grid-row: 1;
+    align-self: center;
+    margin-block: 0;
+  }
+  #paper .offers :is(.offer > p, .earning, .actions, article > .action, .bundle p, .bundle small) {
+    grid-column: 1 / -1;
+  }
+  #paper .bundle > div {
+    display: contents;
+  }
+}
+
+#paper .ad-rules {
+  max-width: 62ch;
+  margin: 4px auto;
+  border-block: 1px solid #aa925459;
+}
+#paper .ad-rules summary {
+  min-height: 44px;
+  padding: 11px 4px;
+  color: #ffe4a0;
+  font-size: max(.875rem, 14px);
+  line-height: 1.4;
+  text-wrap: balance;
+  cursor: pointer;
+}
+#paper .ad-rules[open] summary {
+  color: #9ff5db;
+}
+#paper .ad-rules small {
+  margin: 0 5px 12px;
+  text-align: left;
+  color: #d7e5df;
+  font-size: max(.875rem, 14px);
+  line-height: 1.48;
+}
+@media (max-width: 610px) {
+  #paper .offers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

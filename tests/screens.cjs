@@ -470,6 +470,25 @@ async function audit(browser, origin, width, height, errors) {
     }
     await shop();
     await capture('shop');
+    if (checkText) {
+      const rules = page.locator('.ad-rules summary');
+      await inView('[data-act=quietToday]');
+      await inView('.ad-control > small:first-of-type');
+      await session.send('Page.setFontSizes', { fontSizes: { standard: 22 } });
+      await press(rules);
+      const terms = page.locator('.ad-rules[open] small');
+      assert.ok(await terms.isVisible(), label + ' missing ad rules');
+      assert.ok(await terms.evaluate((el) => parseFloat(getComputedStyle(el).fontSize) >= 19));
+      await capture('ad-rules-large');
+      await press(rules);
+      assert.ok(await terms.isHidden(), label + ' ad rules stayed open');
+      const offer = page.locator('.offers .offer').first();
+      await offer.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      const progress = offer.locator('.earning small').first();
+      assert.ok(await progress.evaluate((el) => parseFloat(getComputedStyle(el).fontSize) >= 17));
+      await capture('shop-large');
+      await session.send('Page.setFontSizes', { fontSizes: { standard: 16 } });
+    }
     await view('banners');
     await view('inspectBanner', 'banner-choice', null, 1);
     await shop();
