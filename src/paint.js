@@ -2083,10 +2083,20 @@ const Paint = (() => {
   // Dense volleys share nearby angles. Bake the halo into each blade and
   // avoid a second draw + additive blend pass across an entire formation.
   const blades = new Map();
+  // Spinning discs from one volley share the frame's exact angle. Reuse
+  // its last atlas entry and scaled bounds, including across adjacent hits.
+  let lastBlade;
   function weaponStamp(special, angle, size, x, y, p) {
+    const glow = economy ? 0 : p.u.boss ? 1 : 2;
+    if (
+      lastBlade && lastBlade.special === special && lastBlade.angle === angle &&
+      lastBlade.size === size && lastBlade.ratio === ratio && lastBlade.glow === glow
+    ) {
+      drawBlade(lastBlade, x, y);
+      return true;
+    }
     const step = ((Math.round((angle * 24) / Math.PI) % 48) + 48) % 48;
     const px = Math.ceil(size * ratio * 0.81);
-    const glow = economy ? 0 : p.u.boss ? 1 : 2;
     const key = ((special * 48 + step) * 64 + px) * 3 + glow;
     let blade = blades.get(key);
     if (!blade) {
@@ -2120,11 +2130,23 @@ const Paint = (() => {
       }
       blades.set(key, blade);
     }
+    lastBlade ??= {};
+    lastBlade.special = special;
+    lastBlade.angle = angle;
+    lastBlade.size = size;
+    lastBlade.ratio = ratio;
+    lastBlade.glow = glow;
+    lastBlade.blade = blade;
+    lastBlade.px = px;
+    lastBlade.edge = (2 * px) / ratio;
+    drawBlade(lastBlade, x, y);
+    return true;
+  }
+  function drawBlade({ blade, px, edge }, x, y) {
     const tx = Math.round(x * ratio) - px,
       ty = Math.round(y * ratio) - px;
     if (ratio === 1) c.drawImage(blade, tx, ty);
-    else c.drawImage(blade, tx / ratio, ty / ratio, (2 * px) / ratio, (2 * px) / ratio);
-    return true;
+    else c.drawImage(blade, tx / ratio, ty / ratio, edge, edge);
   }
   function volley(b, tier, still) {
     // At nine or more overlapping shots the fine feathering is lost and
