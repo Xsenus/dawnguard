@@ -590,7 +590,6 @@ const Sound = (() => {
     ranks: 'open',
     relic: 'pick',
     buy: 'forge',
-    equip: 'equip',
     accept: 'pick',
   };
   const uiRates = {
@@ -628,7 +627,20 @@ const Sound = (() => {
       stopPreview();
       recent.delete('test');
     }
+    // The Equip button can also be Back or lead to a confirmation.
+    // Wait for the accepted selection, after cancelling any preview.
+    if (act === 'equip') return;
     const index = Number.isInteger(id) && id >= 0 ? id : 0;
+    if (act === 'equipHero' || act === 'equipWeapon') {
+      const hero = act === 'equipHero';
+      const key = hero ? heroSounds[index] : World.weapons[index]?.[6];
+      if (!clips[key]) return;
+      const rate = hero ? 0.94 * (calls[index] || 1) : 1.12;
+      const gain = Math.min(0.42, (clips[key][3] || 0.23) * 1.85);
+      const bend = hero ? 142 : contacts[World.material(key)][3];
+      play(key, gain, 0, 0.08, 'equipped', rate, 'menu', true, hero ? 0.46 : 0.29, 0, bend);
+      return;
+    }
     let key = uiMap[act] || 'tick',
       rate = uiRates[act] || 1,
       pan = 0,
@@ -638,6 +650,11 @@ const Sound = (() => {
       pan = index === 1 ? -0.78 : 0.78;
       rate = index === 1 ? 0.89 : 1.12;
       length = 0.24;
+    } else if (act === 'movement') {
+      key = 'bounce';
+      rate = 0.82 + index * 0.18;
+      bend = (index - 1) * 115;
+      length = 0.22;
     } else if (act === 'tier') {
       rate = index ? 1.29 - index * 0.13 : 1.46;
       bend = index * 50;
@@ -740,13 +757,15 @@ const Sound = (() => {
     if (p.aurora === 2) return 'venom';
     return fallback;
   }
+  // Matches Combat.damage: only reduced damage makes the armour ring.
+  const penetrating = new Set(['pierce', 'stun', 'lance', 'khopesh', 'trident']);
   function contact(key, b, u, p) {
     const test = !p,
       material = World.material(key);
     const pitch = clips[key === 'foxfire' ? 'flame' : key]?.[2] ?? 1;
     const [sound, gain, rate, bend] = contacts[test ? material : hitMaterial(p, material)];
     const t = tier(b),
-      armour = u.type === 1,
+      armour = u.type === 1 && !penetrating.has(key),
       targetPitch = u.boss ? bossRate(b.level) * 0.82 : (troops[u.type]?.[3] ?? 1),
       speed = rate * (0.65 + pitch * 0.35) * weight(b, t) * targetPitch,
       killed = u.hp <= 0;
@@ -1204,7 +1223,11 @@ const Sound = (() => {
         play('halo', 0.22, v, 0.32, 'crystal', 1.4);
         break;
       case 'plate':
-        play('break', 0.35, x, 0.24, 'plate', 1.4);
+        // Combat.hurt has already spent the plate. Do not lose the
+        // shattering of the last one to a previous deflection's cooldown.
+        if (b.plates > 0)
+          play('forge', 0.29, x, 0.24, 'plate', 1.24 - Math.min(6, b.plates) * 0.055, 'fx', false, 0.34);
+        else play('break', 0.35, x, 0.24, 'lastPlate', 1.36, 'fx', true, 0.54, 0, -235);
         break;
       case 'surf':
         play('tide', 0.34, x, 0.4, 'surf', 0.84);
@@ -1298,14 +1321,30 @@ const Sound = (() => {
         if (play(name, gain, v.x, 0.34, 'death', speed, 'fx', false, 0.82, 0, bend)) advance('death');
         break;
       }
-      case 'hurt':
-        play('break', 0.44, x, 0.35, 'hurt', 0.9, 'fx', true);
+      case 'hurt': {
+        const critical = b.hp <= b.maxHP * 0.3;
+        const rate = (critical ? 0.77 : 0.96) - Math.min(6, b.guard || 0) * 0.016;
+        play(
+          'break',
+          0.44,
+          x,
+          0.35,
+          'hurt',
+          rate,
+          'fx',
+          true,
+          critical ? 0.96 : 0.68,
+          0,
+          critical ? -310 : -84,
+        );
         break;
+      }
       case 'breach':
         play('impact', 0.35, v.x, 0.34, 'breach', 0.74 * troops[v.type][3]);
         break;
       case 'block':
-        play('stun', 0.19, x, 0.6, 'block', 1.21);
+        if (b.dome > 0) play('halo', 0.22, x, 0.6, 'block', 0.91, 'fx', false, 0.43, 0, 152);
+        else play('stun', 0.19, x, 0.6, 'block', 1.21, 'fx', false, 0.47, 0, -98);
         break;
       case 'warn': {
         const a = b.threats.at(-1);

@@ -546,3 +546,51 @@ test('positional objectives sound at the object even if the hero has moved', asy
     for (const s of active) assert.ok(lane ? s.pan < 0 : s.pan === 0, name);
   }
 });
+test('confirmed gear uses its own single attack and sensitivity has three speeds', async () => {
+  const { sound, save, play, active } = await mixer('menu');
+  sound.preview('weapon', 1, save);
+  assert.equal(active.size, 2);
+  sound.ui('equip');
+  assert.equal(active.size, 0);
+  for (const [act, items] of [
+    ['equipWeapon', World.weapons],
+    ['equipHero', World.heroes],
+    ['movement', [0, 1, 2]],
+  ]) {
+    const sounds = new Set();
+    for (const i of items.keys()) {
+      const signature = play(() => sound.ui(act, i), act);
+      assert.equal(signature.length, 1);
+      sounds.add(String(signature));
+    }
+    assert.equal(sounds.size, items.length, act);
+  }
+});
+test('shields, remaining plates, final shatter, guards and critical health follow actual damage', async () => {
+  const { sound, play, active, sources } = await mixer();
+  const b = new Battle(1, World.fresh(), (k, v) => sound.battle(k, v, b));
+  const cues = new Set();
+  const hurt = () => cues.add(String(play(() => b.hurt(1, true), 'hurt')));
+  b.shield = 1;
+  hurt();
+  b.dome = 1;
+  hurt();
+  b.shield = 0;
+  b.plates = 2;
+  hurt();
+  b.hurt(1, true);
+  assert.equal(active.size, 2);
+  cues.add(String(sources.at(-1).signature));
+  b.guard = 0;
+  hurt();
+  b.guard = 2;
+  hurt();
+  b.hp = b.maxHP * 0.25;
+  hurt();
+  assert.equal(cues.size, 7);
+  for (const kind of ['pierce', 'stun', 'lance', 'khopesh', 'trident', 'bow']) {
+    const hit = (type) =>
+      play(() => sound.battle('impact', { u: { type, hp: 100, x: 0 }, p: { kind } }, b), kind)[0][0];
+    assert.equal(hit(0) === hit(1), kind !== 'bow', kind);
+  }
+});
