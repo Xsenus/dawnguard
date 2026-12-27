@@ -235,10 +235,13 @@ test('all battle event names have cues except the individual segments of an audi
       'dwarf',
     ].map((kind) => ({ kind, v: 3 })),
   );
+  const impacts = new Set();
   for (let n = 1; n <= World.limit; n += 100) {
     b.level = World.stage(n);
     if (b.level.hazard) cue('hazard', b.level.hazard);
+    impacts.add(String(cue('land', { x: 0, radius: 0.2, source: null })));
   }
+  assert.equal(impacts.size, World.regions.length);
 });
 test('warning follows the clamped attack lane, range and attacker in a live Combat', async () => {
   const { sound, play, active } = await mixer();
@@ -490,7 +493,7 @@ test('ally shots and ranged warnings travel from their actual origin to the thre
   const u = { x: 0.8, y: 0.2, hp: 100 };
   for (const [origin, kind] of Object.entries({
     mage: 'chain',
-    eagle: 'pierce',
+    eagle: 'bounce',
     echo: 'prism',
     dwarf: 'blast',
     turret: 'blast',

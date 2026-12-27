@@ -1366,8 +1366,20 @@ const Sound = (() => {
       }
       case 'land': {
         const boss = v.source?.boss;
-        const archer = v.source?.type === 2;
-        const key = boss ? bossCue(b.level) : archer ? 'pierce' : v.source ? 'rift' : 'rock';
+        const archer = !boss && v.source?.type === 2;
+        let key, speed;
+        if (boss) {
+          key = bossCue(b.level);
+          speed = 1.18 * bossRate(b.level);
+        } else if (v.source) {
+          key = archer ? 'pierce' : 'rift';
+          speed = archer ? 1.31 : 0.92;
+        } else {
+          // Keep the warning universal. The strike carries the regional wave's timbre.
+          const chapter = b.level.chapter ?? 0;
+          key = chapter ? regionCue(chapter) : 'rock';
+          speed = 1.24 - chapter * 0.0016;
+        }
         const near = Math.abs(v.x - x) <= v.radius + 0.13;
         play(
           key,
@@ -1375,7 +1387,7 @@ const Sound = (() => {
           v.x,
           0.39,
           'land',
-          boss ? 1.18 * bossRate(b.level) : archer ? 1.31 : v.source ? 0.92 : 1.24,
+          speed,
           'fx',
           false,
           archer ? 0.24 : 0.48,

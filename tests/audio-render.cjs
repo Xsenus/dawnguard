@@ -24,7 +24,11 @@ async function main() {
       window.Paint = { media: (key) => (key === 'audio/realm.mp3' ? 'data:audio/mpeg;base64,' + bank : '') };
     }, bank);
     await page.addScriptTag({ path: require.resolve('../src/world') });
-    const { auditions, samples: results } = await page.evaluate(
+    const {
+      auditions,
+      samples: results,
+      nodes,
+    } = await page.evaluate(
       async (code) => {
         const rate = 24000;
         const save = World.fresh();
@@ -43,6 +47,42 @@ async function main() {
         // contours, impact materials and the directional control selector.
         const auditions = samples.length;
         const b = { x: 0, level: World.stage(World.limit), base: 6.6 };
+        for (const [action, items] of [
+          ['equipHero', World.heroes],
+          ['equipWeapon', World.weapons],
+          ['movement', [0, 1, 2]],
+        ])
+          for (const id of items.keys())
+            samples.push({ name: action + '-' + id, fire: () => sound.ui(action, id) });
+        for (const origin of ['mage', 'eagle', 'echo', 'dwarf', 'turret']) {
+          const shots = [{ startX: -0.9, u: { x: 0.9 } }];
+          samples.push({ name: 'ally-' + origin, fire: () => sound.battle('ally', origin, { ...b, shots }) });
+        }
+        for (let n = 1; n <= World.limit; n += 100) {
+          const level = World.stage(n);
+          samples.push({
+            name: 'terrain-' + level.chapter,
+            fire: () => sound.battle('land', { x: 0, radius: 0.3, source: null }, { ...b, level }),
+          });
+        }
+        for (const type of [2, 3]) {
+          const a = { source: { type, x: -0.8 }, x: 0.85, radius: 0.25 };
+          for (const k of ['warn', 'land'])
+            samples.push({
+              name: k + '-' + type,
+              fire: () => sound.battle(k, a, { ...b, x: 0.85, threats: [a] }),
+            });
+        }
+        for (const [k, attr] of [
+          ['plate', { plates: 1 }],
+          ['plate', { plates: 0 }],
+          ['block', { dome: 1 }],
+          ['block', { dome: 0 }],
+          ['hurt', { hp: 11, maxHP: 100 }],
+          ['hurt', { hp: 91, maxHP: 100 }],
+        ]) {
+          samples.push({ name: k + '-' + samples.length, fire: () => sound.battle(k, 1, { ...b, ...attr }) });
+        }
         for (const [type, [name]] of World.troops.entries()) {
           const u = { type, x: 0, hp: 100 };
           samples.push({ name, fire: () => sound.battle('death', u, b) });
@@ -103,6 +143,14 @@ async function main() {
         const stride = 2.4,
           offset = 0.2;
         const ctx = new OfflineAudioContext(2, Math.ceil((samples.length * stride + 1) * rate), rate);
+        const nodes = { createGain: 0, createStereoPanner: 0, createBufferSource: 0 };
+        for (const key of Object.keys(nodes)) {
+          const create = ctx[key].bind(ctx);
+          ctx[key] = () => {
+            nodes[key]++;
+            return create();
+          };
+        }
         const resume = ctx.resume.bind(ctx);
         window.AudioContext = class {
           constructor() {
@@ -130,19 +178,31 @@ async function main() {
           let l = 0,
             r = 0,
             onset = 0,
+            biasStart = 0,
+            biasEnd = 0,
             peak = 0;
           for (let i = start; i < start + rate * 2.2; i++) {
             l += left[i] ** 2;
             r += right[i] ** 2;
             if (i - start < 0.18 * rate) onset += left[i] ** 2;
+            if (i - start < 0.12 * rate) biasStart += left[i] ** 2 - right[i] ** 2;
+            if (i - start > 0.24 * rate) biasEnd += right[i] ** 2 - left[i] ** 2;
             peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
           }
-          return { name, l, r, peak, onset: Math.sqrt(onset / (rate * 0.18)) };
+          return { name, l, r, peak, biasStart, biasEnd, onset: Math.sqrt(onset / (rate * 0.18)) };
         };
-        return { auditions, samples: samples.map(measure) };
+        return { auditions, samples: samples.map(measure), nodes };
       },
       fs.readFileSync(require.resolve('../src/sound'), 'utf8'),
     );
+    console.log(nodes);
+    assert.ok(nodes.createGain < nodes.createBufferSource / 10 && nodes.createStereoPanner < 22);
+    for (const cue of results.filter((s) => s.name.startsWith('ally-') || s.name.startsWith('warn-'))) {
+      assert.ok(
+        cue.biasStart > 0 && cue.biasEnd > 0,
+        cue.name + ' stereo motion ' + cue.biasStart + ' ' + cue.biasEnd,
+      );
+    }
     const [muted, left, right] = results.splice(-3);
     assert.equal(muted.peak, 0);
     assert.ok(left.l > left.r * 2 && right.r > right.l * 2);
