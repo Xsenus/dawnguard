@@ -3582,26 +3582,31 @@ const World = (() => {
   // An expedition borrows what a player can afford with guaranteed first-win
   // gold only. No account purchases, random drops or retries enter this table.
   const loans = [[0, 0, 0, 0, 0]];
-  let balance = 0;
+  const loanWeights = [2, 1.3, 1.1, 1.25, 1];
+  let balance = 0,
+    maxed = false;
   function expedition(n, version = 29) {
-    while (loans.length < n) {
+    if (!Number.isInteger(n) || n < 1 || n > limit) throw RangeError('1…' + limit);
+    // Once every upgrade is maxed, no future reward can change the loan.
+    // Avoid allocating an identical kit and building a stage for every later level.
+    while (!maxed && loans.length < n) {
       const prev = loans.length;
-      const levels = loans[prev - 1].slice(),
-        weights = [2, 1.3, 1.1, 1.25, 1];
-      balance += stage(prev).gold;
+      const levels = loans[prev - 1].slice();
+      balance += stageGold(prev);
       for (;;) {
         let choice = -1;
         for (let i = 0; i < levels.length; i++) {
           if (levels[i] >= upgrades[i][3] || cost(i, levels[i]) > balance) continue;
-          if (choice < 0 || levels[i] / weights[i] < levels[choice] / weights[choice]) choice = i;
+          if (choice < 0 || levels[i] / loanWeights[i] < levels[choice] / loanWeights[choice]) choice = i;
         }
         if (choice < 0) break;
         balance -= cost(choice, levels[choice]++);
       }
       loans.push(levels);
+      maxed = levels.every((value, i) => value === upgrades[i][3]);
     }
     return {
-      levels: loans[n - 1].slice(),
+      levels: loans[Math.min(n, loans.length) - 1].slice(),
       // Each replay generation adds four weapons to the initial twelve.
       weapon: weapons.findLastIndex((w, i) => w[1] <= n && i < 12 + version * 4),
     };
@@ -3626,11 +3631,14 @@ const World = (() => {
       return value / 4294967296;
     };
   }
+  const stageTier = (n) => (n % 100 === 0 ? 3 : n % 10 === 0 ? 2 : 1);
+  const stageGold = (n, tier = stageTier(n)) =>
+    60 + Math.floor(n * 0.68) + (tier === 3 ? 500 : tier === 2 ? 90 : 0);
   function stage(n) {
     if (!Number.isInteger(n) || n < 1 || n > limit) throw RangeError('1…' + limit);
     const chapter = Math.floor((n - 1) / 100),
       region = regions[chapter];
-    const tier = n % 100 === 0 ? 3 : n % 10 === 0 ? 2 : 1,
+    const tier = stageTier(n),
       mask = (Math.floor(n / 10) + chapter) % 4;
     const mode = n <= 3 ? 0 : (n * 5 + Math.floor(n / 8) + chapter) % modes.length;
     return {
@@ -3780,7 +3788,7 @@ const World = (() => {
       speed: 0.129 + n * 0.000054,
       bossHP: 470 + n * 11,
       hp: 8.6 + n * 0.103,
-      gold: 60 + Math.floor(n * 0.68) + [0, 0, 90, 500][tier],
+      gold: stageGold(n, tier),
       rank: Math.floor((n - 1) / 5) + 1,
     };
   }
