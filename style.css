@@ -326,6 +326,7 @@ h1 span + span {
     0 0 15px #f7d688;
 }
 .where {
+  min-height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3552,6 +3553,46 @@ body.low #modal {
   }
 }
 
+/* Keep the hint above a fully staffed squad and clear of the spell row. */
+@media (min-width: 801px) and (min-height: 551px) and (min-aspect-ratio: 6/5) {
+  #arena #hint {
+    bottom: max(100px, 3.2% + 70px);
+    max-width: min(58%, 640px);
+    width: max-content;
+    padding: 7px 18px;
+    white-space: normal;
+  }
+  #arena #squad {
+    max-width: calc(100% - var(--gap) - 4% - 315px);
+  }
+  #arena #squad span {
+    padding: 4px 6px;
+  }
+  #arena :is(#air, #tide) {
+    bottom: max(22%, 4.5% + clamp(66px, 7vw, 106px) + 18px);
+  }
+}
+/* On tablets, stack actions from the bottom inset, independent of screen height. */
+@media (min-width: 741px) and (max-aspect-ratio: 6/5),
+       (min-width: 741px) and (max-width: 800px) and (min-height: 551px) {
+  #arena {
+    --spell-base: calc(35px + var(--safe-bottom));
+    --spell-size: clamp(62px, 7vw, 84px);
+  }
+  #arena #cast {
+    right: max(22px, var(--safe-side));
+    width: var(--spell-size);
+    bottom: var(--spell-base);
+  }
+  #arena #wall,
+  #arena #dawn,
+  #arena:has(#wall:not([hidden])) #dawn {
+    bottom: calc(var(--spell-base) + var(--spell-size) + 34px);
+  }
+  #arena :is(#tide, #air) {
+    bottom: calc(var(--spell-base) + var(--spell-size) + 102px);
+  }
+}
 /* Separate rows for temporary actions and permanent spells. The labels under
    the rings need space too, including when a hero has a long skill name. */
 @media (max-width: 940px), (pointer: coarse) {

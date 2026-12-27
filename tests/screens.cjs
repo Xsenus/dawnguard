@@ -1,5 +1,5 @@
 'use strict';
-// Local mobile layout audit. The server, profiles and demo shop live in memory.
+// Local mobile, tablet and desktop layout audit. The server, profiles and demo shop live in memory.
 // Set SCREENSHOTS to save screenshots for each viewport.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -104,10 +104,12 @@ function layout(insets) {
 
 async function audit(browser, origin, width, height, errors) {
   const label = width + 'x' + height;
+  const touch = width <= 1024;
+  const press = (locator) => (touch ? locator.tap() : locator.click());
   const page = await browser.newPage({
     viewport: { width, height },
-    hasTouch: true,
-    isMobile: true,
+    hasTouch: touch,
+    isMobile: touch,
     reducedMotion: 'reduce',
   });
   page.setDefaultTimeout(15000);
@@ -140,7 +142,7 @@ async function audit(browser, origin, width, height, errors) {
     const target = (await page.isVisible('#paper')) ? '#paper' : '#game';
     const selector =
       target + ' [data-act="' + act + '"]' + (id === undefined ? '' : '[data-id="' + id + '"]') + ':visible';
-    await page.locator(selector).first().tap();
+    await press(page.locator(selector).first());
   };
   const wait = (selector) => page.waitForSelector(selector, { state: 'attached' });
   const inView = async (selector) => {
@@ -181,7 +183,7 @@ async function audit(browser, origin, width, height, errors) {
         const parts = page.locator('.lessons summary');
         assert.equal(await parts.count(), 7);
         for (let i = 0; i < 7; i++) {
-          await parts.nth(i).tap();
+          await press(parts.nth(i));
           assert.equal(await page.locator('.lessons details[open]').count(), 1);
           await capture('guide-' + i);
         }
@@ -191,7 +193,7 @@ async function audit(browser, origin, width, height, errors) {
           await page.textContent('#paper .version'),
           'Версия ' + require('../package.json').version,
         );
-        await page.locator('[data-key="shake"]').tap();
+        await press(page.locator('[data-key="shake"]'));
         await capture('settings-no-shake');
       }
       if (act === 'map') {
@@ -205,19 +207,19 @@ async function audit(browser, origin, width, height, errors) {
         await inView('#paper [data-act="start"]');
       }
       if (act === 'ranks') {
-        await page.locator('#paper summary').tap();
+        await press(page.locator('#paper summary'));
         await capture('scoring');
         await view('board', 'leaderboard', '.sort .selected');
       }
       if (act === 'forge') await view('treasury');
       if (act === 'heroes' || act === 'weapons') {
-        await page.locator('.collection button').last().tap();
+        await press(page.locator('.collection button').last());
         await capture(act + '-last');
         await click('kitBack');
         await inView('.collection .chosen');
         await view('kitFilter', act + '-available', null, 1);
         await view('kitFilter', act + '-new', null, 2);
-        await page.locator('.collection button').last().tap();
+        await press(page.locator('.collection button').last());
         await capture(act + '-info');
         await inView('#effectTier');
         await page.locator('#effectTier').selectOption({ index: 3 });
@@ -239,7 +241,7 @@ async function audit(browser, origin, width, height, errors) {
         await tick(26);
         await wait('#air:not([hidden])');
         await capture('airship');
-        await page.tap('#air');
+        await press(page.locator('#air'));
         await tick(2);
         await wait('#air[hidden]');
         await capture('airshot');
@@ -276,7 +278,7 @@ async function audit(browser, origin, width, height, errors) {
       }
       await capture(name);
       if (id !== 15) {
-        await page.tap('#tide');
+        await press(page.locator('#tide'));
         await tick(2);
         await wait('#tide[hidden]');
       }
@@ -405,6 +407,14 @@ async function main() {
       [568, 320],
     ];
     await Promise.all(phones.map(([w, h]) => audit(browser, origin, w, h, errors)));
+    // Separate batches avoid holding more than four games in memory.
+    const larger = [
+      [768, 1024],
+      [1024, 768],
+      [1366, 768],
+      [1280, 720],
+    ];
+    await Promise.all(larger.map(([w, h]) => audit(browser, origin, w, h, errors)));
     assert.equal(errors.length, 0, errors.join('\n'));
   } finally {
     await browser?.close();
