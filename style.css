@@ -2978,7 +2978,7 @@ body.low #modal {
   }
   #arena.duel:has(#dawn:not([hidden])) #hint {
     top: auto;
-    bottom: 30%;
+    bottom: max(30%, var(--hud-bottom) + 175px);
   }
 }
 #dawn.twin:not(.interrupt) {
@@ -3500,6 +3500,26 @@ body.low #modal {
     font-size: 34px;
   }
 }
+@media (max-height: 550px) and (max-width: 499px) {
+  #paper:is([data-screen='results'], [data-screen='training']) .column {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  #paper:is([data-screen='results'], [data-screen='training']) .column > :is(.primary, #nextAd),
+  #paper[data-screen='results'] .column:has([data-act='advance']) > [data-act='home'] {
+    grid-column: 1 / -1;
+  }
+  #paper:is([data-screen='results'], [data-screen='training']) .column .action {
+    min-width: 0;
+    min-height: 42px;
+    padding: 5px 4px;
+    font-size: 14px;
+  }
+  #paper:is([data-screen='results'], [data-screen='training']) h2 {
+    padding: 0;
+    font-size: 25px;
+  }
+}
 @media (max-height: 550px) and (min-width: 500px) {
   #paper:is([data-screen='pause'], [data-screen='training'], [data-screen='results']) {
     width: min(660px, 100%);
@@ -3897,6 +3917,27 @@ body.low #modal {
   .effect-choice label {
     gap: 4px;
     font-size: 13px;
+  }
+}
+
+/* Keep five-digit stages on one line on the cover display of a foldable. */
+@media (max-width: 310px) and (orientation: portrait) {
+  #arena #vitals {
+    gap: 4px;
+    padding-right: 3px;
+  }
+  #arena #vitals .face {
+    width: 28px;
+  }
+  #arena #vitals .bar {
+    width: 54px;
+  }
+  #arena #battleInfo {
+    left: 100px;
+    right: 48px;
+  }
+  #arena #titleLevel {
+    font-size: 15px;
   }
 }
 

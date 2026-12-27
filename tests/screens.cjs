@@ -115,6 +115,7 @@ const safeAreas = {
   '375x812': { top: 44, bottom: 34 },
   '412x915': { top: 36, bottom: 24 },
   '640x360': { left: 24, right: 48, bottom: 16 },
+  '740x360': { left: 24, right: 24, bottom: 16 },
   '812x375': { left: 44, right: 44, bottom: 21 },
   '896x414': { left: 44, right: 44, bottom: 21 },
   '800x600': { left: 16, right: 16, bottom: 20 },
@@ -457,6 +458,10 @@ async function main() {
         process.env.CHROMIUM || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
     });
     const displays = [
+      [280, 653],
+      [320, 480],
+      [667, 320],
+      [740, 360],
       [320, 568],
       [375, 812],
       [812, 375],
