@@ -3315,6 +3315,14 @@ const World = (() => {
     ['Латы героя', '+8 к здоровью', 7, 45, 65, 58],
     ['Древняя магия', '−0,4 с. ожидания умения', 10, 10, 250, 180],
   ];
+  // Presentation only. Use the actual attack multiplier (including expedition gear)
+  // so an audition and the corresponding battle use the same visual and audio tier.
+  function effectTier(n, base) {
+    if (n >= 10501 || base >= 1 + 70 * 0.07) return 3;
+    if (n >= 6301 || base >= 1 + 45 * 0.07) return 2;
+    if (n >= 2101 || base >= 1 + 20 * 0.07) return 1;
+    return 0;
+  }
   const limit = regions.length * 100;
   // Bound one full record, one expedition and one medal per stage plus the profile.
   const saveBytes = 4096 + limit * 52;
@@ -4117,6 +4125,7 @@ const World = (() => {
     weapons,
     relics,
     upgrades,
+    effectTier,
     modes,
     cost,
     stage,
