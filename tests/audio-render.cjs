@@ -85,6 +85,20 @@ async function main() {
         }
         for (const [name, prepare] of [
           [
+            'beacon',
+            (m) => {
+              m.beacon = { x: 0.73, life: 2 };
+            },
+          ],
+          [
+            'broadside',
+            (m) => {
+              m.startDrill();
+              m.flight(0);
+              m.flight(1.48);
+            },
+          ],
+          [
             'drum',
             (m) => {
               m.drumLife = 1;
@@ -161,6 +175,19 @@ async function main() {
             fire: () => sound.battle('shot', 'bow', { ...b, x: -0.51, gate }),
           });
         }
+        for (const boost of [1, 2, 5, 16]) {
+          samples.push({
+            name: 'hitPower-' + boost,
+            fire: () =>
+              sound.battle('impact', { u: { type: 0, hp: 100, x: 0 }, p: { kind: 'starwheel', boost } }, b),
+          });
+        }
+        for (const count of [1, 3, 7, 100]) {
+          for (const origin of ['mage', 'eagle', 'dwarf']) {
+            const m = { ...b, [origin]: count, shots: [{ startX: -0.1, u: { x: 0.11 }, max: 0.08 }] };
+            samples.push({ name: 'close-' + origin + count, fire: () => sound.battle('ally', origin, m) });
+          }
+        }
         for (const [hp, open, reserve] of [
           [100, 1, 1],
           [90, 0, 1],
@@ -206,6 +233,8 @@ async function main() {
           samples.push({ name: k + '-' + samples.length, fire: () => sound.battle(k, 1, { ...b, ...attr }) });
         }
         for (const [key, stages] of [
+          ['signal', [-0.73, 0.73]],
+          ['arrival', [0]],
           ['airStrike', [0, 1, 10]],
           ['cargo', [3, 6, 9]],
           ['paper', [1, 2]],
@@ -368,6 +397,8 @@ async function main() {
       'inspectSeal-',
       'engraving-',
       'power-',
+      'hitPower-',
+      'close-',
       'armour-',
       'hint-',
       'spell-',

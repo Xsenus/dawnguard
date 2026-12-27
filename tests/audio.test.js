@@ -28,7 +28,8 @@ async function mixer(initial = 'army', beforeDecode, network = {}) {
       this.initial = v;
       this.value = v;
     },
-    linearRampToValueAtTime(v) {
+    linearRampToValueAtTime(v, end) {
+      this.end = end;
       this.value = v;
     },
   });
@@ -1052,7 +1053,7 @@ test('impact follows the launched charge across gear changes and pool reuse, exc
   assert.deepEqual(hit(1), hit(5));
 });
 test('reinforcements change the sweep without extra voices or arriving after a close hit', async () => {
-  const { sound, save, active, sources, play } = await mixer();
+  const { sound, save, active, sources, play, clock } = await mixer();
   const b = new Battle(1, save, (k, v) => sound.battle(k, v, b));
   for (const [origin, kind] of [
     ['mage', 'chain'],
@@ -1067,7 +1068,7 @@ test('reinforcements change the sweep without extra voices or arriving after a c
       assert.ok(cue[1] < rate);
       rate = cue[1];
       const shot = sources.at(-1);
-      assert.ok(shot.delay + (0.74 * cue[2]) / rate <= b.shots.at(-1).max + 1e-8);
+      assert.ok(Math.abs(shot.out.out.pan.end - clock.currentTime - b.shots.at(-1).max) < 1e-8);
       assert.ok(shot.startPan < 0 && shot.pan > 0);
     }
   }

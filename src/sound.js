@@ -458,6 +458,7 @@ const Sound = (() => {
     delay = 0,
     bend = 0,
     destination = pan,
+    travel = Infinity,
   ) {
     if (
       muted ||
@@ -476,7 +477,21 @@ const Sound = (() => {
           token = ++pending;
         decoding.then(() => {
           if (token === pending && decoded && performance.now() - time < 430)
-            play(key, level, pan, cooldown, lane, rate, group, priority, limit, delay, bend, destination);
+            play(
+              key,
+              level,
+              pan,
+              cooldown,
+              lane,
+              rate,
+              group,
+              priority,
+              limit,
+              delay,
+              bend,
+              destination,
+              travel,
+            );
         });
       }
       return;
@@ -532,7 +547,7 @@ const Sound = (() => {
       pos.pan.value = stereo(pan);
       if (pan !== destination && pos.pan.linearRampToValueAtTime) {
         pos.pan.setValueAtTime(stereo(pan), start);
-        pos.pan.linearRampToValueAtTime(stereo(destination), start + seconds * 0.74);
+        pos.pan.linearRampToValueAtTime(stereo(destination), start + Math.min(seconds * 0.74, travel));
       }
       gain.connect(pos);
       pos.connect(groups[group]);
@@ -939,7 +954,8 @@ const Sound = (() => {
     const size = origin === 'echo' || origin === 'turret' ? 1 : Math.max(1, b[origin] || 1);
     const mass = 1 - 1 / Math.sqrt(size);
     const stagger = p?.max ? Math.min(delay, p.max * 0.22) : delay;
-    const length = Math.min(0.3 + t * 0.026, p?.max ? (p.max - stagger) / 0.74 : Infinity);
+    // Align the panner, leaving the full attack audible on very short flights.
+    const travel = p?.max ? p.max - stagger : Infinity;
     // Two turret mounts fire simultaneously. Let the first carry the
     // salvo and share its cooldown with the second, independent of dwarves.
     play(
@@ -951,10 +967,11 @@ const Sound = (() => {
       speed * weight(b, t) * (1 - 0.24 * mass),
       'fx',
       false,
-      length,
+      0.3 + t * 0.026,
       stagger,
       bend * (1 + t * 0.14 + 0.8 * mass),
       target,
+      travel,
     );
   }
   // Combat.charge runs immediately before the shot. Each side charges
