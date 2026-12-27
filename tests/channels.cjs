@@ -202,7 +202,9 @@ async function test(browser, channel, payments = false, offline = false, recover
   console.log(channel, payments ? 'purchase + restore' : '', offline ? 'quota' : '', 'passed');
 }
 (async () => {
-  const browser = await chromium.launch({executablePath:process.env.CHROMIUM});
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
+  });
   try {
     await test(browser,'yandex',true,false,true);
     await test(browser,'yandex',true);

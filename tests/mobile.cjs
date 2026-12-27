@@ -6,8 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { createServer } = require('../server');
+const http = require('node:http');
 const channel = process.argv[2];
-if (channel && !['xsenplay', 'rustore'].includes(channel)) throw Error('Use xsenplay or rustore');
+const portable = channel === 'portable';
+if (channel && !portable && !['xsenplay', 'rustore'].includes(channel))
+  throw Error('Use xsenplay, rustore or portable');
 async function run(browser, url, width, height) {
   const page = await browser.newPage({
     viewport: { width, height },
@@ -15,7 +18,7 @@ async function run(browser, url, width, height) {
     isMobile: true,
     deviceScaleFactor: 2,
   });
-  page.setDefaultTimeout(5000);
+  page.setDefaultTimeout(portable ? 15000 : 5000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   // Drive the game clock and inspect the same replay that the normal pause saves.
@@ -48,7 +51,14 @@ async function run(browser, url, width, height) {
     const data = await page.evaluate((name) => localStorage.getItem(name), key);
     return JSON.parse(data);
   };
-  if (channel) {
+  if (portable) {
+    // Grant the document a storage origin, while denying every external resource.
+    await page.route('**/*', (route) => {
+      if (route.request().url() === url + '/' && route.request().isNavigationRequest()) return route.continue();
+      errors.push('Portable game requested ' + route.request().url().slice(0, 100));
+      return route.abort();
+    });
+  } else if (channel) {
     // Serve the unmodified public channel package in isolation, no external SDK.
     await page.route('**/*', (route) => {
       const { pathname, origin } = new URL(route.request().url());
@@ -59,6 +69,11 @@ async function run(browser, url, width, height) {
     });
   }
   await page.goto(url);
+  assert.equal(
+    await page.locator('meta[name=application-version]').getAttribute('content'),
+    require('../package.json').version,
+    'build version',
+  );
   await page.tap('[data-act=start]');
   await page.waitForSelector('#arena:not([hidden])');
   await advance(50);
@@ -119,6 +134,12 @@ async function run(browser, url, width, height) {
   await page.tap('#paper [data-act=home]');
   assert.ok(await page.isVisible('#home'));
   assert.ok((await checkpoint()).steps >= run.steps);
+  if (portable) {
+    const saved = await checkpoint();
+    await page.reload();
+    await page.getByRole('button', { name: 'Продолжить', exact: true }).waitFor();
+    assert.deepEqual(await checkpoint(), saved);
+  }
   await page.tap('[data-act=start]');
   await page.waitForSelector('#arena:not([hidden])');
   await advance(2);
@@ -129,7 +150,13 @@ async function run(browser, url, width, height) {
   await page.close();
 }
 async function main() {
-  const server = createServer({ file: ':memory:', origin: '', env: {} });
+  const server = portable
+    ? http.createServer((req, res) => {
+        if (req.url !== '/') return res.writeHead(404).end();
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        fs.createReadStream(path.resolve(__dirname, '../dist/Dawn.html')).pipe(res);
+      })
+    : createServer({ file: ':memory:', origin: '', env: {} });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   let browser;
   try {
