@@ -125,6 +125,43 @@ async function main() {
         for (const n of report.poses) assert.ok(reducedMotion === 'reduce' ? n === 1 : n >= 4);
       }
     }
+    // Check the actual canvas positions at the last instant before collection.
+    // Include the seal underneath the panel, not just the two text lines.
+    for (const [width, height] of [[390, 844], [653, 280], [280, 653], [720, 720], [1366, 768]]) {
+      await page.setViewportSize({ width, height });
+      const gap = await page.evaluate(async () => {
+        Paint.quality('high');
+        Paint.clear();
+        const save = World.fresh();
+        await Paint.prepare(1, save);
+        const b = new Battle(1, save);
+        b.units.length = 0;
+        b.x = b.target = -0.5;
+        b.seals = 1;
+        b.gate = { y: 0.78499, options: [{ kind: 'add', v: 4, charge: 0 }, { kind: 'eagle', v: 2 }] };
+        const ctx = document.querySelector('#field').getContext('2d');
+        const blit = ctx.drawImage;
+        let edge, top;
+        ctx.drawImage = function (src, x, y, ...rest) {
+          const tr = this.getTransform();
+          // Panels use a local origin at their bottom edge. The squad tag
+          // is an offscreen canvas with a single digit and three pixels of padding.
+          if (src.width === 568 && src.height === 192) edge = tr.f / tr.d;
+          const w = rest[0] ?? src.width, h = rest[1] ?? src.height;
+          const font = Math.max(14, Math.min(24, Math.min(innerWidth * 0.134, innerHeight * 0.094) * 0.26));
+          if (rest.length <= 2 && Math.abs(w - 25 - font * 0.7) <= 1 && Math.abs(h - 6 - font * 1.4) <= 1)
+            top = y;
+          return blit.call(this, src, x, y, ...rest);
+        };
+        try {
+          Paint.paint(b, 0);
+          return top - edge;
+        } finally {
+          delete ctx.drawImage;
+        }
+      });
+      assert.ok(gap >= 12, 'Gate and squad count at ' + width + '×' + height + ': gap ' + gap);
+    }
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

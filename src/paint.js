@@ -955,10 +955,17 @@ const Paint = (() => {
     c.drawImage(stamp, x - d * 1.167, y - d / 2, d * 2.334, d);
   }
   const gateArt = new WeakMap();
+  const squadDepth = 0.836;
+  const squadLabelY = () => screenY(squadDepth) - unit * 1.46;
+  const squadLabelSize = () => World.clamp(unit * 0.26, 14, 24);
   function gate(g, b, tier) {
     // Keep both choices readable below the HUD from the moment the gate appears.
     const start = Math.min(0.35, Math.max(0.22, 145 / H));
-    const depth = start + ((g.y - 0.035) * (0.785 - start)) / 0.75;
+    // Stop the moving artwork above the squad count. Even the diamond on
+    // a precision gate needs clearance. Keep the simulation's arrival time.
+    const bottom = squadLabelY() - squadLabelSize() * 0.7 - 17;
+    const finish = Math.min(0.785, bottom / H);
+    const depth = start + ((g.y - 0.035) * (finish - start)) / 0.75;
     const y = screenY(depth),
       r = half(depth),
       u = Math.max(40, unit * scale(depth)),
@@ -1681,7 +1688,7 @@ const Paint = (() => {
     c.globalAlpha = 1;
   }
   function friends(b, tier) {
-    const y = 0.836,
+    const y = squadDepth,
       x = screenX(b.x, y),
       sy = screenY(y),
       s = unit;
@@ -1843,8 +1850,8 @@ const Paint = (() => {
     }
     const total = b.followers + 1 + b.mage + b.eagle + b.dwarf + b.guard;
     const label = total >= 1000000 ? World.squadSize(total) : String(total);
-    const f = clampSize(s * 0.26, 14, 24);
-    const ty = sy - s * 1.46;
+    const f = squadLabelSize();
+    const ty = squadLabelY();
     const tw = label.length * f * 0.7 + 19;
     const labelX = World.clamp(x, tw / 2 + 4, W - tw / 2 - 4);
     // The squad number changes only on a pickup or a hit. Rasterise its type and border together.
@@ -1882,7 +1889,6 @@ const Paint = (() => {
   let tagSize = 0,
     lastLabel = '';
   document.fonts?.ready.then(() => (lastLabel = ''));
-  const clampSize = World.clamp;
   // The target stays centred on the collision point. Bake a few poses on
   // demand, including the painted sprite, so even six drops need just six blits.
   const loot = {
