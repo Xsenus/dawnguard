@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-const previous = execFileSync('git', ['show', 'v1.31.0:src/paint.js']);
+const previous = execFileSync('git', ['show', 'e104ae3:src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -17,7 +17,7 @@ const server = createServer({ file: ':memory:', origin: '' });
   });
   const reports = {};
   const errors = [];
-  console.log('Mobile Canvas 390 × 844, DPR 2, v1.31.0 and current');
+  console.log('Mobile Canvas 390 × 844, DPR 2, 1.32.0 (e104ae3) and current');
   for (const i of [0, 1, 1, 0, 0, 1]) {
     const p = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -58,7 +58,27 @@ const server = createServer({ file: ':memory:', origin: '' });
       }));
       b.gate = null;
       const out = {};
-      for (const kind of ['idle', 'loot', 'chain', 'bow', 'halo', 'dense']) {
+      for (const kind of [
+        'idle',
+        'loot',
+        'chain',
+        'bow',
+        'halo',
+        'dense',
+        'warnings',
+        'hits-4',
+        'hits-128',
+      ]) {
+        Paint.clear();
+        b.threats = [];
+        if (kind === 'warnings') {
+          for (let k = 0; k < 6; k++) b.warn((k - 2.5) * 0.29, 0.17, 1.3, 1, null);
+        }
+        const count = kind.startsWith('hits-') ? Number(kind.slice(5)) : 0;
+        const hits = Array.from({ length: count }, (_, i) => {
+          const w = World.weapons[(i % 4) + 3];
+          return { u: b.units[i % 45], p: { kind: w[6], color: w[5] } };
+        });
         b.drops =
           kind === 'loot'
             ? ['coin', 'heal', 'mage', 'eagle', 'guard', 'dwarf'].map((kind, i) => ({
@@ -69,7 +89,14 @@ const server = createServer({ file: ':memory:', origin: '' });
             : [];
         b.weapon = kind === 'chain' ? 5 : kind === 'bow' ? 0 : 14;
         b.shots = Array.from(
-          { length: kind === 'dense' ? 84 : kind === 'idle' || kind === 'loot' ? 0 : 12 },
+          {
+            length:
+              kind === 'dense'
+                ? 84
+                : kind === 'idle' || kind === 'loot' || count || kind === 'warnings'
+                  ? 0
+                  : 12,
+          },
           (_, i) => ({
             life: kind === 'dense' ? ((i % 7) + 1) * 0.074 : 0.49,
             max: 1,
@@ -82,31 +109,42 @@ const server = createServer({ file: ':memory:', origin: '' });
           }),
         );
         let draws = 0,
+          ops = 0,
           samples = [];
-        const blit = ctx.drawImage;
-        ctx.drawImage = function (...args) {
-          draws++;
-          return blit.apply(this, args);
+        const step = (k) => {
+          b.time += 1 / 60;
+          if (k % 10 === 0 && b.shots.length) Paint.fx('shot', World.weapons[b.weapon][6], b, false);
+          for (const packet of hits) Paint.fx('impact', packet, b, false);
+          for (const a of b.threats) a.life = 1.3 - (k % 32) / 32;
+          Paint.paint(b, 1 / 60);
         };
-        Paint.paint(b, 1 / 60);
-        delete ctx.drawImage;
+        // Include lingering impacts and warm up reusable textures.
+        for (let i = 0; i < 32; i++) step(i);
+        const methods = ['drawImage', 'stroke', 'fill', 'fillRect'];
+        for (const key of methods) {
+          const original = ctx[key];
+          ctx[key] = function (...args) {
+            ops++;
+            if (key === 'drawImage') draws++;
+            return original.apply(this, args);
+          };
+        }
+        step(1);
+        for (const key of methods) delete ctx[key];
         for (let j = 0; j < 9; j++) {
           const t = performance.now();
-          for (let k = 0; k < 32; k++) {
-            b.time += 1 / 60;
-            if (k % 10 === 0 && b.shots.length) Paint.fx('shot', World.weapons[b.weapon][6], b, false);
-            Paint.paint(b, 1 / 60);
-          }
+          for (let k = 0; k < 32; k++) step(k);
           ctx.getImageData(0, 0, 1, 1);
           if (j > 2) samples.push((performance.now() - t) / 32);
         }
-        out[kind] = { draws, samples };
+        out[kind] = { draws, ops, samples };
       }
       return out;
     });
     for (const [k, v] of Object.entries(report)) {
-      const r = (reports[k] ??= { samples: [[], []], draws: [0, 0] });
+      const r = (reports[k] ??= { samples: [[], []], draws: [0, 0], ops: [0, 0] });
       r.draws[i] = v.draws;
+      r.ops[i] = v.ops;
       r.samples[i].push(...v.samples);
     }
     await p.close();
@@ -116,6 +154,8 @@ const server = createServer({ file: ':memory:', origin: '' });
       k,
       'draws',
       v.draws,
+      'ops',
+      v.ops,
       'ms per frame',
       v.samples.map((s) => {
         s.sort((a, b) => a - b);
@@ -124,6 +164,9 @@ const server = createServer({ file: ':memory:', origin: '' });
     );
   assert.deepEqual(errors, []);
   assert.ok(reports.dense.draws[1] <= reports.idle.draws[1] + 85);
+  assert.ok(reports.chain.ops[1] < reports.chain.ops[0], 'Batch charged spell tips');
+  assert.ok(reports.warnings.ops[1] < reports.warnings.ops[0], 'Pre-render the hazard rim');
+  assert.ok(reports['hits-128'].ops[1] < reports['hits-128'].ops[0] / 2, 'Bound repeated impacts');
   await browser.close();
   server.close();
 })().catch((err) => {
