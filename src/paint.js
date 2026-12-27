@@ -1385,6 +1385,181 @@ const Paint = (() => {
     }
     c.drawImage(gear.spark, dx - d / 2, dy - d / 2, d, d);
   }
+  const lordTints = [
+    '#7df255',
+    '#ff5544',
+    '#ffbf40',
+    '#459bfa',
+    '#49fbc6',
+    '#bd5bff',
+    '#ff4e13',
+    '#ffec7a',
+    '#ff8330',
+    '#56cfff',
+    '#45ff9a',
+    '#db4aff',
+    '#ffa11b',
+    '#46faff',
+    '#ff1c5e',
+    '#506dff',
+    '#11fada',
+    '#ffd285',
+    '#c967ff',
+    '#ff421a',
+    '#83ff83',
+    '#ffbf3d',
+    '#ff4e12',
+    '#61c5ff',
+    '#29f9fa',
+    '#ffb322',
+    '#ee65ff',
+    '#a3ff88',
+    '#ffe457',
+    '#9bffb5',
+    '#ff5109',
+    '#95eaff',
+    '#b67cff',
+    '#ff4931',
+    '#74f5ff',
+    '#ffbf14',
+    '#39ffe6',
+    '#96ff33',
+    '#ff4532',
+    '#87b7ff',
+    '#d080ff',
+    '#ff9921',
+    '#10b8ff',
+    '#ff2d13',
+    '#1ee3ff',
+    '#1eff86',
+    '#ffb43d',
+    '#bf29ff',
+    '#1dffda',
+    '#ff340a',
+    '#c9ff55',
+    '#125cff',
+    '#ff4931',
+    '#ffbc29',
+    '#bc62ff',
+    '#31ffc2',
+    '#ffda7d',
+    '#55dfff',
+    '#ff4218',
+    '#9854ff',
+    '#38ffd2',
+    '#ffb42c',
+    '#ff308d',
+    '#399fff',
+    '#ccff5e',
+    '#ff922b',
+    '#ff58ff',
+    '#6bd9ff',
+    '#48fdd9',
+    '#ff6c24',
+    '#92eaff',
+    '#d788ff',
+    '#bdff50',
+    '#ff7a66',
+    '#aa70ff',
+    '#ffbf22',
+    '#5ce6ff',
+    '#ff381e',
+    '#d656ff',
+    '#ffb627',
+    '#ffb520',
+    '#72dbff',
+    '#ff184a',
+    '#22ffb4',
+    '#ff5f99',
+    '#ff9327',
+    '#9ffe40',
+    '#358eff',
+    '#39fff7',
+    '#377eff',
+    '#ff9e1d',
+    '#b565ff',
+    '#11fae7',
+    '#ff4505',
+    '#dc77ff',
+    '#ffc025',
+    '#00fdea',
+    '#36ef72',
+    '#b263fc',
+    '#ff4200',
+    '#ff6c09',
+    '#22ff86',
+    '#409bff',
+    '#ffbc24',
+    '#ff443b',
+    '#15ff9e',
+    '#bc55ff',
+    '#ffa914',
+    '#ff704e',
+    '#39ffa9',
+    '#a76dff',
+    '#ffe189',
+  ];
+  // Three bounded textures for the current duel. Bake shadow, light and
+  // crest together instead of switching blend modes for every boss frame.
+  let mantleLevel = 0;
+  const mantles = [];
+  function bossMantle(l, state) {
+    if (mantleLevel !== l.n) {
+      mantleLevel = l.n;
+      mantles.length = 0;
+    }
+    if (mantles[state]) return mantles[state];
+    const art = mantles[state] = document.createElement('canvas');
+    art.width = art.height = 384;
+    const q = art.getContext('2d');
+    const rage = state === 1;
+    const ice = state === 2;
+    const gem = ice ? '#66dcff' : rage ? '#ff4a26' :
+      l.tier < 3 ? '#ff7b5b' : lordTints[l.chapter - 14] || '#ffb547';
+    q.save();
+    q.translate(192, 312);
+    q.scale(1, 0.28);
+    q.globalAlpha = 0.94;
+    q.drawImage(haloTexture('#080710'), -126, -126, 252, 252);
+    q.restore();
+    q.translate(192, 188);
+    q.globalAlpha = ice || rage ? 0.61 : 0.38;
+    q.drawImage(haloTexture(gem), -188, -188, 376, 376);
+    q.globalAlpha = 1;
+    q.lineJoin = 'round';
+    const petals = 3 + l.tier + (l.bossSprite % 3);
+    const radius = 121 + l.tier * 5;
+    const ring = new Path2D();
+    ring.arc(0, 0, radius, -Math.PI * 0.87, -Math.PI * 0.13);
+    ring.moveTo(-radius - 6, 0);
+    ring.arc(0, 0, radius + 6, -Math.PI, -0.02);
+    q.strokeStyle = '#140c218c';
+    q.lineWidth = 5;
+    q.stroke(ring);
+    q.strokeStyle = gem;
+    q.lineWidth = 2;
+    q.stroke(ring);
+    const crystal = new Path2D(ice ? 'M0 -28 L8 0 L1 13 L-5 0 Z' :
+      rage ? 'M-8 9 L-12 -11 L-3 -5 L0 -23 L3 -5 L12 -11 L8 9 L0 17 Z' :
+        'M0 -17 L8 0 L0 13 L-8 0 Z');
+    const inner = new Path2D('M0 -11 L4 0 L0 7 L-4 0 Z');
+    for (let k = -petals; k <= petals; k++) {
+      q.save();
+      q.rotate(k * Math.PI * 0.48 / petals);
+      q.translate(0, -radius - 3);
+      if (k === 0) q.scale(1.38, 1.45);
+      else if (k % 2) q.scale(0.69, 0.69);
+      q.fillStyle = '#1c0c27';
+      q.strokeStyle = gem;
+      q.lineWidth = 3;
+      q.fill(crystal);
+      q.stroke(crystal);
+      q.fillStyle = ice ? '#edffff' : '#ffedb9';
+      q.fill(inner);
+      q.restore();
+    }
+    return art;
+  }
   function enemy(u, b, still) {
     const big = u.boss,
       l = b.level;
@@ -1415,147 +1590,49 @@ const Paint = (() => {
       if (u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
       return;
     }
+    if (big) {
+      // At late levels the next cooldown can be negative while the previous
+      // fan is resolving. Only telegraph a real, unblocked countdown.
+      let wind = !still && u.attack > 0 && u.attack < 0.55 && u.freeze <= 0
+        ? 1 - u.attack / 0.55 : 0;
+      if (wind && b.version >= 13) {
+        for (const a of b.threats) {
+          if (a.life > u.attack && (l.n > 11800 || !a.source || a.source === u)) {
+            wind = 0;
+            break;
+          }
+        }
+      }
+      const state = u.freeze > 0 ? 2 : u.hp < u.max * 0.48 ? 1 : 0;
+      const back = bossMantle(l, state);
+      const crest = wind * wind;
+      const span = s * (1.56 + crest * 0.19);
+      c.drawImage(back, x - span / 2, y - span * 0.8125, span, span);
+      if (u.dot > 0) light(x, y - s * 0.42, s * 0.66, '#ff6323');
+      if (u.frost > 0 && state !== 2) light(x, y - s * 0.45, s * 0.79, '#75e0ff');
+      const sheet = bossSheet(l);
+      if (still || state === 2) tile(sheet, idx, x, y, s);
+      else {
+        const pull = Math.sin(wind * Math.PI);
+        // Keep the feet planted while the upper body draws back before release.
+        c.save();
+        c.translate(x, y - elevation - recoil * 0.25);
+        c.rotate(Math.sin(phase * 0.4) * 0.025 + pull * (u.phase % 2 ? -0.07 : 0.07));
+        tile(sheet, idx, 0, 0, s * (1 + pull * 0.07));
+        c.restore();
+      }
+      if (!still && u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * 2.4);
+      return;
+    }
     shadowAt(x, y, s * 0.49, s * 0.145);
     if (aura & 1) light(x, y - s * 0.45, s * 0.79, '#75e0ff');
     if (aura & 2) light(x, y - s * 0.5, s * 0.66, '#ff6323');
-    if (big) {
-      const aura =
-        l.tier < 3
-          ? '#95000b'
-          : [
-              '#7df255',
-              '#ff5544',
-              '#ffbf40',
-              '#459bfa',
-              '#49fbc6',
-              '#bd5bff',
-              '#ff4e13',
-              '#ffec7a',
-              '#ff8330',
-              '#56cfff',
-              '#45ff9a',
-              '#db4aff',
-              '#ffa11b',
-              '#46faff',
-              '#ff1c5e',
-              '#506dff',
-              '#11fada',
-              '#ffd285',
-              '#c967ff',
-              '#ff421a',
-              '#83ff83',
-              '#ffbf3d',
-              '#ff4e12',
-              '#61c5ff',
-              '#29f9fa',
-              '#ffb322',
-              '#ee65ff',
-              '#a3ff88',
-              '#ffe457',
-              '#9bffb5',
-              '#ff5109',
-              '#95eaff',
-              '#b67cff',
-              '#ff4931',
-              '#74f5ff',
-              '#ffbf14',
-              '#39ffe6',
-              '#96ff33',
-              '#ff4532',
-              '#87b7ff',
-              '#d080ff',
-              '#ff9921',
-              '#10b8ff',
-              '#ff2d13',
-              '#1ee3ff',
-              '#1eff86',
-              '#ffb43d',
-              '#bf29ff',
-              '#1dffda',
-              '#ff340a',
-              '#c9ff55',
-              '#125cff',
-              '#ff4931',
-              '#ffbc29',
-              '#bc62ff',
-              '#31ffc2',
-              '#ffda7d',
-              '#55dfff',
-              '#ff4218',
-              '#9854ff',
-              '#38ffd2',
-              '#ffb42c',
-              '#ff308d',
-              '#399fff',
-              '#ccff5e',
-              '#ff922b',
-              '#ff58ff',
-              '#6bd9ff',
-              '#48fdd9',
-              '#ff6c24',
-              '#92eaff',
-              '#d788ff',
-              '#bdff50',
-              '#ff7a66',
-              '#aa70ff',
-              '#ffbf22',
-              '#5ce6ff',
-              '#ff381e',
-              '#d656ff',
-              '#ffb627',
-              '#ffb520',
-              '#72dbff',
-              '#ff184a',
-              '#22ffb4',
-              '#ff5f99',
-              '#ff9327',
-              '#9ffe40',
-              '#358eff',
-              '#39fff7',
-              '#377eff',
-              '#ff9e1d',
-              '#b565ff',
-              '#11fae7',
-              '#ff4505',
-              '#dc77ff',
-              '#ffc025',
-              '#00fdea',
-              '#36ef72',
-              '#b263fc',
-              '#ff4200',
-              '#ff6c09',
-              '#22ff86',
-              '#409bff',
-              '#ffbc24',
-              '#ff443b',
-              '#15ff9e',
-              '#bc55ff',
-              '#ffa914',
-              '#ff704e',
-              '#39ffa9',
-              '#a76dff',
-              '#ffe189',
-            ][l.chapter - 14] || '#ff7300';
-      light(x, y - s * 0.48, s * 0.78, aura, 0.52);
-    }
-    const sheet = big ? bossSheet(l) : 'horde';
-    if (big && !still) {
-      const winding = u.attack < 0.55 && u.freeze <= 0;
-      const wind = winding ? Math.sin((u.attack / 0.55) * Math.PI) : 0;
-      c.save();
-      c.translate(x, y - elevation - recoil * 0.25);
-      c.rotate(Math.sin(phase * 0.4) * 0.025 + wind * 0.065);
-      tile(sheet, idx, 0, 0, s * (1 + wind * 0.08));
-      c.restore();
-      if (winding) light(x, y - s * 0.48, s * 0.57, '#ff440d', wind * 0.26);
-    } else tile(sheet, idx, sx, foot, s);
-    if (!big) {
-      c.drawImage(equipment(idx), sx - s / 2, foot - s, s, s);
-      if (aura) c.drawImage(statusRim(aura), sx - 0.75 * s, foot - 1.25 * s, s * 1.5, s * 1.5);
-      if (b.units.length <= (economy ? 10 : 24) && u.freeze <= 0) windup(u, b, idx, sx, foot, s, still);
-    }
-    if (!still && u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * (big ? 2.4 : 9));
-    if (!big && u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
+    tile('horde', idx, sx, foot, s);
+    c.drawImage(equipment(idx), sx - s / 2, foot - s, s, s);
+    if (aura) c.drawImage(statusRim(aura), sx - 0.75 * s, foot - 1.25 * s, s * 1.5, s * 1.5);
+    if (b.units.length <= (economy ? 10 : 24) && u.freeze <= 0) windup(u, b, idx, sx, foot, s, still);
+    if (!still && u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * 9);
+    if (u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
   }
   // One strip of 64 health fractions. Keep the same depth order as the
   // unit so a far bar can never cover the face of a nearer enemy.
@@ -1583,7 +1660,7 @@ const Paint = (() => {
         }
       }
     }
-    const hp = Math.min(63, Math.max(1, Math.round((u.hp * 64) / u.max)));
+    const hp = Math.min(63, Math.max(1, Math.ceil((u.hp * 64) / u.max)));
     const width = Math.round(s * 0.68 * ratio) / ratio;
     c.drawImage(healthStrip, 0, hp * 16, 80, 16,
       Math.round((x - width / 2) * ratio) / ratio, Math.round((y - s * 1.09) * ratio) / ratio,
@@ -8618,46 +8695,70 @@ const Paint = (() => {
     c.drawImage(art, x - r, y - r * 0.48, r * 2, r * 1.125);
     c.globalAlpha = 1;
   }
-  // Bake both outlines and four notches once. Pulse or break the entire
-  // sight in one blit so it remains legible over a moving boss and barrier.
+  // Cache four ranks of the two aiming directions, lock and confirmed break.
+  // Bake the glyph into the sight to keep each state at one blit.
   const sights = [];
-  function bossTarget(b) {
+  function bossTarget(b, rank) {
     const boss = b.boss;
     const hit = b.shatter > 0;
     const ready = hit || Math.abs(boss.x - b.x) <= b.dawnWidth;
-    const id = Number(ready);
+    const aim = hit ? 3 : ready ? 2 : boss.x > b.x ? 1 : 0;
+    const id = aim * 4 + rank;
     let stamp = sights[id];
     if (!stamp) {
       stamp = sights[id] = document.createElement('canvas');
       stamp.width = stamp.height = 256;
       const q = stamp.getContext('2d');
       q.translate(128, 128);
-      const col = ready ? '#74ffe5' : '#ffd472';
+      const col = hit ? '#deffff' : ready ? '#74ffe5' : '#ffd472';
       if (ready) {
         q.globalAlpha = 0.23;
         q.drawImage(haloTexture(col), -80, -80, 160, 160);
         q.globalAlpha = 1;
       }
-      q.lineCap = 'round';
-      q.beginPath();
+      q.lineCap = q.lineJoin = 'round';
+      const mark = new Path2D();
       for (let i = 0; i < 4; i++) {
-        q.rotate(Math.PI / 2);
-        q.moveTo(100 * Math.cos(0.51), -100 * Math.sin(0.51));
-        q.arc(0, 0, 100, -0.51, 0.51);
-        q.moveTo(76, 0);
-        q.lineTo(116, 0);
+        const angle = i * Math.PI / 2;
+        const span = hit ? 0.29 : ready ? 0.6 : 0.44;
+        mark.moveTo(98 * Math.cos(angle - span), 98 * Math.sin(angle - span));
+        mark.arc(0, 0, 98, angle - span, angle + span);
+        const dx = Math.cos(angle), dy = Math.sin(angle);
+        mark.moveTo(78 * dx, 78 * dy);
+        mark.lineTo(114 * dx, 114 * dy);
+        for (let n = 0; n < rank; n++) {
+          const a = angle + (n === 2 ? 0.38 : n === 1 ? -0.21 : 0.21);
+          mark.moveTo(97 * Math.cos(a), 97 * Math.sin(a));
+          mark.lineTo(107 * Math.cos(a), 107 * Math.sin(a));
+        }
       }
-      q.strokeStyle = '#152234';
-      q.lineWidth = 15;
-      q.stroke();
+      if (hit) {
+        mark.moveTo(-30, 0);
+        mark.lineTo(-8, 24);
+        mark.lineTo(36, -22);
+      } else if (!ready) {
+        const dir = aim === 1 ? 1 : -1;
+        mark.moveTo(-dir * 12, -24);
+        mark.lineTo(dir * 15, 0);
+        mark.lineTo(-dir * 12, 24);
+      } else {
+        mark.moveTo(0, -17);
+        mark.lineTo(14, 0);
+        mark.lineTo(0, 17);
+        mark.lineTo(-14, 0);
+        mark.closePath();
+      }
+      q.strokeStyle = '#112030';
+      q.lineWidth = 13;
+      q.stroke(mark);
       q.strokeStyle = col;
-      q.lineWidth = 7;
-      q.stroke();
+      q.lineWidth = 6;
+      q.stroke(mark);
     }
     const r = unit * (0.57 + 0.1 * b.level.tier);
     const pulse = reduced.matches ? 1 : hit ? 2 - b.shatter : 1 + Math.sin(b.time * 6) * 0.04;
     const d = r * 1.28 * pulse;
-    const x = screenX(boss.x, boss.y), y = screenY(boss.y) - r * 1.28;
+    const x = screenX(boss.x, boss.y), y = hitY(boss);
     if (hit) c.globalAlpha = Math.min(1, b.shatter * 2);
     c.drawImage(stamp, x - d, y - d, 2 * d, 2 * d);
     c.globalAlpha = 1;
@@ -9304,7 +9405,7 @@ const Paint = (() => {
     if (b.boss?.hp > 0) enemy(b.boss, b, still);
     if (activeHits && b.boss) drawContacts(dt, still);
     if (defence && b.boss?.hp > 0) bossDefence(b, still);
-    if (b.boss?.hp > 0 && (b.shatter > 0 || (b.canDawn() && b.interruptWindow()))) bossTarget(b);
+    if (b.boss?.hp > 0 && (b.shatter > 0 || (b.canDawn() && b.interruptWindow()))) bossTarget(b, tier);
     friends(b, tier);
     if (strikeCount) drawStrikes(dt, still);
     if (b.thread || b.loopFlash > 0) dreamThread(b);
