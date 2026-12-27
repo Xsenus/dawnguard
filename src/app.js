@@ -2340,18 +2340,48 @@
     );
   }
   let collectionFilter = 0;
+  // Only for the collection and its isolated trials. Never persist an override in a save or replay.
+  let previewTier = null;
+  const tierNames = ['I', 'II', 'III', 'IV'];
+  function campaignTier() {
+    const power = level > save.next ? World.expedition(level).levels[0] : save.levels[0];
+    return World.effectTier(level, 1 + power * 0.07);
+  }
+  function previewControls() {
+    return (
+      '<div class="effect-choice"><label>Эффекты <select id="effectTier" aria-label="Эффекты для прослушивания и тренировки">' +
+      '<option value="">Как в бою · ' +
+      tierNames[campaignTier()] +
+      '</option>' +
+      tierNames
+        .map(
+          (name, i) =>
+            '<option value="' +
+            i +
+            '"' +
+            (previewTier === i ? ' selected' : '') +
+            '>Ранг ' +
+            name +
+            '</option>',
+        )
+        .join('') +
+      '</select></label>' +
+      btn('kitBack', 'К списку', 'kit-back') +
+      '</div>'
+    );
+  }
   function select(kind, id, filter = 0) {
     const hero = kind === 'heroes',
       items = hero ? heroes : weapons,
-      current = hero ? save.hero : save.weapon;
+      current = hero ? save.hero : save.weapon,
+      hasAll = access(hero ? 'heroes' : 'arms');
+    const unlocked = (i) => hasAll || items[i][hero ? 2 : 1] <= save.next;
     collectionFilter = filter;
     const filters = ['Все', 'Доступные', 'Новые'];
     const entries = items.map((_, i) => i);
     const visible =
       filter === 1
-        ? entries
-            .filter((i) => available(hero, items[i][hero ? 2 : 1]))
-            .sort((a, b) => items[b][hero ? 2 : 1] - items[a][hero ? 2 : 1])
+        ? entries.filter(unlocked).sort((a, b) => items[b][hero ? 2 : 1] - items[a][hero ? 2 : 1])
         : filter === 2
           ? entries.slice(-4)
           : entries;
@@ -2368,7 +2398,7 @@
       .map((i) => {
         const it = items[i];
         const req = it[hero ? 2 : 1],
-          locked = !available(hero, req);
+          locked = !unlocked(i);
         return btn(
           'inspect',
           (hero ? face(i) : weaponIcon(i)) +
@@ -2378,13 +2408,10 @@
             (locked ? 'Ур. ' + req : i === current ? '✓ Выбрано' : hero ? it[1] : 'Доступно') +
             '</small>',
           (locked ? 'locked ' : '') + (i === focusId ? 'chosen' : ''),
-          'data-id="' + i + '"',
+          'data-id="' + i + '" aria-pressed="' + (i === focusId) + '"',
         );
       })
       .join('');
-    const it = items[focusId],
-      req = it[hero ? 2 : 1],
-      allowed = available(hero, req);
     modal(
       kind,
       hero ? 'Герои' : 'Оружие',
@@ -2420,50 +2447,9 @@
         (filter === 2 ? ' latest' : '') +
         '">' +
         html +
-        '</div><div class="details"><h3>' +
-        it[0] +
-        (hero ? ' · ' + it[3] + (req > save.next && allowed ? ' · Личный зачёт' : '') : '') +
-        '</h3><p>' +
-        (hero ? it[4] : it[2]) +
-        (!hero && current !== focusId
-          ? '<br><span class="compare">Текущее оружие · ' +
-            weapons[current][0] +
-            ' · ×' +
-            (1 + 0.04 * Math.max(current, World.weaponFloor(save.next))).toFixed(2).replace('.', ',') +
-            ' · ' +
-            String(weapons[current][3]).replace('.', ',') +
-            ' залпов/с</span>'
-          : '') +
-        (!hero
-          ? '</p><p class="hint">Сила ×' +
-            (1 + Math.max(focusId, World.weaponFloor(save.next)) * 0.04).toFixed(2).replace('.', ',') +
-            ' · ' +
-            String(it[3]).replace('.', ',') +
-            ' залпов/с · Снаряды ×' +
-            it[4] +
-            (focusId < World.weaponFloor(save.next) && save.next > 2600 ? ' · Силу повысили союзники' : '') +
-            (focusId < 16 && save.next > 2200 ? ' · Дальний бой с ур. 2 201' : '') +
-            (req > save.next && allowed ? ' · Личный зачёт' : '')
-          : '') +
-        '</p><div class="actions">' +
-        btn(
-          'audition',
-          icon('volume') + 'Послушать',
-          'action audition',
-          'aria-label="Послушать ' + (hero ? it[3] : it[0]) + '"',
-        ) +
-        btn(
-          'train',
-          'Испытать',
-          'action trial',
-          'data-slot="' + (hero ? 'hero' : 'weapon') + '" data-id="' + focusId + '"',
-        ) +
-        (allowed
-          ? btn('equip', current === focusId ? 'Вернуться' : 'Выбрать', 'action primary')
-          : hero
-            ? btn('shop', 'Ур. ' + req + ' или Совет героев')
-            : btn('shop', 'Ур. ' + req + ' или Арсенал')) +
-        '</div></div>' +
+        '</div><div class="details" aria-live="polite">' +
+        kitDetails(hero) +
+        '</div>' +
         (!World.ranked(save)
           ? '<p class="notice">Сейчас доступен только личный зачёт.</p>' +
             btn('rankedKit', 'Снарядиться для общего рейтинга', 'action trial')
@@ -2471,6 +2457,75 @@
     );
     if (id !== undefined) el.paper.querySelector('.details')?.scrollIntoView({ block: 'nearest' });
     else el.paper.scrollTop = 0;
+  }
+
+  function kitDetails(hero) {
+    const items = hero ? heroes : weapons,
+      current = hero ? save.hero : save.weapon;
+    const it = items[focusId],
+      req = it[hero ? 2 : 1],
+      allowed = available(hero, req);
+    return (
+      '<h3>' +
+      it[0] +
+      (hero ? ' · ' + it[3] + (req > save.next && allowed ? ' · Личный зачёт' : '') : '') +
+      '</h3><p>' +
+      (hero ? it[4] : it[2]) +
+      (!hero && current !== focusId
+        ? '<br><span class="compare">Текущее оружие · ' +
+          weapons[current][0] +
+          ' · ×' +
+          (1 + 0.04 * Math.max(current, World.weaponFloor(save.next))).toFixed(2).replace('.', ',') +
+          ' · ' +
+          String(weapons[current][3]).replace('.', ',') +
+          ' залпов/с</span>'
+        : '') +
+      (!hero
+        ? '</p><p class="hint">Сила ×' +
+          (1 + Math.max(focusId, World.weaponFloor(save.next)) * 0.04).toFixed(2).replace('.', ',') +
+          ' · ' +
+          String(it[3]).replace('.', ',') +
+          ' залпов/с · Снаряды ×' +
+          it[4] +
+          (focusId < World.weaponFloor(save.next) && save.next > 2600 ? ' · Силу повысили союзники' : '') +
+          (focusId < 16 && save.next > 2200 ? ' · Дальний бой с ур. 2 201' : '') +
+          (req > save.next && allowed ? ' · Личный зачёт' : '')
+        : '') +
+      '</p>' +
+      previewControls() +
+      '<div class="actions">' +
+      btn(
+        'audition',
+        icon('volume') + 'Послушать',
+        'action audition',
+        'aria-label="Послушать ' + (hero ? it[3] : it[0]) + '"',
+      ) +
+      btn(
+        'train',
+        'Испытать',
+        'action trial',
+        'data-slot="' + (hero ? 'hero' : 'weapon') + '" data-id="' + focusId + '"',
+      ) +
+      (allowed
+        ? btn('equip', current === focusId ? 'Вернуться' : 'Выбрать', 'action primary')
+        : hero
+          ? btn('shop', 'Ур. ' + req + ' или Совет героев')
+          : btn('shop', 'Ур. ' + req + ' или Арсенал')) +
+      '</div>'
+    );
+  }
+  function inspectKit(node, id) {
+    // Keep portrait nodes and their decoded images when comparing adjacent items.
+    const old = el.paper.querySelector('.collection .chosen');
+    old?.classList.remove('chosen');
+    old?.setAttribute('aria-pressed', 'false');
+    node.classList.add('chosen');
+    node.setAttribute('aria-pressed', 'true');
+    focusId = id;
+    const details = el.paper.querySelector('.details');
+    details.innerHTML = kitDetails(screen === 'heroes');
+    details.querySelector('select').focus({ preventScroll: true });
+    details.scrollIntoView({ block: 'nearest' });
   }
   function forge() {
     const list = upgrades
@@ -2637,6 +2692,9 @@
       store();
       if (key !== 'music')
         Sound.play({ fx: 'bow', menu: 'open', ambient: 'march' }[key], 0.36, 0, 0.2, 'test', 1, key, true);
+    } else if (e.target.id === 'effectTier') {
+      previewTier = e.target.value === '' ? null : Number(e.target.value);
+      Sound.ui('toggle');
     } else if (e.target.id === 'regionJump') {
       jumpToChapter(Number(e.target.value));
     } else if (e.target.id === 'quality') {
@@ -2973,6 +3031,7 @@
     }
     if (trial) {
       match = new Battle(target, trial.kit, event);
+      if (trial.slot === 'hero' || trial.slot === 'weapon') match.previewTier = trial.presentation;
       // A regular 25-second sparring session ends before the boss arrives.
       // Each tactical engraving has a dedicated exercise, isolated from campaign progress.
       trial.twin = trial.slot === 'engraving' && (trial.id === 19 || trial.id === 20);
@@ -4363,7 +4422,9 @@
       case 'train': {
         const slot = node.dataset.slot;
         const kit = World.training(save, slot, id);
-        start(50, true, { slot, id, kit, previous: level });
+        const presentation =
+          slot === 'hero' || slot === 'weapon' ? (previewTier ?? campaignTier()) : undefined;
+        start(50, true, { slot, id, kit, previous: level, presentation });
         break;
       }
       case 'returnKit':
@@ -4457,13 +4518,11 @@
         map();
         break;
       case 'front':
-        level = save.next;
+      case 'pickLevel':
+        level = act === 'front' ? save.next : id;
         currentChapter = stage(level).chapter;
         map();
-        break;
-      case 'pickLevel':
-        level = id;
-        map();
+        el.paper.querySelector('.actions').scrollIntoView({ block: 'nearest' });
         break;
       case 'prev':
       case 'nextChapter':
@@ -4471,24 +4530,36 @@
         break;
       case 'weapons':
       case 'heroes':
+        previewTier = null;
         select(act);
         break;
       case 'audition': {
-        if (save.muted || save.volumes.fx === 0) {
+        if (save.muted || !save.fx || save.volumes.fx === 0) {
           toast('Звуки боя отключены в настройках');
           break;
         }
-        const hero = screen === 'heroes';
-        const sound = hero ? Sound.heroSounds[focusId] : weapons[focusId][6];
-        Sound.play(sound, 0.39, 0, 0.24, 'test', hero ? 0.86 : 1, 'fx', true);
+        Sound.preview(
+          screen === 'heroes' ? 'hero' : 'weapon',
+          focusId,
+          save,
+          level,
+          previewTier ?? campaignTier(),
+        );
         break;
       }
       case 'kitFilter':
         select(screen, undefined, id);
-        el.paper.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+        el.paper.querySelector('.filter-kit [aria-pressed=true]')?.focus({ preventScroll: true });
         break;
       case 'inspect':
-        select(screen, id, collectionFilter);
+        inspectKit(node, id);
+        break;
+      case 'kitBack':
+        {
+          const card = el.paper.querySelector('.collection .chosen');
+          card.focus({ preventScroll: true });
+          card.scrollIntoView({ block: 'center' });
+        }
         break;
       case 'equip': {
         const slot = screen === 'heroes' ? 'hero' : 'weapon';
