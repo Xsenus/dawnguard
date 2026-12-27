@@ -4,7 +4,7 @@
 // snapshots into Git. No saved game or hosted service is required.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { chromium } = require('playwright');
+const { chromium, webkit } = require('playwright');
 const { createServer } = require('../server');
 const W = require('../src/world');
 
@@ -13,7 +13,7 @@ async function main() {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   let browser;
   try {
-    browser = await chromium.launch({
+    browser = process.argv.includes('--webkit') ? await webkit.launch() : await chromium.launch({
       executablePath:
         process.env.CHROMIUM || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
     });
@@ -25,8 +25,18 @@ async function main() {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(() => {
+      // WebKit can deliver a new motion preference after the next evaluation.
+      const preference = matchMedia('(prefers-reduced-motion: reduce)');
+      window.isReduced = preference.matches;
+      preference.addEventListener('change', (event) => (window.isReduced = event.matches));
       window.requestAnimationFrame = () => 1;
     });
+    async function motion(reducedMotion) {
+      await page.emulateMedia({ reducedMotion });
+      await page.waitForFunction((wanted) => window.isReduced === wanted, reducedMotion === 'reduce', {
+        polling: 20, timeout: 5000,
+      });
+    }
     await page.goto('http://127.0.0.1:' + server.address().port);
     await page.waitForLoadState('networkidle');
     await page.evaluate(async () => {
@@ -63,7 +73,7 @@ async function main() {
     // Keep the battle clock fixed to exclude idle poses and drifting motes.
     // The test fires actual projectiles and blocks rather than faking timers.
     for (const reducedMotion of ['no-preference', 'reduce']) {
-      await page.emulateMedia({ reducedMotion });
+      await motion(reducedMotion);
       const squad = await page.evaluate(async () => {
         const { battle, pixels, ctx } = visual;
         const b = await battle(1, 10, 0);
@@ -181,13 +191,13 @@ async function main() {
       });
       assert.deepEqual(attacks, [9, reducedMotion === 'reduce' ? 0 : 9, 2, 7, 3]);
     }
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await motion('no-preference');
     console.log('Six squad reactions, nine breaches, two ranged senders and 21 flank positions');
 
     // Fix the hero pose and the scene, then test the event supplied by
     // Combat.shoot. Compare the flash independently of projectile travel.
     for (const reducedMotion of ['no-preference', 'reduce']) {
-      await page.emulateMedia({ reducedMotion });
+      await motion(reducedMotion);
       const packet = await page.evaluate(async () => {
         const { battle, pixels } = visual;
         const b = await battle(10, 0, 0);
@@ -264,7 +274,7 @@ async function main() {
       });
       assert.deepEqual(packet, [reducedMotion === 'reduce' ? 4 : 8, 3, 3]);
     }
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await motion('no-preference');
     await page.evaluate(async () => {
       const { pixels, battle } = visual;
       for (const count of [1, 12]) {
@@ -377,7 +387,7 @@ async function main() {
     // Exclude the launch flare and the impact mark. The in-flight sprite
     // must remember the original boost when the next volley has already fired.
     for (const reducedMotion of ['no-preference', 'reduce']) {
-      await page.emulateMedia({ reducedMotion });
+      await motion(reducedMotion);
       const report = await page.evaluate(async () => {
         const { battle, pixels, ctx } = visual;
         const b = await battle(1, 0, 0);
@@ -463,7 +473,7 @@ async function main() {
       assert.deepEqual(report, [16, reducedMotion === 'reduce' ? 4 : 12, 4]);
       console.log('Isolated flights, horizontal arcs and final impact positions', reducedMotion, report);
     }
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await motion('no-preference');
 
     // A cached strip must follow its caster, and survive reordered, shrinking
     // and staggered groups. Compare the entire frame with fresh threat objects.
@@ -499,7 +509,7 @@ async function main() {
     // Test the reward above the squad independently of moving drops, HUD
     // values and sound. Reduced motion must leave a static, readable badge.
     for (const mode of ['reduce', 'no-preference']) {
-      await page.emulateMedia({ reducedMotion: mode });
+      await motion(mode);
       const report = await page.evaluate(async () => {
         const { battle, pixels } = visual;
         const b = await battle(1, 0, 0);
@@ -646,7 +656,7 @@ async function main() {
     ]);
 
     for (const reducedMotion of ['no-preference', 'reduce']) {
-      await page.emulateMedia({ reducedMotion });
+      await motion(reducedMotion);
       const { crowns, hit } = await page.evaluate(async () => {
         Paint.quality('high');
         const { battle, pixels, ctx } = visual;
@@ -698,7 +708,7 @@ async function main() {
     }
 
     // Exclude drifting, chapter-specific particles from tracer comparisons.
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await motion('reduce');
     const tiers = await page.evaluate(async () => {
       const { battle, tracer } = visual;
       const result = [];
@@ -756,7 +766,7 @@ async function main() {
 
     for (const quality of ['high', 'low']) {
       for (const reducedMotion of ['no-preference', 'reduce']) {
-        await page.emulateMedia({ reducedMotion });
+        await motion(reducedMotion);
         const animated = await page.evaluate(async (quality) => {
           Paint.quality(quality);
           const { pixels, battle } = visual;
