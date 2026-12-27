@@ -8,20 +8,16 @@ const { join, resolve } = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { version } = require('../package.json');
 const output = resolve(__dirname, '../docs/publishing/qa/' + version.replaceAll('.', '') + '-effects.mp4');
-// Isolate each comparison on the same bridge, with the same targets and
-// movement. Both views use live volleys, including the weapon's own cadence.
+// Compare the same formation and movement for each pair of bow ranks.
+// All combat events (including the five airship volleys) come from Battle.
 const scenes = [
   ...[0, 70].map((strength) => ({ kind: 'bow', frames: 84, level: 1, hero: 0, weapon: 0, strength })),
-  ...[0, 70].map((strength) => ({
-    kind: 'orbit',
-    frames: 84,
-    level: 1301,
-    hero: 119,
-    weapon: 127,
-    strength,
-  })),
-  { kind: 'loot', frames: 120, level: 101, hero: 2, weapon: 3, strength: 70 },
+  { kind: 'fan', frames: 54, level: 1, hero: 0, weapon: 0, strength: 70 },
+  { kind: 'ready', frames: 120, level: 101, hero: 1, weapon: 1, strength: 0 },
+  { kind: 'chain', frames: 90, level: 201, hero: 2, weapon: 5, strength: 70 },
+  { kind: 'bounce', frames: 84, level: 401, hero: 3, weapon: 2, strength: 70 },
   { kind: 'gate', frames: 120, level: 801, hero: 0, weapon: 0, strength: 70 },
+  { kind: 'orbit', frames: 84, level: 1301, hero: 119, weapon: 127, strength: 70 },
   { kind: 'boss', frames: 144, level: 12600, hero: 119, weapon: 127, strength: 70 },
 ];
 const frames = scenes.reduce((total, scene) => total + scene.frames, 0);
@@ -46,7 +42,7 @@ async function render(out) {
     await p.goto('http://127.0.0.1:' + server.address().port, { waitUntil: 'networkidle' });
     await p.evaluate(
       async ({ code, version, scenes, frames }) => {
-        let seed = 49;
+        let seed = 50;
         Math.random = () => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
         document.querySelector('#home').hidden = true;
         document.querySelector('#arena').hidden = false;
@@ -76,6 +72,14 @@ async function render(out) {
         setup.volumes.ambient = 0;
         audio.update(setup, 'army');
         const stops = Array.from({ length: frames }, (_, i) => ctx.suspend(i / 30));
+        // Confirm that both jumps actually reach the game mixer. A chain
+        // event inside the voice cooldown may legitimately have no sound.
+        const source = ctx.createBufferSource.bind(ctx);
+        let voices = 0;
+        ctx.createBufferSource = () => {
+          voices++;
+          return source();
+        };
         const rendered = ctx.startRendering();
         let b,
           head,
@@ -83,10 +87,7 @@ async function render(out) {
           start = 0,
           chapter = 0,
           orbitShots,
-          drops,
           gate;
-        const loot = ['coin', 'heal', 'mage', 'eagle', 'guard', 'dwarf'];
-        const lanes = [-0.51, 0.33, 0.63, -0.1, -0.61, 0.37];
         const seen = new Set();
         const emit = (k, v) => {
           seen.add(k);
@@ -94,6 +95,7 @@ async function render(out) {
             const power = Math.round(b.shotBoost);
             seen.add('boost' + power);
             if (power === 5) orbitShots++;
+            if (v === 'bow') seen.add('arrows' + b.shots.length);
             if (b.gate) {
               const o = b.gate.options[0];
               seen.add(o.kind + o.v);
@@ -102,11 +104,12 @@ async function render(out) {
           if (k === 'impact' && v.u.boss && v.u.hp > 0) {
             seen.add(v.u.open > 0 ? 'open' : v.u.reserve > 0 ? 'guard' : 'blocked');
           }
-          if (k === 'coin' || (k === 'gate' && Number.isFinite(v.x))) {
-            if (v.kind !== loot[drops++]) throw Error('Out of order pickup ' + v.kind);
-          }
+          if (k === 'warn') seen.add('warn' + b.threats.at(-1)?.source?.type);
+          if (k === 'breach') seen.add('breach' + v.type);
           Paint.fx(k, v, b, true);
+          const before = voices;
           audio.battle(k, v, b);
+          if (k === 'chain' && voices > before) seen.add('heard-' + v.kind);
         };
         const wash = q.createLinearGradient(0, 0, 0, H);
         wash.addColorStop(0, '#000b14f9');
@@ -115,9 +118,12 @@ async function render(out) {
         wash.addColorStop(1, '#000910ee');
         window.showFrame = async (i) => {
           await stops[i];
+          if (Math.abs(ctx.currentTime - i / 30) > 128 / 48000 + 1e-6)
+            throw Error('Audio frame drift at ' + i);
           const { kind, level: n, hero, weapon, strength, frames: length } = scenes[chapter];
           const t = i - start;
-          const ranks = kind === 'bow' || kind === 'orbit';
+          const arcs = kind === 'chain' || kind === 'bounce';
+          const ranks = kind === 'bow' || kind === 'fan' || kind === 'orbit' || arcs;
           if (t === 0) {
             seen.clear();
             const save = { ...World.fresh(), hero, weapon, next: n };
@@ -126,8 +132,8 @@ async function render(out) {
             await Paint.prepare(n, save, undefined, true);
             b = new Battle(n, save);
             b.emit = emit;
-            orbitShots = drops = 0;
-            b.followers = kind === 'bow' ? 18 : 9;
+            orbitShots = 0;
+            b.followers = kind === 'fan' ? 72 : kind === 'bow' ? 18 : arcs ? 4 : 9;
             b.gate = null;
             b.drops = [];
             b.choices = [];
@@ -151,6 +157,17 @@ async function render(out) {
                 speed: 0.023,
                 attack: 6,
               }));
+              if (arcs) {
+                // Three matching rows distinguish freeze, burn and ordinary
+                // targets. Projectiles and chain paths still use live hits.
+                for (const [j, u] of b.units.entries()) {
+                  if (j % 6 < 2) u.freeze = 4;
+                  if (j % 6 >= 4) {
+                    u.burn = 4;
+                    u.dot = 1;
+                  }
+                }
+              }
               if (charging) {
                 head = 'Заряд врат';
                 detail = 'КАЖДЫЕ ТРИ ЗАЛПА УЛУЧШАЮТ ВРАТА';
@@ -173,21 +190,30 @@ async function render(out) {
                   strength +
                   (kind === 'orbit' ? '     ·     ЗАМЕДЛЕНО' : '');
               }
-            } else if (kind === 'loot') {
-              head = 'Дары моста';
-              detail = 'ЗОЛОТО, ЛЕЧЕНИЕ И СОЮЗНИКИ';
-              b.units.length = 0;
-              b.shot = 10;
-              b.hp = b.maxHP - 18;
-              b.drops = loot.map((kind, j) => ({
-                kind,
-                x: lanes[j],
-                y: 0.58 - 0.119 * j,
-                v: j === 0 ? 8 : j === 1 ? 18 : 1,
+            } else if (kind === 'ready') {
+              head = 'Девять врагов';
+              detail = 'ПОДГОТОВКА К АТАКЕ';
+              // Two casters, followed by two waves reaching the shield.
+              // Position the sapper in the player's lane for its fuse cue.
+              b.shield = 5;
+              b.shot = 5;
+              const line = [2, 3, 0, 1, 5, 6, 4, 7, 8];
+              const first = b.units[0];
+              b.units = line.map((type, id) => ({
+                ...first,
+                id,
+                type,
+                x: id < 2 ? id - 0.5 : id < 6 ? (id - 3.5) * 0.47 : (id - 7) * 0.64,
+                y: id < 2 ? 0.29 : id < 6 ? 0.48 : 0.645,
+                t: 0,
+                hp: 100,
+                max: 100,
+                speed: id < 2 ? 0.041 : id < 6 ? 0.092 : 0.083,
+                attack: id ? 1.47 : 0.54,
               }));
             } else {
-              head = b.level.boss;
-              detail = 'БРОНЯ БОССА     ·     ЗАЛП ДИРИЖАБЛЯ';
+              head = World.weapons[weapon][0];
+              detail = 'РАНГ  IV     ·     УСИЛЕНИЕ ДИРИЖАБЛЯ  ×5';
               // A staged end of a duel, not a campaign clear. Pick starting
               // stats to reach both defence states under sustained fire.
               // From here the budget refills and the boss falls in Combat.
@@ -208,8 +234,8 @@ async function render(out) {
           }
           if (ranks) {
             b.move(0.61 * Math.sin(t / 14));
-          } else if (kind === 'loot') {
-            b.move(lanes[Math.min(drops, lanes.length - 1)]);
+          } else if (kind === 'ready') {
+            b.move(0.28 * Math.sin(t / 18));
           } else if (kind === 'gate') {
             b.move(-0.55);
           } else {
@@ -236,24 +262,18 @@ async function render(out) {
           q.fillText(detail, W / 2, 141, W - 44);
           let caption = '';
           if (kind === 'bow') caption = 'Каждый четвёртый залп  ×2';
+          if (kind === 'fan') caption = 'Двенадцать стрел за залп';
+          if (kind === 'ready') caption = t < 50 ? 'Лучник и шаман' : 'Прорыв к щиту';
+          if (kind === 'chain') caption = 'Цепная молния';
+          if (kind === 'bounce') caption = 'Рикошет парных секир';
           if (kind === 'orbit') caption = 'Каждый третий залп  ×3';
           if (kind === 'gate') {
             const o = gate.options[0];
             caption =
               (gate.passed ? 'В отряд  +' : o.kind === 'drain' ? 'Потери  −' : 'Подкрепление  +') + o.v;
           }
-          if (kind === 'loot')
-            caption = [
-              'Соберите добычу',
-              'Золото  +8',
-              'Здоровье  +18',
-              'Маг  +1',
-              'Орёл  +1',
-              'Страж  +1',
-              'Гном  +1',
-            ][drops];
           if (kind === 'boss')
-            caption = b.status === 'won' ? 'Босс повержен' : b.airFired ? 'Пять залпов  ×5' : 'Жезл орбит';
+            caption = b.status === 'won' ? 'Босс повержен' : b.airFired ? 'Пять залпов  ×5' : b.level.boss;
           q.font = '600 30px Golos';
           q.fillStyle = '#ffedbb';
           q.fillText(caption, W / 2, H - 115, W - 44);
@@ -267,24 +287,27 @@ async function render(out) {
           }
           if (t === length - 1) {
             const required = {
-              bow: ['impact', 'boost1', 'boost2'],
+              bow: ['impact', 'boost1', 'boost2', 'arrows3'],
               orbit: ['impact', 'boost1', 'boost3'],
-              loot: ['coin', 'gate'],
+              fan: ['impact', 'boost1', 'boost2', 'arrows12'],
+              ready: [
+                'warn2',
+                'warn3',
+                'block',
+                'breach0',
+                'breach1',
+                'breach4',
+                'breach5',
+                'breach6',
+                'breach7',
+                'breach8',
+              ],
+              chain: ['impact', 'chain', 'heard-chain'],
+              bounce: ['impact', 'chain', 'heard-bounce'],
               gate: ['drain2', 'drain1', 'add1', 'add2', 'add3', 'gate'],
               boss: ['open', 'guard', 'blocked', 'arrival', 'airStrike', 'boost5', 'fall'],
             };
             for (const event of required[kind]) if (!seen.has(event)) throw Error(kind + ' missing ' + event);
-            if (
-              kind === 'loot' &&
-              (drops !== loot.length ||
-                b.hp !== b.maxHP ||
-                b.coins !== 8 ||
-                !b.guard ||
-                !b.dwarf ||
-                !b.mage ||
-                !b.eagle)
-            )
-              throw Error('Incomplete collection');
             if (kind === 'gate' && (!gate.passed || b.followers !== 12))
               throw Error('Gate did not recruit three archers');
             if (kind === 'boss' && (b.status !== 'won' || orbitShots !== 5 || !b.airHits))
