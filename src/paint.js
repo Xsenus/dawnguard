@@ -1335,10 +1335,92 @@ const Paint = (() => {
     else c.drawImage(ranks, x / ratio, y / ratio, ranks.width / ratio, ranks.height / ratio);
   }
   const escorts = [
-    { kind: 'mage', cell: 4, lift: 0.068, rate: 3.8 },
-    { kind: 'guard', cell: 5, lift: 0.02, rate: 6 },
-    { kind: 'dwarf', cell: 7, lift: 0.038, rate: 9 },
+    { kind: 'mage', cell: 4, lift: 0.068, rate: 3.8, tint: '#cc88ff' },
+    { kind: 'guard', cell: 5, lift: 0.02, rate: 6, tint: '#72deff' },
+    { kind: 'dwarf', cell: 7, lift: 0.038, rate: 9, tint: '#ff8839' },
   ];
+  const eagle = { kind: 'eagle', tint: '#ffcc51' };
+  const releases = { mage: -10, guard: -10, dwarf: -10, eagle: -10 };
+  // Only the lead ally in each role emits a flare. Draw all its rays and
+  // facets once, then animate that single texture with the attack pose.
+  function allyFlare(ally, x, y, strength, tier) {
+    let mark = ally.stamp;
+    if (!mark) {
+      mark = ally.stamp = document.createElement('canvas');
+      mark.width = mark.height = 96;
+      const q = mark.getContext('2d');
+      q.drawImage(haloTexture(ally.tint), 0, 0, 96, 96);
+      q.translate(48, 48);
+      q.strokeStyle = '#fff8df';
+      q.fillStyle = ally.tint;
+      q.lineWidth = 3.5;
+      q.lineJoin = 'round';
+      if (ally.kind === 'mage') {
+        q.beginPath();
+        q.arc(0, 0, 26, 0, Math.PI * 2);
+        q.stroke();
+        q.fillStyle = '#fff4ff';
+        q.fill(new Path2D('M0 -43 L8 -9 L38 0 L8 9 L0 43 L-8 9 L-38 0 L-8 -9 Z'));
+      } else if (ally.kind === 'guard') {
+        const rim = new Path2D('M0 -34 L28 -24 Q30 16 0 36 Q-30 16 -28 -24 Z');
+        q.fill(rim);
+        q.stroke(rim);
+        q.fillStyle = '#083357';
+        q.fill(new Path2D('M0 -24 L6 -5 L21 0 L6 5 L0 25 L-6 5 L-21 0 L-6 -5 Z'));
+      } else if (ally.kind === 'dwarf') {
+        q.fillStyle = '#fff1aa';
+        q.fill(
+          new Path2D('M0 -44 L8 -14 L30 -29 L17 -6 L43 -1 L13 7 L0 20 L-13 7 L-43 -1 L-17 -6 L-30 -29 L-8 -14 Z'),
+        );
+      } else {
+        q.fillStyle = '#fff7b2';
+        for (let i = 0; i < 2; i++) {
+          q.scale(-1, 1);
+          q.fill(new Path2D('M0 17 Q18 -23 45 -24 L31 -10 L43 -9 L27 1 L36 3 L0 22 Z'));
+        }
+      }
+    }
+    const r = unit * (0.2 + 0.03 * tier + 0.09 * strength);
+    c.globalAlpha = Math.min(1, strength * 1.6);
+    c.drawImage(mark, x - r, y - r, r * 2, r * 2);
+    c.globalAlpha = 1;
+  }
+  function drawEscorts(b, x, y, s, time, tier) {
+    // Reserve room for the hero, then fill complete rows on each flank.
+    // If a flank runs out of space, reinforcements form on the open side
+    // rather than being clamped on top of each other at the viewport edge.
+    const gap = s * 0.72;
+    const left = Math.max(0, Math.floor((x - s * 0.57) / gap));
+    const right = Math.max(0, Math.floor((W - x - s * 0.57) / gap));
+    const cols = Math.max(1, Math.min(6, left + right));
+    const leftCols = Math.min(left, Math.max(Math.ceil(cols / 2), cols - right));
+    const balanced = Math.min(leftCols, cols - leftCols) * 2;
+    const count = Math.min(3, b.mage) + Math.min(3, b.guard) + Math.min(3, b.dwarf);
+    // Interleave classes by rank so every specialist has a lead position.
+    let slot = count;
+    for (let row = 2; row >= 0; row--) {
+      for (let j = escorts.length - 1; j >= 0; j--) {
+        const ally = escorts[j];
+        if (row >= b[ally.kind]) continue;
+        slot--;
+        const col = slot % cols;
+        const side = col < balanced ? (col % 2 ? 1 : -1) : leftCols > cols / 2 ? -1 : 1;
+        const distance = col < balanced ? col >> 1 : col - balanced / 2;
+        const back = slot >= cols;
+        const sx = x + side * (0.89 * s + gap * distance);
+        const age = b.time - releases[ally.kind];
+        const power = reduced.matches ? 0 : Math.max(0, 1 - age * 3.8);
+        const lift = ally.lift * Math.sin(time * ally.rate + row * 2);
+        const offset = ally.kind === 'mage' ? 0.21 : ally.kind === 'guard' ? 0.12 : -0.1;
+        const sy = y - s * ((back ? 0.88 : 0.18) + lift + offset * power);
+        tile('guard', ally.cell, sx, sy, s * (0.78 + power * 0.08));
+        if (!row && power > 0) {
+          const guard = ally.kind === 'guard';
+          allyFlare(ally, sx, sy - s * (guard ? 0.31 : 0.83), power, tier);
+        }
+      }
+    }
+  }
   // Build just the equipped hero's crest. The tips fan out from behind the
   // shoulders on each release, leaving the face and the squad counter clear.
   const crest = document.createElement('canvas');
@@ -1410,18 +1492,7 @@ const Paint = (() => {
     const sz = Math.min(unit * 0.85, step * 1.57);
     const time = reduced.matches ? 0 : b.time;
     drawRanks(amount, cols, step, sz, base, sy, time);
-    for (let j = 0; j < escorts.length; j++) {
-      const escort = escorts[j];
-      for (let i = 0; i < Math.min(3, b[escort.kind]); i++) {
-        const sx = World.clamp(
-          x + ((j + i) % 2 ? -1 : 1) * s * (0.78 + (i + j) * 0.5),
-          s * 0.39,
-          W - s * 0.39,
-        );
-        const lift = escort.lift * Math.sin(time * escort.rate + i * 2);
-        tile('guard', escort.cell, sx, sy + s * (i * 0.25 - 0.16 + j * 0.07 - lift), s * 0.78);
-      }
-    }
+    if (b.mage || b.guard || b.dwarf) drawEscorts(b, x, sy, s, time, tier);
     if (b.counter > 0) {
       c.lineWidth = 2;
       for (let j = 0; j < b.counter; j++)
@@ -1541,19 +1612,19 @@ const Paint = (() => {
     if (b.hp <= 0) {
       light(x, sy - s * 0.47, s * 1.4, '#ff2209', 0.44);
     }
-    for (let i = 0; i < Math.min(4, b.eagle); i++) {
-      const sx = World.clamp(
-        x + Math.cos(time * 1.64 + i * Math.PI * 0.71) * s * 1.65,
-        s * 0.53,
-        W - s * 0.53,
-      );
-      tile(
-        'guard',
-        8 + (Math.floor(time * 9 + i) % 4),
-        sx,
-        sy - s * (1.46 + 0.22 * Math.sin(time * 3 + i)),
-        s * 1.16,
-      );
+    if (b.eagle) {
+      const birds = Math.min(4, b.eagle);
+      const dive = reduced.matches ? 0 : Math.max(0, 1 - (time - releases.eagle) * 3.25);
+      const radius = s * (0.7 + 0.51 * birds);
+      const centre = World.clamp(x, radius, W - radius);
+      for (let i = 0; i < birds; i++) {
+        const phase = time * 2.4 + i * 1.4;
+        const column = i - (birds - 1) / 2;
+        const sx = centre + s * (column * 1.08 + Math.cos(phase) * 0.16);
+        const syBird = sy - s * (1.87 + Math.sin(phase) * 0.12 + dive * 0.43 - Math.abs(column) * 0.09);
+        tile('guard', 8 + (Math.floor(time * 9 + i + dive * 2) % 4), sx, syBird, s * 1.11);
+        if (!i && dive > 0) allyFlare(eagle, sx, syBird - s * 0.68, dive, tier);
+      }
     }
     const total = b.followers + 1 + b.mage + b.eagle + b.dwarf + b.guard;
     const label = total >= 1000000 ? World.squadSize(total) : String(total);
@@ -2726,6 +2797,11 @@ const Paint = (() => {
   }
   function fx(event, v, b, effects) {
     if (event === 'chain') return chainArc(v);
+    if (event === 'ally') {
+      if (v === 'mage' || v === 'dwarf' || v === 'eagle') releases[v] = b.time;
+      return;
+    }
+    if (b.guard && (event === 'hurt' || event === 'block' || event === 'plate')) releases.guard = b.time;
     function ring(px, py, col, s = 1) {
       particles.push({ x: px, y: py, col, s, ring: true, life: 0.36, max: 0.36 });
     }
@@ -8419,6 +8495,7 @@ const Paint = (() => {
     lean = 0;
     fallTime = 0;
     fireTime = -10;
+    releases.mage = releases.guard = releases.dwarf = releases.eagle = -10;
     shakes = flash = 0;
   }
   // Legacy consumers may request the default field. The menu only draws dust,
