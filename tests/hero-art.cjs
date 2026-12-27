@@ -69,7 +69,21 @@ async function main() {
           const crop = c.getImageData(0, height * 0.6, width, height * 0.36);
           let key = 0;
           for (const px of new Uint32Array(crop.data.buffer)) key = Math.imul(key ^ px, 16777619);
-          return { key, total, marks, stack, copies };
+          return { key, total, marks, stack, copies, pixels: crop.data };
+        }
+        // On WebKit a gradient edge can settle by one or two pixels when
+        // the first frame is read back. The next paused frame must be exact.
+        function paused(cast, pause, hero) {
+          if (cast.marks[0] !== pause.marks[0]) return false;
+          if (cast.key === pause.key) return true;
+          let changed = 0;
+          for (let i = 0; i < cast.pixels.length; i += 4) {
+            let delta = 0;
+            for (let k = i; k < i + 4; k++)
+              delta = Math.max(delta, Math.abs(cast.pixels[k] - pause.pixels[k]));
+            if (delta > 16 || (delta && ++changed > 2)) return false;
+          }
+          return frame(hero).key === pause.key;
         }
         let count = 0;
         for (const quality of ['high', 'low']) {
@@ -139,7 +153,7 @@ async function main() {
                 ranks.add(left.toDataURL());
               }
               const pause = frame(hero);
-              assert(pause.key === cast.key && pause.marks[0] === cast.marks[0], 'Paused skill ' + id);
+              assert(paused(cast, pause, hero), 'Paused skill ' + id);
             }
             assert(ranks.size === (still ? 0 : 4), 'Skill ranks for hero ' + id);
             assert(!frame(hero, 0.7).marks.length, 'Stale skill wings');
