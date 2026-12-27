@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="application-version" content="1.32.3">
+  <meta name="application-version" content="1.32.4">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#071619">
   <meta name="description" content="Стражи Рассвета — фэнтезийная игра о защите ста двадцати шести земель. Выбирайте ворота, призывайте союзников и пройдите 12 600 битв.">
@@ -87,8 +87,19 @@ button:focus-visible {
     filter: brightness(1.27);
   }
 }
-button:active:not(:disabled) {
-  transform: scale(0.965);
+@media (prefers-reduced-motion: no-preference) {
+  button:active:not(:disabled) {
+    transform: scale(0.965);
+  }
+  #tide:active,
+  #air:active {
+    transform: scale(.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button:active:not(:disabled) {
+    filter: brightness(1.25);
+  }
 }
 button svg {
   width: 22px;
@@ -441,8 +452,10 @@ h1 span + span {
   filter: drop-shadow(0 3px 5px #02090a);
   transition: transform 0.23s;
 }
-#links button:hover .sprite {
-  transform: translateY(-4px);
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  #links button:hover .sprite {
+    transform: translateY(-4px);
+  }
 }
 .help {
   position: absolute;
@@ -3259,7 +3272,6 @@ body.low #modal {
   background: radial-gradient(circle,#19885c,#074336 61%,#e0ff88 64%,#ffd34b);
   box-shadow: 0 0 5px 2px #fff3a7, 0 0 23px #88ff8d;
 }
-#tide:active { transform: scale(.96); }
 #tide[hidden] { display: none; }
 @media (max-height: 480px) {
   #tide { bottom: 86px; width: 65px; font-size: 11px; }
@@ -3304,7 +3316,6 @@ body.low #modal {
 }
 #air svg { width: 48%; }
 #air span { font-size: .9em; font-variant-numeric: tabular-nums; }
-#air:active { transform: scale(.96); }
 #air[hidden] { display: none; }
 @media (max-height: 520px), (max-width: 600px) {
   #air { bottom: 86px; width: 65px; font-size: 11px; }
@@ -4134,6 +4145,107 @@ body.low #modal {
   }
   #paper .volume {
     grid-template-columns: minmax(0, 5em) minmax(64px, 1fr) 3em;
+  }
+}
+
+/* With both browser bars visible, a landscape phone can have less than
+   250px above its home indicator. Keep the whole pause menu tappable. */
+@media (max-height: 300px) and (min-width: 460px),
+       (max-height: 520px) and (orientation: portrait) {
+  #paper[data-screen='pause'] .column {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #paper[data-screen='pause'] .column :is(.primary, #syncStatus) {
+    grid-column: 1 / -1;
+  }
+  #paper[data-screen='pause'] .action {
+    min-width: 0;
+    padding: 5px;
+  }
+}
+@media (max-height: 300px) and (min-width: 460px) {
+  #paper[data-screen='pause'] {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 4px 10px;
+  }
+  #paper[data-screen='pause'] > .column {
+    align-self: center;
+    padding-left: 10px;
+    gap: 6px;
+  }
+  #paper[data-screen='pause'] h2 + .rule {
+    margin: 4px auto;
+  }
+  #paper[data-screen='pause'] p {
+    margin-block: 2px;
+  }
+  #paper:has(> .close) {
+    scroll-padding-top: 56px;
+  }
+  #paper .close + h2 {
+    min-height: 50px;
+    font-size: 23px;
+  }
+  #paper > .close {
+    top: 3px;
+    margin-block: 3px -47px;
+  }
+  /* Show the comparison controls next to the name, before lengthy stats. */
+  #paper .details:has(.kit-heading) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr);
+    column-gap: 8px;
+    align-items: center;
+  }
+  #paper .details .effect-choice {
+    grid-area: 1 / 2;
+    margin: 0;
+    gap: 4px;
+  }
+  #paper .details:has(.kit-heading) > :is(p, .actions) {
+    grid-column: 1 / -1;
+  }
+  #arena:not(.duel) #loot {
+    top: calc(var(--hud-top) + 65px);
+    padding: 3px 8px;
+    font-size: 14px;
+  }
+  #arena :is(#streak, #maneuver) {
+    top: calc(var(--hud-top) + 46px);
+  }
+  #arena.large-buttons :is(#air, #tide) {
+    bottom: calc(var(--hud-bottom) + 88px);
+  }
+  #arena:has(#dawn:not([hidden])) #hint {
+    bottom: calc(var(--hud-bottom) + 94px);
+  }
+  #arena.large-buttons:has(#dawn:not([hidden])) #hint {
+    bottom: calc(var(--hud-bottom) + 100px);
+  }
+  #arena:has(:is(#air, #tide):not([hidden])) :is(#streak, #maneuver) {
+    padding-block: 2px;
+    top: calc(var(--hud-top) + 44px);
+  }
+  #home .fight {
+    width: max(150px, 52vh);
+  }
+  #home .titleblock {
+    top: calc(48% - var(--safe-bottom) / 2);
+  }
+}
+@media (max-height: 520px) and (orientation: portrait) {
+  #arena.large-buttons :is(#air, #tide) {
+    bottom: calc(var(--hud-bottom) + 192px);
+  }
+  #arena.large-buttons:not(.duel) #loot {
+    padding-block: 4px;
+    font-size: 14px;
+  }
+  #paper[data-screen='results'] h2 + .rule {
+    margin: 6px auto;
+  }
+  #paper[data-screen='results'] .battle-score {
+    line-height: 1.35;
   }
 }
 </style>
@@ -10981,6 +11093,9 @@ const Battle = (({
       shot.shrapnel = kind === 'cannon' && this.volley % 3 === 0;
       shot.color = color;
       shot.origin = origin;
+      // Pooled projectiles outlive the firing animation and weapon changes.
+      // Do not leak a previous hero's charge into a companion or sky shot.
+      shot.boost = origin === 'hero' ? this.shotBoost || 1 : 1;
       shot.life = shot.max = duration;
       u.incoming = (u.incoming || 0) + d;
       this.shots.push(shot);
@@ -11288,6 +11403,9 @@ const Battle = (({
         (fury ? 1.65 : 1) *
         (this.rage > 0 ? 1.55 : 1) *
         (k === 'bow' && this.volley % 4 === 3 ? 2 : 1);
+      // Presentation follows the outgoing volley, before target-specific
+      // bonuses. Never feed this derived multiplier back into combat.
+      this.shotBoost = damage / (strength * weaponScale);
       this.charge();
       this.volley++;
       for (let j = 0; j < total; j++) {
@@ -11309,9 +11427,6 @@ const Battle = (({
           s * 0.52,
         );
       }
-      // Presentation follows the outgoing volley, before target-specific
-      // bonuses. Never feed this derived multiplier back into combat.
-      this.shotBoost = damage / (strength * weaponScale);
       this.emit('shot', k);
       this.shot +=
         1 /
@@ -11735,7 +11850,7 @@ const Battle = (({
           continue;
         if (plain) {
           if (chain) {
-            if (this.emit !== silent) this.emit('chain', { from, to: v, color: p.color });
+            if (this.emit !== silent) this.emit('chain', { from, to: v, color: p.color, kind: p.kind });
             from = v;
           }
           this.damage(v, plainDamage, k);
@@ -11790,7 +11905,7 @@ const Battle = (({
         if (k === 'stun' && !v.boss) v.freeze = 0.65;
         if (k === 'rift' && !v.boss) v.x += (u.x - v.x) * 0.5;
         if (chain) {
-          if (this.emit !== silent) this.emit('chain', { from, to: v, color: p.color });
+          if (this.emit !== silent) this.emit('chain', { from, to: v, color: p.color, kind: p.kind });
           from = v;
         }
         this.damage(
@@ -15424,6 +15539,89 @@ const Paint = (() => {
   }
   const soldiers = stampCache(160, 32 * 32);
 
+  // Anchors on the painted horde sheet, in a 100 × 100 cell. The four
+  // orc poses have different axe positions. Other units have one pose each.
+  const armament = [
+    ['#ff8534', 7, 74, 'M19 54 L4 72 L14 78 L21 69'],
+    ['#ff8534', 8, 77, 'M19 53 L5 76 L15 80 L20 60'],
+    ['#ff8534', 9, 69, 'M12 52 L6 68 L18 74 L22 61'],
+    ['#ff8534', 8, 68, 'M20 50 L4 67 L14 74 L21 60'],
+    ['#ff4137', 81, 51, 'M77 37 L86 50 L80 64 L76 52 L86 41 M69 25 L82 30 L92 25'],
+    ['#ffb634', 91, 50, 'M55 44 L94 51 L84 46 M94 51 L83 53 M73 14 Q88 27 82 43'],
+    ['#da52ff', 21, 14, 'M21 5 L26 13 L22 21 L17 13 Z M85 34 L89 40 L83 43 L80 38 Z'],
+    ['#ff4323', 55, 55, 'M45 53 L49 56 M62 53 L58 56 M47 66 L48 71 M59 66 L58 71'],
+    ['#ffb75a', 14, 53, 'M10 30 L3 55 L20 62 L29 37 M12 46 L18 42 L20 50 L14 54 Z'],
+    ['#ff4024', 85, 82, 'M5 74 L19 89 L22 76 M96 78 L80 94 L79 82'],
+    ['#ff6c11', 76, 8, 'M65 21 Q68 8 76 8 M68 4 L71 7 M81 6 L89 3 M81 12 L85 16'],
+    ['#55cfff', 86, 81, 'M8 40 L18 33 L20 43 L13 48 M70 40 L76 33 L84 42 L78 48 M80 81 L86 73 L86 87'],
+  ];
+  function equipment(idx) {
+    const gear = armament[idx];
+    if (gear.art) return gear.art;
+    const [tint, x, y, engraving] = gear;
+    const art = (gear.art = document.createElement('canvas'));
+    art.width = art.height = 144;
+    const q = art.getContext('2d');
+    q.scale(1.44, 1.44);
+    const path = new Path2D(engraving);
+    q.lineJoin = q.lineCap = 'round';
+    q.strokeStyle = tint;
+    q.shadowBlur = 6;
+    q.shadowColor = tint;
+    q.lineWidth = 3.6;
+    q.stroke(path);
+    q.shadowBlur = 0;
+    q.lineWidth = 1.45;
+    q.strokeStyle = '#fff8d5';
+    q.stroke(path);
+    if (idx !== 7) {
+      q.drawImage(haloTexture(tint), x - 14, y - 14, 28, 28);
+      q.translate(x, y);
+      q.fillStyle = '#fffbe4';
+      q.fill(new Path2D('M0 -9 L2 -2 L7 0 L2 2 L0 9 L-2 2 L-7 0 L-2 -2 Z'));
+    }
+    return art;
+  }
+  // Rim shapes distinguish frost, burn and simultaneous effects even when
+  // their colours are hard to see. Keep faces and the HP bar clear.
+  const statusArt = [];
+  function statusRim(kind) {
+    if (statusArt[kind]) return statusArt[kind];
+    const art = (statusArt[kind] = document.createElement('canvas'));
+    art.width = art.height = 144;
+    const q = art.getContext('2d');
+    q.translate(72, 76);
+    q.scale(0.9, 0.9);
+    q.lineJoin = 'round';
+    for (let side = 0; side < 2; side++) {
+      q.scale(-1, 1);
+      const ice = kind === 1 || (kind === 3 && !side);
+      const edge = q.createLinearGradient(0, -6, 0, 49);
+      edge.addColorStop(0, ice ? '#e5ffff' : '#f74616');
+      edge.addColorStop(0.65, ice ? '#5ee4ff' : '#ffae1a');
+      edge.addColorStop(1, ice ? '#197dc4' : '#ffe97b');
+      const path = new Path2D(
+        ice
+          ? 'M9 49 L19 25 L25 32 L47 -5 L43 26 L58 18 L46 40 L31 48 Z'
+          : 'M11 47 Q26 33 23 19 L32 28 Q44 15 37 -6 Q53 4 46 28 L55 18 Q59 47 11 47 Z',
+      );
+      q.lineWidth = 2;
+      q.strokeStyle = ice ? '#0d3a61' : '#822012';
+      q.stroke(path);
+      q.fillStyle = edge;
+      q.fill(path);
+      q.strokeStyle = ice ? '#e9ffff' : '#fffad6';
+      q.lineWidth = 2.8;
+      q.stroke(
+        new Path2D(
+          ice
+            ? 'M11 48 L19 27 L24 35 L45 0 L34 39 L54 21 M27 47 L34 39'
+            : 'M15 45 Q30 43 29 32 L34 37 Q43 32 44 20 Q48 34 39 40',
+        ),
+      );
+    }
+    return art;
+  }
   // A burning or frozen troop uses the same depth order as the rest of the army.
   // Bake its coloured rim and halo into the size-band stamp to avoid changing
   // blend mode twice per soldier. Keep these larger stamps in their own bounded cache.
@@ -15458,6 +15656,8 @@ const Paint = (() => {
       gradient.addColorStop(1, kind === 1 ? '#278aff00' : kind === 2 ? '#ff3d1200' : '#ba76ff00');
       q.fillStyle = gradient;
       q.fillRect(0, 0, canvas.width, canvas.height);
+      q.globalCompositeOperation = 'source-over';
+      q.drawImage(statusRim(kind), 0, 0, width, width);
     }
     if (glint) {
       const gleam = q.createRadialGradient(center, center, 0, center, center, px * 0.52);
@@ -15471,7 +15671,7 @@ const Paint = (() => {
     return auras.store(id, canvas.transferToImageBitmap?.() || canvas);
   }
   function soldier(sheet, idx, x, y, s, aura = 0) {
-    if (s * ratio > 112) return tile(sheet, idx, x, y, s);
+    if (sheet === 'guard' && s * ratio > 112) return tile(sheet, idx, x, y, s);
     const px = Math.max(8, Math.round((s * ratio) / 4) * 4);
     const key = (offsets[sheet] + idx) * 32 + (px >> 2);
     const pad = aura & 3 ? px / 4 : aura ? Math.ceil(px * 0.02) : 0;
@@ -15519,6 +15719,7 @@ const Paint = (() => {
       px,
       px,
     );
+    if (sheet === 'horde') ctx.drawImage(equipment(idx), 0, 0, px, px);
     if (stamp.transferToImageBitmap) stamp = stamp.transferToImageBitmap();
     return soldiers.store(key, stamp);
   }
@@ -16072,6 +16273,52 @@ const Paint = (() => {
     c.globalAlpha = 1;
     strikeCount = count;
   }
+  // A glancing arc, shield echo, drawn arrow, spell circle, fangs,
+  // hammer shock, twin blades, fuse sparks and the troll's ice knuckles.
+  const charging = [
+    'M-29 21 Q-14 -20 31 -22 Q-7 -14 -29 21 Z',
+    'M0 -29 L24 -21 Q27 9 0 30 Q-27 9 -24 -21 Z',
+    'M-33 -5 L28 4 L11 -9 M28 4 L9 12',
+    'M0 -28 A28 28 0 1 1 -0.01 -28 M0 -22 L12 0 L0 22 L-12 0 Z',
+    'M-20 -17 L-14 17 L-9 -9 M20 -17 L14 17 L9 -9',
+    'M-31 16 L-12 10 L-22 -15 L-5 -2 L0 -30 L9 -5 L28 -16 L15 4 L32 10',
+    'M-29 -23 Q0 -11 27 30 M28 -25 Q13 9 -27 27',
+    'M-21 -23 L-10 -10 M-8 12 L-19 24 M11 -8 L29 -18 M13 11 L24 25',
+    'M-29 9 L-16 -12 L-9 10 L0 -22 L9 9 L19 -11 L28 11',
+  ];
+  // Charge the actual arrowhead or staff before a ranged release. A
+  // melee weapon catches the light on the last strides before a breach.
+  // Leave the large-formation path at one blit and never signal a blocked shot.
+  function windup(u, b, idx, x, y, size, still) {
+    const ranged = u.type === 2 || u.type === 3;
+    let charge;
+    if (ranged && u.y < 0.63) {
+      if (!(u.attack > 0 && u.attack < 0.52) || b.threats.length >= 2 || u.y + u.speed * u.attack >= 0.63)
+        return;
+      charge = 1 - u.attack / 0.52;
+    } else {
+      if (u.y < 0.64 || (u.type === 7 && Math.abs(u.x - b.x) >= 0.4)) return;
+      charge = (u.y - 0.64) / 0.16;
+    }
+    const gear = armament[idx];
+    const d = size * (still ? 0.36 : 0.14 + charge * (ranged ? 0.55 : 0.36));
+    const dx = x + size * (gear[1] / 100 - 0.5),
+      dy = y + size * (gear[2] / 100 - 1);
+    if (!gear.spark) {
+      const spark = (gear.spark = document.createElement('canvas'));
+      spark.width = spark.height = 80;
+      const q = spark.getContext('2d');
+      q.drawImage(haloTexture(gear[0]), 0, 0, 80, 80);
+      q.translate(40, 40);
+      q.lineWidth = 4;
+      q.lineCap = q.lineJoin = 'round';
+      q.strokeStyle = '#fffbe8';
+      q.stroke(new Path2D(charging[u.type]));
+      q.fillStyle = '#fffbe8';
+      q.fill(new Path2D('M0 -15 L3 -3 L15 0 L3 3 L0 15 L-3 3 L-15 0 L-3 -3 Z'));
+    }
+    c.drawImage(gear.spark, dx - d / 2, dy - d / 2, d, d);
+  }
   function enemy(u, b, still) {
     const big = u.boss,
       l = b.level;
@@ -16090,12 +16337,15 @@ const Paint = (() => {
     const aura = (u.frost > 0 || u.freeze > 0 ? 1 : 0) | (u.dot > 0 ? 2 : 0);
     // Normal troops use a single cached stamp. Avoid all boss, lighting and
     // animation setup below for the crowds that dominate late levels.
-    const compact = !big && s * ratio <= 112;
+    // Use all 31 four-pixel size bands for large front-line creatures.
+    const compact = !big && s * ratio <= 124;
     const elevation = Math.abs(step) * s * march.lift;
     const recoil = still ? 0 : Math.max(0, u.flash) * s;
+    const foot = y - elevation - recoil * 0.92;
     if (compact) {
       const flash = !still && u.flash > 0 ? (u.flash > 0.035 ? 8 : 4) : 0;
-      soldier('horde', idx, sx, y - elevation - recoil * 0.92, s, aura | flash);
+      soldier('horde', idx, sx, foot, s, aura | flash);
+      if (b.units.length <= (economy ? 10 : 24) && u.freeze <= 0) windup(u, b, idx, sx, foot, s, still);
       if (u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
       return;
     }
@@ -16232,7 +16482,12 @@ const Paint = (() => {
       tile(sheet, idx, 0, 0, s * (1 + wind * 0.08));
       c.restore();
       if (winding) light(x, y - s * 0.48, s * 0.57, '#ff440d', wind * 0.26);
-    } else tile(sheet, idx, sx, y - elevation - recoil * 0.92, s);
+    } else tile(sheet, idx, sx, foot, s);
+    if (!big) {
+      c.drawImage(equipment(idx), sx - s / 2, foot - s, s, s);
+      if (aura) c.drawImage(statusRim(aura), sx - 0.75 * s, foot - 1.25 * s, s * 1.5, s * 1.5);
+      if (b.units.length <= (economy ? 10 : 24) && u.freeze <= 0) windup(u, b, idx, sx, foot, s, still);
+    }
     if (!still && u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * (big ? 2.4 : 9));
     if (!big && u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
   }
@@ -17163,40 +17418,45 @@ const Paint = (() => {
     if (ratio === 1) c.drawImage(blade, tx, ty);
     else c.drawImage(blade, tx / ratio, ty / ratio, edge, edge);
   }
+  // Aim at the same height as the impact sprite. The old fixed offset
+  // aimed at a boss's feet and could flip a nearby arrow as it landed.
+  function hitY(u) {
+    return screenY(u.y) - unit * scale(u.y) * (u.boss ? 1.24 : 0.46);
+  }
+  function charge(p) {
+    return p.boost > 1 ? 1 - 1 / p.boost : 0;
+  }
   function volley(b, tier, still, after) {
-    // At nine or more overlapping shots the fine feathering is lost and
-    // obscures the target. Use the single-stroke path for every family.
-    const dense = b.shots.length > 8;
     const time = still ? 0 : b.time + after;
-    if (dense && ++shotStamp > 65535) {
-      shotCells.fill(0);
-      shotStamp = 1;
-    }
-    const cellSize = dense ? Math.max(8, unit * (economy ? 0.42 : 0.23), W / 127, H / 127) : 0;
-    // Dense ranks share a trail colour. Submit one stroke per contiguous
-    // colour run, then draw the icons above the trails. Reuse the projected
-    // coordinates for both passes so the grid and the two layers stay aligned.
-    if (!dense) {
+    if (b.shots.length <= 8) {
       for (const p of b.shots) if (p.life > after) shot(p, time, tier, after);
       return;
     }
-    let n = 0,
-      ink = null;
+    if (++shotStamp > 65535) {
+      shotCells.fill(0);
+      shotStamp = 1;
+    }
+    const cellSize = Math.max(8, unit * (economy ? 0.42 : 0.23), W / 127, H / 127);
+    // Submit shafts in colour runs, then paint arrowheads in batches.
+    // Quantise only the drawing grid. Collision and damage still use every shot.
+    let n = 0, ink = null;
     const length = unit * (0.44 + tier * 0.025);
+    c.lineWidth = Math.max(2, unit * 0.053);
     for (const p of b.shots) {
       if (p.life <= after) continue;
-      const f = 1 - (p.life - after) / p.max,
-        py = p.startY + (p.u.y - p.startY) * f;
-      const x = screenX(p.startX + (p.u.x - p.startX) * f, py),
-        y = screenY(py) - unit * scale(py) * 0.48;
+      const f = 1 - (p.life - after) / p.max;
+      const py = p.startY + (p.u.y - p.startY) * f;
+      const x = screenX(p.startX + (p.u.x - p.startX) * f, py);
+      const targetY = hitY(p.u);
+      const dy = (screenY(p.startY) - unit * scale(p.startY) * 0.48 - targetY) * (1 - f);
+      const y = targetY + dy;
       const cell = ((y / cellSize) | 0) * 128 + ((x / cellSize) | 0);
       if (shotCells[cell] === shotStamp) continue;
       shotCells[cell] = shotStamp;
-      const dx = x - screenX(p.u.x, p.u.y),
-        dy = y - (screenY(p.u.y) - unit * 0.38);
-      const k = length / (Math.sqrt(dx * dx + dy * dy) || 1);
-      const point = (trails[n] ??= {});
-      n++;
+      const dx = x - screenX(p.u.x, p.u.y);
+      const boost = charge(p);
+      const k = (length * (1 + boost * 0.66)) / (Math.sqrt(dx * dx + dy * dy) || 1);
+      const point = (trails[n++] ??= {});
       point.p = p;
       point.x = x;
       point.y = y;
@@ -17206,24 +17466,51 @@ const Paint = (() => {
         if (ink) c.stroke();
         ink = p.color;
         c.strokeStyle = ink;
-        c.lineWidth = Math.max(2, unit * 0.053);
         c.beginPath();
       }
       c.moveTo(x, y);
       c.lineTo(x + point.dx, y + point.dy);
+      if (boost) {
+        const tx = point.dx, ty = point.dy;
+        c.moveTo(x + tx * 0.39 + ty * 0.16, y + ty * 0.39 - tx * 0.16);
+        c.lineTo(x + tx * 0.77, y + ty * 0.77);
+        c.lineTo(x + tx * 0.39 - ty * 0.16, y + ty * 0.39 + tx * 0.16);
+      }
     }
     if (ink) c.stroke();
+    let tips = null;
+    const width = 1 / (unit * 0.44);
     for (let i = 0; i < n; i++) {
-      const v = trails[i];
-      projectile(v.p, time, v.x, v.y, v.dx, v.dy, true, tier);
+      const v = trails[i], p = v.p;
       v.p = null;
+      if (p.kind === 'bow' || p.kind === 'pierce' || p.kind === 'venom') {
+        const tint = p.kind === 'venom' ? '#adff4c' : '#fffad1';
+        if (tips !== tint) {
+          if (tips) c.fill();
+          c.fillStyle = tips = tint;
+          c.beginPath();
+        }
+        const k = (p.kind === 'pierce' ? 4 : 2.6) * width;
+        const x = v.x, y = v.y, tx = v.dx * k, ty = v.dy * k;
+        c.moveTo(x - 2 * tx, y - 2 * ty);
+        c.lineTo(x + tx + ty, y + ty - tx);
+        c.lineTo(x + 0.42 * tx, y + 0.42 * ty);
+        c.lineTo(x + tx - ty, y + ty + tx);
+      } else {
+        if (tips) {
+          c.fill();
+          tips = null;
+        }
+        projectile(p, time, v.x, v.y, v.dx, v.dy, true, tier);
+      }
     }
+    if (tips) c.fill();
   }
   const trails = [];
   // Rasterise each weapon's tracer on demand. A short cache covers weapons
   // still in flight after switching at a gate and bounds memory across trials.
-  const wakes = new Map();
-  function tracer(p, tier) {
+  const wakes = new Map(), chargedWakes = new Map();
+  function tracer(p, tier, powered) {
     const kind = p.kind;
     const arrow = kind === 'bow' || kind === 'pierce' || kind === 'venom';
     const spell = kind === 'chain' || kind === 'ice' || kind === 'blast' || kind === 'rift' || kind === 'sun';
@@ -17257,6 +17544,38 @@ const Paint = (() => {
       q.quadraticCurveTo(30, side * (28 + i * 5), 92 + i * 9, side * 4);
       q.stroke();
       q.fillRect(53 + i * 11, side * 22, 4, 4);
+    }
+    if (powered) {
+      // A paired wake stays visible after the launch flash is over. Match
+      // the weapon's material even when an old shot crosses a weapon gate.
+      const material = World.material(kind);
+      const jagged = material === 'chain' || material === 'ice';
+      const feather = material === 'impact' || material === 'pierce' || material === 'venom';
+      q.strokeStyle = '#fff5cb';
+      q.lineWidth = 3;
+      for (const side of [-1, 1]) {
+        q.save();
+        q.scale(1, side);
+        q.beginPath();
+        q.moveTo(-13, 3);
+        if (jagged) {
+          q.lineTo(24, 28);
+          q.lineTo(24, 13);
+          q.lineTo(68, 34);
+          q.lineTo(122, 7);
+        } else if (feather) {
+          q.lineTo(28, 27);
+          q.lineTo(21, 17);
+          q.lineTo(57, 27);
+          q.lineTo(44, 13);
+        } else {
+          q.bezierCurveTo(8, 41, 65, 36, 112, 6);
+          q.bezierCurveTo(45, 28, 16, 11, 12, 4);
+        }
+        q.fill();
+        q.stroke();
+        q.restore();
+      }
     }
     if (arrow) {
       q.fillStyle = kind === 'venom' ? '#bfff58' : '#fffad1';
@@ -17315,15 +17634,18 @@ const Paint = (() => {
         }
       }
     }
-    const entry = { stamp, complete: arrow || spell, tier };
-    if (wakes.size >= 8 && !wakes.has(kind)) wakes.delete(wakes.keys().next().value);
-    wakes.set(kind, entry);
+    const entry = { stamp, complete: arrow || spell, tier, color: p.color };
+    const cache = powered ? chargedWakes : wakes;
+    if (cache.size >= 8 && !cache.has(kind)) cache.delete(cache.keys().next().value);
+    cache.set(kind, entry);
     return entry;
   }
   function wake(p, x, y, dx, dy, tier, f) {
-    let art = wakes.get(p.kind);
-    if (art?.tier !== tier) art = tracer(p, tier);
-    const size = unit * (0.63 + 0.044 * tier);
+    const boost = charge(p);
+    let art = (boost ? chargedWakes : wakes).get(p.kind);
+    if (art?.tier !== tier || art.color !== p.color) art = tracer(p, tier, boost);
+    const swell = reduced.matches ? 0 : 4 * f * (1 - f);
+    const size = unit * (0.63 + 0.044 * tier + boost * (0.18 + swell * 0.27));
     c.save();
     c.translate(x, y);
     c.rotate(Math.atan2(dy, dx));
@@ -17336,11 +17658,12 @@ const Paint = (() => {
     const f = 1 - (p.life - after) / p.max;
     const px = p.startX + (p.u.x - p.startX) * f,
       py = p.startY + (p.u.y - p.startY) * f;
-    const x = screenX(px, py),
-      y = screenY(py) - unit * scale(py) * 0.48;
-    const dx = x - screenX(p.u.x, p.u.y),
-      dy = y - (screenY(p.u.y) - unit * 0.38);
-    if (p.origin === 'hero' && !economy) {
+    const x = screenX(px, py);
+    const targetY = hitY(p.u);
+    const dx = x - screenX(p.u.x, p.u.y);
+    const dy = (screenY(p.startY) - unit * scale(p.startY) * 0.48 - targetY) * (1 - f);
+    const y = targetY + dy;
+    if (p.origin === 'hero' && (!economy || p.boost > 1)) {
       if (wake(p, x, y, dx, dy, tier, f)) return;
     } else {
       const k = (unit * 0.44) / (Math.sqrt(dx * dx + dy * dy) || 1);
@@ -17483,20 +17806,6 @@ const Paint = (() => {
     } else if (p.kind === 'bow' || p.kind === 'pierce' || p.kind === 'venom') {
       const steel = p.kind === 'pierce',
         w = steel ? 4 : 2.6;
-      if (dense) {
-        // The dense pass already knows the shaft vector. Use it for the
-        // arrowhead without another angle, rotate, two strokes and restore.
-        const k = w / size,
-          tx = dx * k,
-          ty = dy * k;
-        c.fillStyle = p.kind === 'venom' ? '#adff4c' : '#fffad1';
-        c.beginPath();
-        c.moveTo(x - 2 * tx, y - 2 * ty);
-        c.lineTo(x + tx + ty, y + ty - tx);
-        c.lineTo(x + tx - ty, y + ty + tx);
-        c.fill();
-        return;
-      }
       c.save();
       c.translate(x, y);
       c.rotate(Math.atan2(dy, dx));
@@ -17979,7 +18288,7 @@ const Paint = (() => {
     hit.y = u.y;
     hit.age = 0;
     hit.life = (hit.art.heavy ? 0.2 : 0.16) + tier * 0.02;
-    hit.size = (u.boss ? 0.78 : hit.art.heavy ? 0.57 : 0.46) + tier * 0.085;
+    hit.size = (u.boss ? 0.78 : hit.art.heavy ? 0.57 : 0.46) + tier * 0.085 + charge(p) * 0.36;
     hit.height = u.boss ? 1.24 : 0.46;
   }
   function drawContacts(dt, still) {
@@ -18014,10 +18323,12 @@ const Paint = (() => {
   let lastBoss, lastSpark;
   // Chain volleys generate many repeated edges. Bypass unrelated event
   // handlers, and let an existing edge refresh even at the particle limit.
+  // Lightning forks. Returning blades follow a sweeping curve, while
+  // orbiting magic alternates its bend between adjacent enemies.
   function chainArc(v) {
     // Refresh a visible bolt rather than overdrawing the same path each frame.
     const current = activeArcs.get(v.from);
-    if (current && current.to === v.to && current.color === v.color) {
+    if (current && current.to === v.to && current.color === v.color && current.kind === v.kind) {
       current.life = current.max;
       return;
     }
@@ -18027,6 +18338,10 @@ const Paint = (() => {
     arc.from = v.from;
     arc.to = v.to;
     arc.color = v.color;
+    arc.kind = v.kind;
+    const material = World.material(v.kind);
+    arc.curve = material === 'bounce' || material === 'moon' || material === 'forge' ? 1 :
+      material === 'halo' || material === 'rift' || material === 'tide' ? 2 : 0;
     arc.seed = (v.from.id * 3 + v.to.id * 7) | 0;
     activeArcs.set(arc.from, arc);
     particles.push(arc);
@@ -23632,11 +23947,11 @@ const Paint = (() => {
       q.lineWidth = 7;
       q.stroke();
     }
-    const x = screenX(target, 0.836);
-    const y = screenY(0.836);
+    const x = screenX(target, squadDepth);
+    const y = screenY(squadDepth);
     const w = World.clamp(unit * 0.57, 21, 33);
     // Keep the leader visible over the last few pixels of a drag.
-    if (Math.abs(x - screenX(b.x, 0.836)) < w * 0.86) return;
+    if (Math.abs(x - screenX(b.x, squadDepth)) < w * 0.86) return;
     c.drawImage(stamp, x - w / 2, y - w * 1.43, w, w * 1.5);
   }
   function paint(b, dt, steering = false) {
@@ -23777,14 +24092,22 @@ const Paint = (() => {
       lastX = 0,
       lastY = 0;
     let strokeColor = null,
-      strokeLife = 0;
+      strokeLife = 0,
+      strokeGrade = 0;
     // Simultaneous lightning segments share a path and fade together.
     function flushArc() {
       if (strokeColor === null) return;
       c.globalAlpha = strokeLife;
       c.strokeStyle = strokeColor;
-      c.lineWidth = 2.3;
+      // Share a slim white core between all connected edges of a rank.
+      const grade = strokeGrade;
+      c.lineWidth = 2.3 + grade * 0.6;
       c.stroke();
+      if (grade && !economy && !still && arcs <= 14) {
+        c.strokeStyle = '#fffbe6';
+        c.lineWidth = 0.52 + grade * 0.27;
+        c.stroke();
+      }
       strokeColor = null;
     }
     for (const p of particles) {
@@ -23795,7 +24118,8 @@ const Paint = (() => {
       }
       particles[live++] = p;
       const k = p.life / p.max;
-      if (strokeColor !== null && (!p.zap || p.color !== strokeColor || k !== strokeLife)) flushArc();
+      if (strokeColor !== null && (!p.zap || p.color !== strokeColor || k !== strokeLife ||
+        (p.pooledArc ? tier : 0) !== strokeGrade)) flushArc();
       if (p.spark) {
         p.x += dt * p.vx;
         p.y += dt * p.vy;
@@ -23858,34 +24182,48 @@ const Paint = (() => {
         // Keep the pen there while the path and its opacity are unchanged.
         const joined = strokeColor !== null && p.from === lastTarget;
         const x = joined ? lastX : screenX(p.from.x, p.from.y);
-        const y = joined ? lastY : screenY(p.from.y) - unit * 0.33;
+        const y = joined ? lastY : p.pooledArc ? hitY(p.from) : screenY(p.from.y) - unit * 0.33;
         lastTarget = p.to;
         lastX = screenX(p.to.x, p.to.y);
-        lastY = screenY(p.to.y) - unit * 0.33;
+        lastY = p.pooledArc ? hitY(p.to) : screenY(p.to.y) - unit * 0.33;
         if (strokeColor === null) {
           c.beginPath();
           strokeColor = p.color;
           strokeLife = k;
+          strokeGrade = p.pooledArc ? tier : 0;
         }
         if (!joined) c.moveTo(x, y);
         const dx = lastX - x,
           dy = lastY - y;
         const span = Math.abs(dx) + Math.abs(dy);
-        // No visible bend on a short edge. Longer bolts keep the same
-        // direction as the targets move, without frame-by-frame randomness.
-        if (boltSegments > 1 && span * ratio > 7) {
-          const j = Math.min(8, span * 0.16) * k * (p.seed & 1 ? 1 : -1);
-          if (boltSegments === 3 || span * ratio < 40) {
-            c.lineTo(x + dx / 3 + j, y + dy / 3);
-            c.lineTo(x + (dx * 2) / 3 - j * 0.5, y + (dy * 2) / 3);
+        // A displacement normal to the segment preserves a visible fork
+        // between units on the same row. Keep both endpoints on the target.
+        if (boltSegments === 1 || span * ratio <= 7) {
+          c.lineTo(lastX, lastY);
+        } else {
+          const side = p.seed & 1 ? 1 : -1;
+          const weight = side * Math.min(0.18, (7 + tier) / span) * k;
+          const nx = -dy * weight, ny = dx * weight;
+          if (p.curve === 1) {
+            c.quadraticCurveTo(x + dx * 0.5 + nx * 2.4, y + dy * 0.5 + ny * 2.4, lastX, lastY);
+          } else if (p.curve === 2) {
+            c.bezierCurveTo(
+              x + dx * 0.25 + nx * 2, y + dy * 0.25 + ny * 2,
+              x + dx * 0.75 - nx * 2, y + dy * 0.75 - ny * 2, lastX, lastY,
+            );
           } else {
-            c.lineTo(x + dx * 0.2 + j, y + dy * 0.2);
-            c.lineTo(x + dx * 0.4 - j * 0.25, y + dy * 0.4);
-            c.lineTo(x + dx * 0.6 + j * 0.83, y + dy * 0.6);
-            c.lineTo(x + dx * 0.8 - j * 0.58, y + dy * 0.8);
+            if (boltSegments === 3 || span * ratio < 40) {
+              c.lineTo(x + dx / 3 + nx, y + dy / 3 + ny);
+              c.lineTo(x + (dx * 2) / 3 - nx * 0.5, y + (dy * 2) / 3 - ny * 0.5);
+            } else {
+              c.lineTo(x + dx * 0.2 + nx, y + dy * 0.2 + ny);
+              c.lineTo(x + dx * 0.4 - nx * 0.25, y + dy * 0.4 - ny * 0.25);
+              c.lineTo(x + dx * 0.6 + nx * 0.83, y + dy * 0.6 + ny * 0.83);
+              c.lineTo(x + dx * 0.8 - nx * 0.58, y + dy * 0.8 - ny * 0.58);
+            }
+            c.lineTo(lastX, lastY);
           }
         }
-        c.lineTo(lastX, lastY);
       } else if (p.ring) {
         c.lineWidth = 3 * k;
         oval(screenX(p.x, p.y), screenY(p.y), unit * p.s * (1 - k), unit * p.s * 0.52 * (1 - k), p.col, true);
@@ -23936,7 +24274,7 @@ const Paint = (() => {
     fx,
     clear,
     media,
-    aim: (x) => (x - W / 2) / half(0.823),
+    aim: (x) => (x - W / 2) / half(squadDepth),
   };
 })();
 
@@ -24328,6 +24666,8 @@ const Sound = (() => {
   function update(save, state) {
     if (state !== situation || document.hidden || save.muted || !save.fx) pending++;
     if (state === 'army' && situation !== 'army') recent.clear();
+    if (state !== situation || document.hidden || save.muted || !save.fx || !save.volumes.fx)
+      bossHit.owner = null;
     settings = save;
     situation = state;
     muted = document.hidden || save.muted;
@@ -24377,6 +24717,9 @@ const Sound = (() => {
   // Buffer sources are single-use. The gain envelope and stereo panner can
   // be reused once 'ended' has detached them, even after an interrupted cue.
   const maxVoices = 22;
+  // A tap has already committed the command. Its main cue can displace an
+  // ordinary voice. Decorative tails still drop out under the 16-voice cap.
+  const commands = new Set(['dawn', 'wall', 'parry', 'ship', 'drum', 'crest', 'ebb']);
   const gains = [],
     panners = [];
   function release(node, pool) {
@@ -24423,6 +24766,7 @@ const Sound = (() => {
     const now = ctx.currentTime;
     if (cooldown > 0 && now - (recent.get(lane) ?? -10) < cooldown) return;
     if (lane === 'test') stopPreview();
+    if (commands.has(lane)) priority = true;
     if (voices.size >= 16 && !priority) return;
     if (voices.size >= maxVoices) {
       // Keep warning cues and the outcome audible even during a crowded boss attack.
@@ -24599,6 +24943,11 @@ const Sound = (() => {
       pan = index === 1 ? -0.78 : 0.78;
       rate = index === 1 ? 0.89 : 1.12;
       length = 0.24;
+    } else if (act === 'soundHints') {
+      key = 'bell';
+      rate = index ? 1.24 : 0.88;
+      bend = index ? 195 : -160;
+      length = 0.26;
     } else if (act === 'movement') {
       key = 'bounce';
       rate = 0.82 + index * 0.18;
@@ -24742,11 +25091,10 @@ const Sound = (() => {
   }
   // Matches Combat.damage: only reduced damage makes the armour ring.
   const penetrating = new Set(['pierce', 'stun', 'lance', 'khopesh', 'trident']);
-  function contact(key, b, u, p) {
-    const test = !p,
-      material = World.material(key);
+  function contact(key, b, u, material) {
+    const test = !material;
     const pitch = clips[key === 'foxfire' ? 'flame' : key]?.[2] ?? 1;
-    const [sound, gain, rate, bend] = contacts[test ? material : hitMaterial(p, material)];
+    const [sound, gain, rate, bend] = contacts[material || World.material(key)];
     const t = tier(b),
       // A boss absorbs overflow once the open damage budget is gone.
       // Let the player hear the difference from a full-strength impact.
@@ -24764,7 +25112,7 @@ const Sound = (() => {
       test ? 'testTail' : 'impact',
       speed * (test ? 1 : inflection('impact')),
       'fx',
-      test,
+      test || !!u.boss,
       (killed ? 0.12 : 0.15) + 0.04 * t,
       test ? 0.235 : 0,
       blocked ? -182 : armour ? -48 : -Math.abs(bend) * (0.7 + 0.17 * t),
@@ -24882,6 +25230,40 @@ const Sound = (() => {
       target,
     );
   }
+  // Combat.charge runs immediately before the shot. Each side charges
+  // independently. The third hit changes the number, and only a penalty
+  // can turn into +1. Never tie the reward to an audible weapon launch:
+  // fast weapons skip some launches while still powering their gate.
+  function gatePulse(b) {
+    if (Math.abs(b.x) < 0.11) return;
+    const o = b.gate.options[b.x < 0 ? 0 : 1];
+    if (o.kind !== 'add' && o.kind !== 'drain') return;
+    const pan = b.x < 0 ? -0.61 : 0.61;
+    const penalty = o.kind === 'drain';
+    if (o.charge) {
+      // Only a quiet click while loading. At high speed, keep the mix
+      // clear for completions and warnings instead of ticking every shot.
+      if (voices.size >= 12 || ctx.currentTime - (recent.get('charged') ?? -10) < 0.15) return;
+      play('tick', 0.17, pan, 0.15, 'loading', (penalty ? 0.68 : 0.92) + 0.19 * o.charge, 'fx', false, 0.14);
+    } else if (!penalty && o.v === 1) {
+      play('halo', 0.26, pan, 0.42, 'converted', 1.29, 'fx', true, 0.38, 0, 326);
+    } else {
+      const rate = penalty ? 1.28 - Math.min(20, o.v) * 0.024 : 1.13 + Math.min(28, o.v) * 0.021;
+      play(
+        penalty ? 'forge' : 'pick',
+        0.2,
+        pan,
+        0.22,
+        'charged',
+        rate,
+        'fx',
+        false,
+        0.23,
+        0,
+        penalty ? -112 : 149,
+      );
+    }
+  }
   const gates = {
     weapon: 'equip',
     drain: 'break',
@@ -24912,6 +25294,9 @@ const Sound = (() => {
     if (v.kind === 'mul') rate = hundred ? 0.82 : 1.1 + v.v * 0.075;
     if (v.kind === 'add') rate = 0.92 + v.v * 0.018;
     if (v.kind === 'drain') rate = 1 - v.v * 0.016;
+    if (v.kind === 'guard' || v.kind === 'mage' || v.kind === 'eagle' || v.kind === 'dwarf')
+      rate = 0.86 + 0.105 * Math.min(v.v, 4);
+    if (v.kind === 'ward') rate = v.v >= 12 ? 0.8 : 1.04;
     if (weapon) rate = weight(b, tier(b));
     const gain = weapon ? clips[weapon][3] * 1.5 : key === 'eagle' ? 0.18 : 0.34;
     play(
@@ -24957,6 +25342,109 @@ const Sound = (() => {
   function bossRate(level) {
     // Differentiate the three ranks even when two chapters share a portrait.
     return 1.13 - level.tier * 0.085 - level.bossSprite * 0.008 - level.chapter * 0.00055;
+  }
+  // A frame can contain several physics steps. Snapshot the last boss hit
+  // before armour regenerates and Combat returns the projectile to its pool.
+  const bossHit = { boss: true, owner: null };
+  const reminders = new WeakMap();
+  const warned = new WeakSet();
+  function cues(b, enabled = settings?.tips) {
+    if (
+      !decoded ||
+      !settings?.fx ||
+      !settings.volumes.fx ||
+      muted ||
+      (situation !== 'army' && situation !== 'boss') ||
+      b.status !== 'battle'
+    ) {
+      bossHit.owner = null;
+      return;
+    }
+    if (bossHit.owner === b) contact(bossHit.key, b, bossHit, bossHit.material);
+    bossHit.owner = null;
+    if (!enabled) return;
+    // Use the simulation's input windows, not wall-clock timers. A paused
+    // run keeps its latches, a new practice battle gets its own set.
+    let marks = reminders.get(b);
+    if (!marks) {
+      marks = { drum: -1, tide: -1, parry: null, target: false, next: 0 };
+      reminders.set(b, marks);
+    }
+    let urgent = false,
+      imminent = null,
+      bossAttack = false;
+    for (const a of b.threats) {
+      if (a.source && a.source === b.boss) bossAttack = true;
+      if (a.life < 1.1) urgent = true;
+      if (a.life <= 0.61 && Math.abs(a.x - b.x) < a.radius && (!imminent || a.life < imminent.life))
+        imminent = a;
+    }
+    if (!bossAttack) marks.target = false;
+    if (!b.drumLife) marks.drum = -1;
+    if (!b.tideLife) marks.tide = -1;
+    if (marks.next > b.time) return;
+    if (imminent && b.parryWindow()) {
+      if (marks.parry !== imminent && imminent.life > 0.09) {
+        marks.parry = imminent;
+        marks.next = b.time + 0.45;
+        play('forge', 0.31, b.x, 0, 'parryNow', 1.68, 'fx', true, 0.22, 0, 180);
+      }
+    } else if (bossAttack && b.canDawn() && b.interruptWindow() && Math.abs(b.x - b.boss.x) <= b.dawnWidth) {
+      if (!marks.target && (!imminent || imminent.life > 0.15)) {
+        marks.target = true;
+        marks.next = b.time + 0.42;
+        play('sun', 0.24, b.boss.x, 0, 'interruptNow', 1.42, 'fx', true, 0.32, 0, 265);
+      }
+    } else if (imminent && imminent.life > 0.24 && !b.canWall() && !warned.has(imminent)) {
+      // Moving into an already announced lane can bypass the initial warning.
+      warned.add(imminent);
+      if (play('warning', 0.15, imminent.x, 0.76, 'danger', 1.52, 'fx', true, 0.23, 0, -166))
+        marks.next = b.time + 0.28;
+    } else if (!urgent && b.drumLife > 0 && b.inTime() && marks.drum !== b.gateIndex) {
+      marks.drum = b.gateIndex;
+      play('impact', 0.29, 0, 0, 'drumNow', 1.35, 'fx', true, 0.18, 0, 110);
+    } else if (!urgent && b.tideLife > 0.15 && b.fullTide() && marks.tide !== b.gateIndex) {
+      marks.tide = b.gateIndex;
+      play('tide', 0.26, 0, 0, 'tideNow', 1.42, 'fx', true, 0.32, 0, 234);
+    }
+  }
+  // The six final sets of heroes each have four signature weapons.
+  // Continuous spells already calculate their bonus and target positions.
+  // Use those values to guide the next move, even if a gate swapped weapons.
+  function spell(h, b) {
+    const key = World.weapons[h + 8][6];
+    const hits = b.spellHits || 0;
+    const final = b.spellLife === 0;
+    const bonus = Math.min(6, b.sigilBonus || 0);
+    const rank = tier(b);
+    let start = b.x,
+      end = b.x;
+    if (h === 97 || h === 110) end = -b.x; // mirrored blades
+    if (h === 98 || h === 101 || h === 102 || h === 109 || h === 111 || (h === 106 && hits > 3))
+      start = end = b.sigilX ?? b.x;
+    if (h === 104) start = end = (b.scales || 0) * 0.6;
+    if (h === 105 || h === 115 || h === 117) start = b.sigilX ?? b.x;
+    if (h === 116 && b.sigilWidth * b.x < 0) start = b.sigilWidth;
+    if (h === 119) {
+      // The two stars sweep symmetrically. Cross the whole band in one voice.
+      end = b.sigilWidth || 0;
+      start = -end;
+    }
+    const bend = contacts[World.material(key)][3];
+    play(
+      key,
+      0.29 + 0.013 * bonus,
+      start,
+      0.2,
+      'spell',
+      weight(b, rank) * (1.02 + 0.04 * bonus) * (final ? 0.86 : 1),
+      'fx',
+      final,
+      (final ? 0.48 : 0.31) + 0.04 * rank,
+      0,
+      bend * (1 + 0.14 * bonus + 0.1 * rank),
+      end,
+    );
   }
   function battle(k, v, b) {
     if (!decoded || !settings?.fx || !settings.volumes.fx || muted || situation === 'pause') return;
@@ -25022,8 +25510,14 @@ const Sound = (() => {
           -115,
         );
         break;
+
       case 'skyCast':
-        play(['airgun', 'moorhook', 'arcprong', 'starwheel'][v - 116], 0.35, x, 0.2, 'spell', 1.12);
+      case 'paperCast':
+      case 'bloomCast':
+      case 'plumeCast':
+      case 'galeCast':
+      case 'prismCast':
+        spell(v, b);
         break;
       case 'paper':
         // Combat has moved the next crane. Lead the player towards it.
@@ -25033,9 +25527,7 @@ const Sound = (() => {
         play('kingsbow', 0.42, x, 0.12, 'flock', 0.82);
         play('halo', 0.37, x, 0.09, 'paper', 1.64);
         break;
-      case 'paperCast':
-        play(['silkfan', 'bamboolance', 'lunaring', 'kingsbow'][v - 112], 0.35, x, 0.2, 'spell', 1.06);
-        break;
+
       case 'sprout':
         play('gardenbow', 0.33, b.seedX ?? x, 0.1, 'sprout', 1.08, 'fx', false, 0.35, 0, 160);
         break;
@@ -25043,9 +25535,7 @@ const Sound = (() => {
         play('oakstaff', 0.38, b.seedX ?? x, 0.12, 'wood', 0.82, 'fx', false, 0.59, 0, -184);
         play('halo', 0.27, b.seedX ?? x, 0.1, 'roots', 1.48, 'fx', false, 0.3, 0.075, 115, x);
         break;
-      case 'bloomCast':
-        play(['amberaxe', 'gardenbow', 'icefang', 'oakstaff'][v - 108], 0.35, x, 0.2, 'spell', 1.07);
-        break;
+
       case 'plumeCatch':
         play('wing', 0.29, b.plumeX ?? x, 0.1, 'quill', 1.27, 'fx', false, 0.37, 0, 183, 0);
         break;
@@ -25057,9 +25547,7 @@ const Sound = (() => {
         play('sunwing', 0.4, x, 0.13, 'quill', 0.83);
         play('daybreak', 0.44, x, 0.12, 'flare', 1.28);
         break;
-      case 'plumeCast':
-        play(['sandblade', 'oasis', 'starstaff', 'sunwing'][v - 104], 0.38, x, 0.2, 'spell', 1.03);
-        break;
+
       case 'galeReady':
         play('halo', 0.24, -0.66 * lane, 0.12, 'breeze', 0.73);
         break;
@@ -25067,9 +25555,7 @@ const Sound = (() => {
         play('daybreak', 0.42, x, 0.13, 'gust', 1.43);
         play('halo', 0.3, x, 0.11, 'breeze', 1.1);
         break;
-      case 'galeCast':
-        play(['seaedge', 'forgeaxe', 'moonrod', 'skyarc'][v - 100], 0.35, x, 0.2, 'spell', 1.08);
-        break;
+
       case 'facet':
         play(
           v < 0 ? 'forge' : v > 0 ? 'arrows' : 'halo',
@@ -25089,9 +25575,7 @@ const Sound = (() => {
         play('daybreak', 0.49, x, 0.1, 'sol', 1.23);
         play('halo', 0.3, x, 0.09, 'glass', 1.65);
         break;
-      case 'prismCast':
-        play(['lotusfork', 'nightfang', 'leafbow', 'glassmaul'][v - 96], 0.36, x, 0.21, 'spell', 1.06);
-        break;
+
       case 'sunFocus':
         play('daybreak', 0.44, lane, 0.1, 'sol', 1.05);
         play('gearbow', 0.35, lane, 0.12, 'accent', 0.8);
@@ -25154,7 +25638,7 @@ const Sound = (() => {
         );
         break;
       case 'drumReady':
-        play('stun', 0.28, x, 0.14, 'drumReady', 0.72);
+        play('stun', 0.28, x, 0.14, 'drumReady', 0.72, 'fx', false, 0.49, 0, -117);
         break;
       case 'downbeat':
         play('caldera', 0.5, x, 0.14, 'drum', 0.72);
@@ -25183,10 +25667,10 @@ const Sound = (() => {
         play('cog', 0.48, x, 0.12, 'reverse', 0.61);
         break;
       case 'tideReady':
-        play('pick', 0.3, x, 0.25, 'tideReady', 0.76);
+        play('pick', 0.3, x, 0.25, 'tideReady', 0.76, 'fx', false, 0.38, 0, 100);
         break;
       case 'tide':
-        play('moonwake', 0.54, x, 0.12, 'surf', 0.69);
+        play('moonwake', 0.54, x, 0.12, 'crest', 0.69);
         play('halo', 0.4, x, 0.1, 'crests', 1.42);
         break;
       case 'ebb':
@@ -25356,21 +25840,69 @@ const Sound = (() => {
       }
       case 'shot':
         shot(v, b);
+        if (b.gate) gatePulse(b);
         break;
+      case 'chain': {
+        // Hundreds of segments can share a tick. Follow the first jump
+        // with a short material-specific voice and let the rest stay visual.
+        if (voices.size >= 13 || ctx.currentTime - (recent.get('arcJump') ?? -10) < 0.42) break;
+        const material = World.material(v.kind);
+        const [key, gain, speed, bend] = contacts[material];
+        const pitch = clips[v.kind]?.[2] ?? 1;
+        play(
+          key,
+          gain * 0.86,
+          v.from.x,
+          0.42,
+          'arcJump',
+          speed * (0.88 + pitch * 0.31),
+          'fx',
+          false,
+          0.22,
+          0.039,
+          bend * 1.6,
+          v.to.x,
+        );
+        break;
+      }
       case 'ally':
         escort(v, b);
         break;
-      case 'impact':
-        // Reject simultaneous pellets before looking up materials and tier.
-        if (voices.size < 16 && ctx.currentTime - (recent.get('impact') ?? -10) >= impactInterval)
-          contact(v.p.origin === 'turret' ? 'cannon' : v.p.kind, b, v.u, v.p);
+      case 'impact': {
+        const { p, u } = v;
+        if (u.boss && u.hp <= 0) {
+          // 'fall' owns the final hit, including a lethal follow-up pellet.
+          bossHit.owner = null;
+          break;
+        }
+        if (ctx.currentTime - (recent.get('impact') ?? -10) < impactInterval) break;
+        const key = p.origin === 'turret' ? 'cannon' : p.kind;
+        if (u.boss) {
+          bossHit.owner = b;
+          bossHit.key = key;
+          bossHit.material = hitMaterial(p, World.material(key));
+          bossHit.x = u.x;
+          bossHit.hp = u.hp;
+          bossHit.max = u.max;
+          bossHit.open = u.open;
+          bossHit.reserve = u.reserve;
+        } else if (voices.size < 16) contact(key, b, u, hitMaterial(p, World.material(key)));
         break;
+      }
       case 'death': {
         // The following 'fall' owns the boss death cue.
         if (v.boss || voices.size >= 16 || ctx.currentTime - (recent.get('death') ?? -10) < 0.34) break;
         const [name, gain, rate, , bend] = troops[v.type];
         const speed = rate * inflection('death');
-        if (play(name, gain, v.x, 0.34, 'death', speed, 'fx', false, 0.82, 0, bend)) advance('death');
+        // Same status priority as the death pose. Keep each species' pitch.
+        const frozen = v.freeze > 0;
+        const burning = v.dot > 0;
+        const key = frozen ? 'ice' : burning ? 'flame' : name;
+        const curve = frozen ? 225 + bend * 0.25 : burning ? -252 + bend * 0.25 : bend;
+        if (
+          play(key, gain, v.x, 0.34, 'death', speed, 'fx', false, frozen || burning ? 0.35 : 0.82, 0, curve)
+        )
+          advance('death');
         break;
       }
       case 'hurt': {
@@ -25391,9 +25923,26 @@ const Sound = (() => {
         );
         break;
       }
-      case 'breach':
-        play('impact', 0.35, v.x, 0.34, 'breach', 0.74 * troops[v.type][3]);
+      case 'breach': {
+        const [, , , rate, bend] = troops[v.type];
+        // A missed explosive passes silently through the empty lane.
+        if (v.type === 7 && Math.abs(v.x - x) >= 0.4) break;
+        play(
+          v.type === 7 ? 'blast' : v.type === 1 ? 'forge' : 'impact',
+          0.29,
+          v.x,
+          0.34,
+          'breach',
+          0.84 * rate,
+          'fx',
+          false,
+          0.36,
+          0,
+          bend,
+          x,
+        );
         break;
+      }
       case 'block':
         if (b.dome > 0) play('halo', 0.22, x, 0.6, 'block', 0.91, 'fx', false, 0.43, 0, 152);
         else play('stun', 0.19, x, 0.6, 'block', 1.21, 'fx', false, 0.47, 0, -98);
@@ -25412,7 +25961,8 @@ const Sound = (() => {
           // stationary on the unsafe lane, never on a distant boss sprite.
           const caster = !boss && a.source;
           const windup = caster ? (archer ? -155 : 221) : angry ? 340 : 0;
-          play('warning', 0.16, caster?.x ?? a.x, 0.53, 'danger', rate, 'fx', true, 0.51, 0, windup, a.x);
+          if (play('warning', 0.16, caster?.x ?? a.x, 0.53, 'danger', rate, 'fx', true, 0.51, 0, windup, a.x))
+            warned.add(a);
         }
         break;
       }
@@ -25480,6 +26030,7 @@ const Sound = (() => {
         break;
       }
       case 'fall':
+        bossHit.owner = null;
         play('slain', 0.34, v.x, 0, 'fall', bossRate(b.level), 'fx', true, 1.85, 0, -90 * b.level.tier);
         break;
       case 'lost':
@@ -25490,7 +26041,7 @@ const Sound = (() => {
   function finish(won) {
     play(won ? 'victory' : 'defeat', won ? 0.56 : 0.4, 0, 0, 'finish', 1, 'music', true);
   }
-  return { init, update, ui, battle, finish, play, preview, heroSounds };
+  return { init, update, ui, battle, cues, finish, play, preview, heroSounds };
 })();
 
 </script>
@@ -25565,6 +26116,11 @@ const Sound = (() => {
   // account or an exported save must never change this device preference.
   const layoutKey = 'dawn.controls.v1';
   const movementKey = 'dawn.movement.v1';
+  const soundHintsKey = 'dawn.soundHints.v1';
+  // Follow the existing tips setting until the player chooses a different
+  // audio preference on this device. Never overwrite a cloud profile.
+  let soundHints;
+
   const movementLabels = ['По касанию', 'Сдвиг', 'Быстрый сдвиг'];
   let movement = 0;
   let previousFingerX = null;
@@ -25578,6 +26134,8 @@ const Sound = (() => {
     const stored = window.localStorage.getItem(layoutKey);
     leftHand = stored === 'left' || stored === 'left-large';
     largeButtons = stored === 'right-large' || stored === 'left-large';
+    const hints = window.localStorage.getItem(soundHintsKey);
+    if (hints === '1' || hints === '0') soundHints = hints === '1';
     const mode = window.localStorage.getItem(movementKey);
     if (mode === '1' || mode === '2') movement = Number(mode);
   } catch {}
@@ -25614,7 +26172,11 @@ const Sound = (() => {
     steering = null,
     lastTouch = -Infinity,
     skillButton = el.cast.querySelector('b');
-  function toast(msg) {
+  // Only short-lived success messages from the menu can be superseded by a
+  // new battle. Network errors and saving warnings keep their normal lifetime.
+  let menuNotice = false;
+  function toast(msg, transient = false) {
+    menuNotice = transient;
     const t = $('#toast');
     t.style.display = 'block';
     t.textContent = msg;
@@ -26931,7 +27493,7 @@ const Sound = (() => {
         await cloud.connect(profile);
         commerce = await Cloud.request('shop');
         offers();
-        toast('Демонстрация завершена. Деньги не списаны.');
+        toast('Демонстрация завершена. Деньги не списаны.', true);
       } else {
         const pay = document.createElement('form');
         pay.method = 'POST';
@@ -28184,11 +28746,19 @@ const Sound = (() => {
         '</div>',
     );
   }
+  function setSoundHints(value) {
+    soundHints = value;
+    try {
+      window.localStorage.setItem(soundHintsKey, value ? '1' : '0');
+    } catch {
+      toast('Звуковые подсказки настроены до закрытия страницы.');
+    }
+  }
   function settings() {
     const list = [
       ['muted', 'Без звука'],
       ['shake', 'Тряска камеры'],
-      ['tips', 'Подсказки в бою'],
+      ['tips', 'Подсказки на экране'],
     ]
       .map(([k, t]) =>
         btn(
@@ -28258,6 +28828,12 @@ const Sound = (() => {
           'role="switch" aria-checked="' + largeButtons + '"',
         ) +
         list +
+        btn(
+          'soundHints',
+          'Звуковые подсказки<i></i>',
+          'setting',
+          'role="switch" aria-checked="' + (soundHints ?? save.tips) + '"',
+        ) +
         '</div>' +
         (paused
           ? '<div class="actions">' + btn('close', 'К паузе', 'action primary') + '</div>'
@@ -28437,6 +29013,7 @@ const Sound = (() => {
       '<div class="guidetext lessons">' +
         controls +
         '<p>Отряд стреляет сам. Стойте напротив цели, чтобы нанести больше урона. Пропущенные орки отнимают здоровье.</p>' +
+        '<p><strong>Звуковые подсказки.</strong> Прислушайтесь к сигналу для парирования, срыва атаки босса, удара в барабан и прилива. На этом устройстве их можно отключить в настройках отдельно от подсказок на экране.</p>' +
         '<p><strong>Выйдите из красной полосы</strong> до удара. Чтобы применить умение, нажмите на значок героя ' +
         (leftHand ? 'слева' : 'справа') +
         ' внизу. В настройках можно поменять сторону и увеличить кнопки боя на этом устройстве.</p>' +
@@ -28552,11 +29129,9 @@ const Sound = (() => {
   }
   function event(k, v) {
     Paint.fx(k, v, match, save.shake);
-    // Bolt segments have no separate HUD or audio event. The volley owns its sound.
-    if (k === 'chain') return;
     Sound.battle(k, v, match);
     // Hits, deaths and individual projectiles never produce a text notification.
-    if (k === 'impact' || k === 'shot' || k === 'death' || k === 'ally') return;
+    if (k === 'impact' || k === 'shot' || k === 'death' || k === 'ally' || k === 'chain') return;
     if (k === 'gem')
       showLoot(
         [
@@ -28710,7 +29285,11 @@ const Sound = (() => {
       return;
     }
     clearTimeout(wait);
-    if ($('#toast').textContent === 'Загрузка поля боя…') $('#toast').style.display = 'none';
+    if (menuNotice || $('#toast').textContent === 'Загрузка поля боя…') {
+      clearTimeout(toastId);
+      $('#toast').style.display = 'none';
+      menuNotice = false;
+    }
     pending = false;
     practice = trial;
     level = target;
@@ -29905,7 +30484,7 @@ const Sound = (() => {
   }
   // These actions can be declined or fail an affordability check. Play the
   // equipment cue only once the player has accepted the change.
-  const confirmedCues = new Set(['buy', 'relic', 'heart', 'engraving', 'rune', 'setBanner']);
+  const confirmedCues = new Set(['buy', 'relic', 'heart', 'engraving', 'rune', 'setBanner', 'soundHints']);
   document.addEventListener('click', (e) => {
     const node = e.target.closest('button');
     if (!node || node.disabled || pending || screen === 'ending') return;
@@ -29934,7 +30513,7 @@ const Sound = (() => {
         store({ type: 'banner', value: id });
         Sound.ui(act, id);
         home();
-        toast('Выбрано · ' + styles[id]);
+        toast('Выбрано · ' + styles[id], true);
         break;
       case 'shop':
         loadShop();
@@ -30074,7 +30653,7 @@ const Sound = (() => {
       case 'sync':
         work(async () => {
           await cloud.reload();
-          if (!cloud.issue) toast('Сохранение обновлено');
+          if (!cloud.issue) toast('Сохранение обновлено', true);
         });
         break;
       case 'remote':
@@ -30197,6 +30776,11 @@ const Sound = (() => {
         settings();
         syncMusic();
         break;
+      case 'soundHints':
+        setSoundHints(!(soundHints ?? save.tips));
+        node.setAttribute('aria-checked', String(soundHints));
+        Sound.ui('soundHints', Number(soundHints));
+        break;
       case 'sizeControls':
         largeButtons = !largeButtons;
         node.setAttribute('aria-checked', String(largeButtons));
@@ -30204,6 +30788,9 @@ const Sound = (() => {
         break;
       case 'toggle': {
         const key = node.dataset.key;
+        // A visible switch must not silently change a second one. Detach
+        // the defaults the first time either setting is edited.
+        if (key === 'tips' && soundHints === undefined) setSoundHints(save.tips);
         save[key] = !save[key];
 
         node.setAttribute('aria-checked', String(save[key]));
@@ -30226,7 +30813,7 @@ const Sound = (() => {
 
         store();
         home();
-        toast('Прогресс восстановлен');
+        toast('Прогресс восстановлен', true);
         break;
       case 'map':
         currentChapter = stage(level).chapter;
@@ -30573,6 +31160,7 @@ const Sound = (() => {
         if (match.status === 'battle' && run.steps % 600 === 0) checkpoint();
         acc -= dt;
       }
+      Sound.cues(match, soundHints);
       Paint.paint(match, paintElapsed, steering !== null && save.tips);
       paintElapsed = 0;
       if (match.status !== 'battle' || now - lastHud >= 32) {
