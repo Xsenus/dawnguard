@@ -3507,9 +3507,28 @@ const Paint = (() => {
       burst(v, 0.76, '#fff6b0', 26);
       ring(v, 0.76, '#ffd366', 1.72);
     }
+    if (event === 'airStrike' && v > 0) {
+      // Combat emits before defeated units are removed. Copy only a few
+      // coordinates, never a reference to a pooled unit or an old battle.
+      const limit = economy || reduced.matches ? 3 : 4 + (b.previewTier ?? World.effectTier(b.level.n, b.base));
+      salvoSize = 0;
+      for (const foe of b.units) {
+        if (Math.abs(foe.x - b.airX) > b.airRadius || (foe.hp <= 0 && !foe.flash)) continue;
+        const aim = (salvoTargets[salvoSize++] ??= {});
+        aim.x = foe.x;
+        aim.y = foe.y;
+        aim.boss = foe.boss;
+        if (salvoSize >= limit || salvoSize >= v) break;
+      }
+    }
+    if (event === 'cargo') supplyCount = v;
     if (event === 'beacon') {
-      burst(b.x, 0.79, '#55ffe3', 28);
-      ring(b.x, 0.81, '#ffffb0', 2.4);
+      const first = v % 2;
+      reward({ kind: first ? 'eagle' : 'mage', v: 2 }, b);
+      if (!reduced.matches) {
+        burst(b.x, 0.79, first ? '#ffde6e' : '#db9dff', 16);
+        ring(b.x, 0.81, first ? '#ffffb0' : '#7bfcff', 2.4);
+      }
     }
     if (event === 'dive') {
       particles.push({ dive: true, x: v.x, y: v.y, life: 0.46, max: 0.46 });
@@ -4017,30 +4036,81 @@ const Paint = (() => {
       line(X, Y - r * 0.78, X, Y + r * 0.78, '#fff5cd', 3);
     }
   }
-  // Keep the signal above the gate, anchored to the same contact line as the player.
+  // A signal spends one second descending, then opens for 2.4 s. The
+  // floor brackets always follow the simulation, including a wider beacon.
+  const signals = [];
+  function signalFrame(first, ready) {
+    const key = Number(first) + Number(ready) * 2;
+    if (signals[key]) return signals[key];
+    const art = (signals[key] = document.createElement('canvas'));
+    art.width = art.height = 160;
+    const q = art.getContext('2d');
+    const ink = first ? '#ffcd54' : '#c792ff';
+    q.drawImage(haloTexture(ink), 0, 0, 160, 160);
+    q.translate(80, 80);
+    q.lineJoin = 'round';
+    const metal = q.createLinearGradient(0, -55, 0, 55);
+    metal.addColorStop(0, '#fff8d7');
+    metal.addColorStop(0.55, ink);
+    metal.addColorStop(1, '#a1581f');
+    q.fillStyle = '#091728';
+    q.strokeStyle = metal;
+    q.lineWidth = 6;
+    q.beginPath();
+    q.arc(0, 0, 46, 0, Math.PI * 2);
+    q.fill();
+    q.stroke();
+    q.lineWidth = 3;
+    for (let j = 0; j < 2; j++) {
+      q.scale(-1, 1);
+      const wing = new Path2D(
+        ready
+          ? 'M48 -6 Q64 -9 76 -27 Q70 1 49 9 M46 14 L66 4 Q61 22 39 27'
+          : 'M48 -6 L63 11 L47 7 M47 14 L60 28 L38 26',
+      );
+      q.fillStyle = metal;
+      q.fill(wing);
+      q.stroke(wing);
+    }
+    // A shield behind the mage distinguishes the second reinforcement.
+    if (!first) {
+      const shield = new Path2D('M0 -34 L31 -24 Q35 5 0 34 Q-35 5 -31 -24 Z');
+      q.fillStyle = '#254968';
+      q.strokeStyle = '#83fdff';
+      q.fill(shield);
+      q.stroke(shield);
+    }
+    return art;
+  }
   function signal(b) {
     const fire = b.beacon,
       first = b.beacons % 2 === 0;
-    const hue = first ? '#ffdf78' : '#c6a2ff';
+    const ready = fire.life <= 2.4;
+    const quiet = reduced.matches || economy;
+    const hue = first ? '#ffdf78' : '#d8baff';
     const x = screenX(fire.x, 0.823),
       y = screenY(0.823),
-      r = Math.max(16, unit * 0.38);
-    const ready = fire.life <= 2.4;
-    const lift = ready || reduced.matches ? 0 : (fire.life - 2.4) * r * 1.6;
-    const cy = y - lift - r * 1.03;
+      r = Math.max(16, unit * 0.4),
+      span = half(0.823) * (b.engraving === 9 ? 0.34 : 0.17);
+    const lift = ready || quiet ? 0 : (fire.life - 2.4) * r * 1.6;
+    const cy = y - lift - r * 1.65;
+    const ink = !ready ? '#ffdb77' : fire.life < 0.6 ? '#ff9d59' : '#80ffda';
     c.save();
     c.lineWidth = 2;
-    oval(x, y, half(0.823) * (b.engraving === 9 ? 0.34 : 0.17), r * 0.3, hue, true);
-    light(x, cy, r * 1.7, hue, ready ? 0.72 : 0.39);
-    oval(x, cy, r, r, '#0c1826e9');
-    oval(x, cy, r, r, '#a57f48', true);
-    c.strokeStyle = ready ? '#93ffda' : '#ffeba0';
-    c.lineWidth = 3.5;
+    oval(x, y, span, r * 0.31, ready ? '#65f3cd4a' : '#07142db0');
+    oval(x, y, span, r * 0.31, ready ? ink : hue, true);
+    c.drawImage(signalFrame(first, ready), x - r * 1.6, cy - r * 1.6, r * 3.2, r * 3.2);
+    const progress = ready ? fire.life / 2.4 : 3.4 - fire.life;
+    c.lineCap = 'round';
+    c.strokeStyle = ink;
+    c.lineWidth = 3;
     c.beginPath();
-    c.arc(x, cy, r + 2, -Math.PI / 2, Math.PI * 2 * Math.min(1, fire.life / 2.4) - Math.PI / 2);
+    c.arc(x, cy, r + 2, -Math.PI / 2, Math.PI * (2 * progress - 0.5));
     c.stroke();
-    tile('guard', first ? 9 : 4, x, cy + r * 0.82, r * 1.68);
-    caption('+2', x, cy + r * 0.82, Math.max(13, r * 0.56), r * 1.9);
+    const beat = quiet ? 0 : Math.sin(b.time * 6);
+    const cell = first ? (quiet ? 9 : 8 + (Math.floor(b.time * 9) % 4)) : 4;
+    tile('guard', cell, x, cy + r * ((first ? 0.42 : 0.59) - beat * 0.08), r * (first ? 1.62 : 1.31));
+    caption('+2', x, cy + r * 0.96, Math.max(14, r * 0.67), r * 1.9);
     c.restore();
   }
   function currents(b) {
@@ -5364,62 +5434,157 @@ const Paint = (() => {
     }
     return a;
   }
-  function airshipField(b) {
+  // Propeller and exhaust share a single cached pose. More powerful
+  // formations add gold vanes without changing range or flight speed.
+  const engines = [];
+  function engine(tier, phase) {
+    const key = tier * 4 + phase;
+    if (engines[key]) return engines[key];
+    const art = (engines[key] = document.createElement('canvas'));
+    art.width = 192;
+    art.height = 100;
+    const q = art.getContext('2d');
+    q.translate(142, 50);
+    q.drawImage(haloTexture('#ff9522'), -110, -50, 125, 100);
+    q.lineJoin = 'round';
+    for (let j = 0; j <= tier; j++) {
+      const length = 88 + 10 * tier - 6 * phase - j * 9;
+      const y = (j - tier / 2) * 11;
+      q.beginPath();
+      q.moveTo(-14, y - 6);
+      q.quadraticCurveTo(-52, y, -length, y + (j % 2 ? 3 : -3));
+      q.lineTo(-14, y + 6);
+      q.fillStyle = j % 2 ? '#fff1aa' : '#ff8727';
+      q.fill();
+    }
+    q.rotate(phase * Math.PI / 4);
+    q.strokeStyle = '#6f341c';
+    q.fillStyle = '#ffdc87';
+    q.lineWidth = 4;
+    const blade = new Path2D('M0 0 Q-16 -23 2 -45 Q14 -31 0 0 Q16 23 -2 45 Q-14 31 0 0 Z');
+    q.stroke(blade);
+    q.fill(blade);
+    q.fillStyle = '#ecffff';
+    q.fillRect(-6, -6, 12, 12);
+    return art;
+  }
+  const salvoTargets = [];
+  let supplies, supplyCount = 0, salvoSize = 0;
+  function cargoArt() {
+    if (supplies) return supplies;
+    const art = (supplies = document.createElement('canvas'));
+    art.width = 160;
+    art.height = 184;
+    const q = art.getContext('2d');
+    q.translate(80, 86);
+    q.lineJoin = 'round';
+    const paint = (path, fill, ink, width = 4) => {
+      const outline = new Path2D(path);
+      q.strokeStyle = ink;
+      q.lineWidth = width;
+      if (fill) {
+        q.fillStyle = fill;
+        q.fill(outline);
+      }
+      q.stroke(outline);
+    };
+    paint('M-65 -26 L-27 21 M65 -26 L27 21 M-22 -26 L-8 20 M22 -26 L8 20', null, '#ffe193', 3);
+    const silk = q.createLinearGradient(0, -74, 0, -21);
+    silk.addColorStop(0, '#c6ffff');
+    silk.addColorStop(1, '#188da9');
+    paint('M-68 -22 C-65 -98 65 -98 68 -22 Q46 -35 24 -22 Q0 -37 -24 -22 Q-46 -35 -68 -22 Z', silk, '#ffe294');
+    paint('M-24 -22 Q-21 -69 0 -79 Q21 -69 24 -22 Q0 -37 -24 -22 Z', '#075073', '#ffe294');
+    paint('M-43 12 H43 V70 L0 90 L-43 70 Z', '#0b2643', '#ffe39c', 6);
+    paint('M-32 58 L0 73 L32 58 M-32 45 L0 60 L32 45', null, '#86f7ff', 5);
+    return art;
+  }
+  function airshipField(b, tier) {
     const u = unit,
       x = b.airX,
       r = b.airRadius,
       low = economy || reduced.matches;
     const flying = b.airLife > 0,
       f = b.airFlash / 0.7;
-    const y = 0.32,
+    const y = 0.31,
       shipX = screenX(x, y),
       shipY = H * y - (low ? 0 : Math.sin(b.time * 3) * u * 0.046);
     c.save();
     if (flying || b.airFired) {
-      const zone = new Path2D();
-      for (const [dx, z] of [
-        [-r, 0.19],
-        [r, 0.19],
-        [r, 0.78],
-        [-r, 0.78],
-      ])
-        zone.lineTo(screenX(World.clamp(x + dx, -1, 1), z), H * z);
-      zone.closePath();
+      // Combat tests lateral distance at every depth, including enemies
+      // just entering the bridge. Clip the projected edges to the bridge.
+      const left = Math.max(-1, x - r), right = Math.min(1, x + r);
+      const bend = Math.min(0.8, (0.491 / zoom - 0.087) / 0.337);
+      c.beginPath();
+      c.moveTo(screenX(left, 0), 0);
+      c.lineTo(screenX(right, 0), 0);
+      c.lineTo(screenX(right, bend), H * bend);
+      c.lineTo(screenX(right, 0.8), H * 0.8);
+      c.lineTo(screenX(left, 0.8), H * 0.8);
+      c.lineTo(screenX(left, bend), H * bend);
+      c.closePath();
       c.globalAlpha = flying ? 1 : f;
-      c.fillStyle = flying ? '#ffc75924' : '#ff92249a';
-      c.fill(zone);
+      c.fillStyle = flying ? '#ffc75922' : b.airHits ? '#ff922470' : '#ffcf7e24';
+      c.fill();
       c.lineWidth = Math.max(1.3, u * 0.03);
       c.strokeStyle = flying ? '#ffde87c2' : '#ffdb72';
       if (flying) c.setLineDash([u * 0.14, u * 0.1]);
-      c.stroke(zone);
+      c.stroke();
       c.setLineDash([]);
-      if (!flying) {
-        for (let i = 0; i < (low ? 3 : 7); i++) {
-          const z = 0.38 + i * (low ? 0.16 : 0.058),
-            px = screenX(x + Math.sin(i * 4) * r * 0.58, z),
-            py = H * z;
-          line(shipX, shipY, px, py, '#ffdb72af', u * f * 0.07);
-          light(px, py, u * (0.95 - f * 0.42), '#ff8624', f);
-          oval(px, py, u * (0.53 - f * 0.4), u * (0.21 - f * 0.15), '#fff4c2', true);
+      let count = b.airHits;
+      if (flying) {
+        count = 0;
+        for (const foe of b.units) {
+          if (foe.hp > 0 && Math.abs(foe.x - x) <= r) count++;
         }
+        c.save();
+        c.translate(shipX, shipY);
+        c.scale(b.airDirection, 1);
+        const size = u * 1.54;
+        const phase = low ? 0 : Math.floor(b.time * 18) % 4;
+        c.drawImage(engine(tier, phase), -size * 0.76, -size * 0.21, size * 0.48, size * 0.42);
+        c.drawImage(balloon(), -size * 0.5, -size * 0.29, size, size * 0.583);
+        c.restore();
+      } else if (count > 0 && salvoSize) {
+        const radius = u * (low ? 0.43 : 0.72 - 0.46 * f);
+        const spark = haloTexture('#ff9522');
+        c.beginPath();
+        for (let i = 0; i < (low ? Math.min(3, salvoSize) : salvoSize); i++) {
+          const aim = salvoTargets[i];
+          const px = screenX(aim.x, aim.y), py = hitY(aim);
+          c.moveTo(shipX, shipY);
+          c.lineTo(px, py);
+          c.drawImage(spark, px - radius, py - radius, radius * 2, radius * 2);
+        }
+        c.strokeStyle = '#ffeb9e';
+        c.lineWidth = u * (low ? 0.04 : f * 0.07);
+        c.stroke();
       }
+      // An airborne crosshair reports live targets, then the actual hit count.
+      // Keep it upright when the ship changes direction.
+      const d = Math.max(10, u * 0.235), cy = shipY + u * 0.54;
+      const ink = count ? '#9affdc' : '#efc080';
+      c.lineWidth = 2;
+      oval(shipX, cy, d, d, '#0b1c2cf0');
+      oval(shipX, cy, d, d, ink, true);
+      c.strokeStyle = ink;
+      c.beginPath();
+      for (let i = -1; i <= 1; i += 2) {
+        c.moveTo(shipX + i * d * 0.88, cy);
+        c.lineTo(shipX + i * d * 1.4, cy);
+        c.moveTo(shipX, cy + i * d * 0.88);
+        c.lineTo(shipX, cy + i * d * 1.4);
+      }
+      c.stroke();
+      caption(count, shipX, cy, d * 1.18, d * 1.6);
     } else {
-      const px = screenX(b.x, 0.807),
-        py = H * 0.807 - (0.2 + f * 0.9) * u;
-      c.globalAlpha = f;
-      light(px, py, u, '#7beeff', 0.6);
-      c.lineWidth = u * 0.04;
-      for (let j = 0; j < 3; j++) {
-        oval(px, py - j * u * 0.09, u * 0.38, u * 0.12, '#163c55');
-        oval(px, py - j * u * 0.09, u * 0.38, u * 0.12, '#adffff', true);
-      }
-    }
-    if (flying) {
-      c.translate(shipX, shipY);
-      c.scale(b.airDirection, 1);
-      const size = u * 1.45;
-      light(-size * 0.37, 0, u * 0.43, '#ff8420');
-      c.drawImage(balloon(), -size * 0.5, -size * 0.29, size, size * 0.583);
+      // Supply arrives on timeout. Display the amount granted, never the
+      // player's current plate balance (which may already have changed).
+      const px = screenX(b.x, 0.807);
+      const py = H * 0.807 - (low ? 2.2 : 1.2 + 2.25 * f) * u;
+      const w = Math.max(43, u * 1.07);
+      c.globalAlpha = Math.min(1, 3 * f);
+      c.drawImage(cargoArt(), px - w / 2, py - w * 0.54, w, w * 1.15);
+      if (supplyCount) caption('+' + supplyCount, px, py + w * 0.2, w * 0.3, w * 0.55);
     }
     c.restore();
   }
@@ -9128,7 +9293,7 @@ const Paint = (() => {
     if (b.plumeLife > 0 || b.carry > 0 || b.plumeFlash > 0) plumeField(b);
     if (b.seedLife > 0 || b.seedFlash > 0) seedField(b);
     if (b.craneLife > 0 || b.craneFlash > 0) craneField(b);
-    if (b.airLife > 0 || b.airFlash > 0) airshipField(b);
+    if (b.airLife > 0 || b.airFlash > 0) airshipField(b, tier);
     if (b.level.chapter >= 114 && b.threats.length > 1) openLane(b);
     if (b.beacon) signal(b);
     if (b.crystal) heartDrop(b);
@@ -9312,6 +9477,7 @@ const Paint = (() => {
     activeArcs.clear();
     activeHits = 0;
     rewards.length = 0;
+    supplyCount = salvoSize = 0;
     contacts.length = 0;
     strikeCount = 0;
     impactColors.fill(null);
