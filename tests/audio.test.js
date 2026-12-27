@@ -314,11 +314,11 @@ test('readiness and immediate taps have independent cues, airship follows its la
   assert.equal(sources.length, 8);
 });
 test('hit material is available to graphics without playing the weapon', async () => {
-  const { sound, sources } = await mixer();
-  const materials = new Set(World.weapons.map((w) => sound.material(w[6])));
+  const { sources } = await mixer();
+  const materials = new Set(World.weapons.map((w) => World.material(w[6])));
   assert.equal(materials.size, 14);
-  assert.equal(sound.material('foxfire'), 'flame');
-  assert.equal(sound.material('unknown'), 'impact');
-  assert.equal(sound.material('coin'), 'impact');
+  assert.equal(World.material('foxfire'), 'flame');
+  assert.equal(World.material('unknown'), 'impact');
+  assert.equal(World.material('coin'), 'impact');
   assert.equal(sources.length, 0);
 });

@@ -3169,6 +3169,41 @@ const World = (() => {
       'starwheel',
     ],
   ];
+  // Presentation only. Audio and particles share one lookup, including secondary projectiles.
+  const materials = Object.create(null);
+  function assignMaterial(name, kinds) {
+    for (const kind of kinds.split(' ')) materials[kind] = name;
+  }
+  assignMaterial(
+    'impact',
+    'bow thorn wing raven comet wisteria sprig falcon wingbow daybreak oakbow leafbow skyarc gardenbow kingsbow',
+  );
+  assignMaterial('pierce', 'pierce lance briar ivy jade zephyr gearbow bamboolance');
+  assignMaterial('bounce', 'bounce fan glaive chakram crane rubyaxe amberaxe silkfan lunaring');
+  assignMaterial(
+    'ice',
+    'ice sickle glacier prism luna iceaxe hoarfrost icefall nacre icehook glassmaul icefang',
+  );
+  assignMaterial('blast', 'blast mortar cannon squall airgun');
+  assignMaterial('chain', 'chain tempest volta arcprong');
+  assignMaterial('venom', 'venom fang asp apiary mycoscythe nightfang');
+  assignMaterial('stun', 'stun cleaver anchor amber anvil cog timehammer forgeaxe moorhook');
+  assignMaterial('moon', 'moon khopesh reaper umbra moth moonwake crescent mothlight moonrod');
+  assignMaterial(
+    'flame',
+    'sun flame ember magma kitsune dragonfire kiln wyrm cinder caldera sunfire sunwing foxfire',
+  );
+  assignMaterial('rift', 'rift nova dreamblade');
+  assignMaterial('tide', 'tide trident brine reef surftip madrepore lotusfork oasis');
+  assignMaterial(
+    'halo',
+    'halo corona folio chrono bell daystar orbit sundial ankh orrery brass lotus sunlance starstaff oakstaff starwheel',
+  );
+  assignMaterial(
+    'forge',
+    'sabre katana stag shamshir fulgur cutlass skyfoil maple ghostedge petalblade seaedge sandblade',
+  );
+  const material = (kind) => materials[kind] || 'impact';
   const troops = [
     ['Орк', 1, 1, 1],
     ['Щитоносец', 1.65, 0.78, 1.3],
@@ -4134,6 +4169,7 @@ const World = (() => {
     relics,
     upgrades,
     effectTier,
+    material,
     modes,
     cost,
     stage,
