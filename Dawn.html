@@ -17935,6 +17935,30 @@ const Paint = (() => {
     shells[id] = art;
     return art;
   }
+  // Dense volleys repeatedly use the same few angles. Draw each casing at
+  // device resolution once per angle. Isolated shots keep continuous rotation.
+  const shellAngles = stampCache(64, 8 * 48 * 64);
+  function denseShell(p, tier, turn, r, x, y) {
+    const radius = Math.ceil(r * ratio);
+    const step = ((Math.round(turn * 24 / Math.PI) % 48) + 48) % 48;
+    const frame = ((p.kind === 'cannon' ? 4 : 0) + tier) * 48 + step;
+    const key = frame * 64 + radius - 1;
+    const side = 2 * radius;
+    let image = shellAngles.data[key];
+    if (!image) {
+      const art = typeof OffscreenCanvas === 'function'
+        ? new OffscreenCanvas(side, side) : document.createElement('canvas');
+      art.width = art.height = side;
+      const q = art.getContext('2d');
+      q.translate(radius, radius);
+      q.rotate(step * Math.PI / 24);
+      q.drawImage(shellTip(p.kind, tier), -radius, -radius, side, side);
+      image = shellAngles.store(key, art.transferToImageBitmap?.() || art);
+    }
+    const tx = Math.round(x * ratio) - radius, ty = Math.round(y * ratio) - radius;
+    if (ratio === 1) c.drawImage(image, tx, ty);
+    else c.drawImage(image, tx / ratio, ty / ratio, side / ratio, side / ratio);
+  }
   function projectile(p, time, x, y, dx, dy, dense, tier) {
     const size = unit * 0.44;
     const special = specials[p.kind];
@@ -17995,9 +18019,11 @@ const Paint = (() => {
       c.restore();
     } else if (p.kind === 'mortar' || p.kind === 'cannon') {
       const r = Math.max(10, size * (0.8 + tier * 0.045));
+      const turn = Math.atan2(dy, dx);
+      if (dense && r * ratio <= 64) return denseShell(p, tier, turn, r, x, y);
       c.save();
       c.translate(x, y);
-      c.rotate(Math.atan2(dy, dx));
+      c.rotate(turn);
       c.drawImage(shellTip(p.kind, tier), -r, -r, r * 2, r * 2);
       c.restore();
     } else if (p.kind === 'thorn') {
