@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="application-version" content="1.32.4">
+  <meta name="application-version" content="1.32.5">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#071619">
   <meta name="description" content="Стражи Рассвета — фэнтезийная игра о защите ста двадцати шести земель. Выбирайте ворота, призывайте союзников и пройдите 12 600 битв.">
@@ -4136,15 +4136,52 @@ body.low #modal {
     padding-block: 8px;
   }
 }
-@media (max-width: 360px) {
-  #paper .quality {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 4px;
-    padding-block: 6px;
-  }
+/* Keep the longest mixer label intact, even when browser text is enlarged.
+   On narrow panels give the slider its own row instead of shrinking the track. */
+#paper[data-screen='settings'] .column {
+  container: settings / inline-size;
+  grid-template-columns: minmax(0, 1fr);
+}
+#paper .volume {
+  grid-template-columns: 5.85em minmax(0, 1fr) 3em;
+  font-size: max(15px, .9375rem);
+  gap: 6px;
+  white-space: nowrap;
+}
+#paper .quality {
+  font-size: max(15px, .9375rem);
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#paper .quality select,
+#paper .setting {
+  font-size: max(16px, 1rem);
+}
+#paper .quality select {
+  max-width: 100%;
+}
+@container settings (width < 16rem) {
   #paper .volume {
-    grid-template-columns: minmax(0, 5em) minmax(64px, 1fr) 3em;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+  #paper .volume input {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  #paper .volume output {
+    grid-area: 1 / 2;
+  }
+  #paper .quality select {
+    width: 100%;
+  }
+}
+@media (min-width: 700px) and (max-height: 550px) {
+  #paper[data-screen='settings'] {
+    width: min(810px, 100%);
+  }
+  #paper[data-screen='settings'] .column {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    column-gap: 24px;
   }
 }
 
@@ -4246,6 +4283,45 @@ body.low #modal {
   }
   #paper[data-screen='results'] .battle-score {
     line-height: 1.35;
+  }
+}
+
+/* Match roster columns to the user's reading size and the actual space
+   inside the scrollable list, including any inset or scrollbar. */
+@media (max-width: 940px), (pointer: coarse) {
+  #paper .collection:is(.heroes, .weapons):not(.latest) {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 5.55rem), 1fr));
+  }
+  #paper .collection:is(.heroes, .weapons, .runes) button b {
+    font-size: max(.8125rem, 13px);
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  #paper .collection:is(.heroes, .weapons, .runes) button small,
+  #paper .heart-list button small {
+    font-size: max(.75rem, 12px);
+    text-wrap: balance;
+  }
+  #paper :is(.guidetext, .lessons) p,
+  #paper:has(.heroes, .weapons, .runes) .details p {
+    font-size: max(.9375rem, 15px);
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+  #paper .details .compare {
+    font-size: max(.875rem, 14px);
+    text-wrap: balance;
+  }
+  #paper .enchant {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  #paper .enchant .action {
+    flex: 1 1 5.55rem;
+    font-size: max(.8125rem, 13px);
+  }
+  #paper .filter-kit button {
+    font-size: max(.8125rem, 13px);
   }
 }
 </style>
@@ -16319,6 +16395,181 @@ const Paint = (() => {
     }
     c.drawImage(gear.spark, dx - d / 2, dy - d / 2, d, d);
   }
+  const lordTints = [
+    '#7df255',
+    '#ff5544',
+    '#ffbf40',
+    '#459bfa',
+    '#49fbc6',
+    '#bd5bff',
+    '#ff4e13',
+    '#ffec7a',
+    '#ff8330',
+    '#56cfff',
+    '#45ff9a',
+    '#db4aff',
+    '#ffa11b',
+    '#46faff',
+    '#ff1c5e',
+    '#506dff',
+    '#11fada',
+    '#ffd285',
+    '#c967ff',
+    '#ff421a',
+    '#83ff83',
+    '#ffbf3d',
+    '#ff4e12',
+    '#61c5ff',
+    '#29f9fa',
+    '#ffb322',
+    '#ee65ff',
+    '#a3ff88',
+    '#ffe457',
+    '#9bffb5',
+    '#ff5109',
+    '#95eaff',
+    '#b67cff',
+    '#ff4931',
+    '#74f5ff',
+    '#ffbf14',
+    '#39ffe6',
+    '#96ff33',
+    '#ff4532',
+    '#87b7ff',
+    '#d080ff',
+    '#ff9921',
+    '#10b8ff',
+    '#ff2d13',
+    '#1ee3ff',
+    '#1eff86',
+    '#ffb43d',
+    '#bf29ff',
+    '#1dffda',
+    '#ff340a',
+    '#c9ff55',
+    '#125cff',
+    '#ff4931',
+    '#ffbc29',
+    '#bc62ff',
+    '#31ffc2',
+    '#ffda7d',
+    '#55dfff',
+    '#ff4218',
+    '#9854ff',
+    '#38ffd2',
+    '#ffb42c',
+    '#ff308d',
+    '#399fff',
+    '#ccff5e',
+    '#ff922b',
+    '#ff58ff',
+    '#6bd9ff',
+    '#48fdd9',
+    '#ff6c24',
+    '#92eaff',
+    '#d788ff',
+    '#bdff50',
+    '#ff7a66',
+    '#aa70ff',
+    '#ffbf22',
+    '#5ce6ff',
+    '#ff381e',
+    '#d656ff',
+    '#ffb627',
+    '#ffb520',
+    '#72dbff',
+    '#ff184a',
+    '#22ffb4',
+    '#ff5f99',
+    '#ff9327',
+    '#9ffe40',
+    '#358eff',
+    '#39fff7',
+    '#377eff',
+    '#ff9e1d',
+    '#b565ff',
+    '#11fae7',
+    '#ff4505',
+    '#dc77ff',
+    '#ffc025',
+    '#00fdea',
+    '#36ef72',
+    '#b263fc',
+    '#ff4200',
+    '#ff6c09',
+    '#22ff86',
+    '#409bff',
+    '#ffbc24',
+    '#ff443b',
+    '#15ff9e',
+    '#bc55ff',
+    '#ffa914',
+    '#ff704e',
+    '#39ffa9',
+    '#a76dff',
+    '#ffe189',
+  ];
+  // Three bounded textures for the current duel. Bake shadow, light and
+  // crest together instead of switching blend modes for every boss frame.
+  let mantleLevel = 0;
+  const mantles = [];
+  function bossMantle(l, state) {
+    if (mantleLevel !== l.n) {
+      mantleLevel = l.n;
+      mantles.length = 0;
+    }
+    if (mantles[state]) return mantles[state];
+    const art = mantles[state] = document.createElement('canvas');
+    art.width = art.height = 384;
+    const q = art.getContext('2d');
+    const rage = state === 1;
+    const ice = state === 2;
+    const gem = ice ? '#66dcff' : rage ? '#ff4a26' :
+      l.tier < 3 ? '#ff7b5b' : lordTints[l.chapter - 14] || '#ffb547';
+    q.save();
+    q.translate(192, 312);
+    q.scale(1, 0.28);
+    q.globalAlpha = 0.94;
+    q.drawImage(haloTexture('#080710'), -126, -126, 252, 252);
+    q.restore();
+    q.translate(192, 188);
+    q.globalAlpha = ice || rage ? 0.61 : 0.38;
+    q.drawImage(haloTexture(gem), -188, -188, 376, 376);
+    q.globalAlpha = 1;
+    q.lineJoin = 'round';
+    const petals = 3 + l.tier + (l.bossSprite % 3);
+    const radius = 121 + l.tier * 5;
+    const ring = new Path2D();
+    ring.arc(0, 0, radius, -Math.PI * 0.87, -Math.PI * 0.13);
+    ring.moveTo(-radius - 6, 0);
+    ring.arc(0, 0, radius + 6, -Math.PI, -0.02);
+    q.strokeStyle = '#140c218c';
+    q.lineWidth = 5;
+    q.stroke(ring);
+    q.strokeStyle = gem;
+    q.lineWidth = 2;
+    q.stroke(ring);
+    const crystal = new Path2D(ice ? 'M0 -28 L8 0 L1 13 L-5 0 Z' :
+      rage ? 'M-8 9 L-12 -11 L-3 -5 L0 -23 L3 -5 L12 -11 L8 9 L0 17 Z' :
+        'M0 -17 L8 0 L0 13 L-8 0 Z');
+    const inner = new Path2D('M0 -11 L4 0 L0 7 L-4 0 Z');
+    for (let k = -petals; k <= petals; k++) {
+      q.save();
+      q.rotate(k * Math.PI * 0.48 / petals);
+      q.translate(0, -radius - 3);
+      if (k === 0) q.scale(1.38, 1.45);
+      else if (k % 2) q.scale(0.69, 0.69);
+      q.fillStyle = '#1c0c27';
+      q.strokeStyle = gem;
+      q.lineWidth = 3;
+      q.fill(crystal);
+      q.stroke(crystal);
+      q.fillStyle = ice ? '#edffff' : '#ffedb9';
+      q.fill(inner);
+      q.restore();
+    }
+    return art;
+  }
   function enemy(u, b, still) {
     const big = u.boss,
       l = b.level;
@@ -16349,154 +16600,81 @@ const Paint = (() => {
       if (u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
       return;
     }
+    if (big) {
+      // At late levels the next cooldown can be negative while the previous
+      // fan is resolving. Only telegraph a real, unblocked countdown.
+      let wind = !still && u.attack > 0 && u.attack < 0.55 && u.freeze <= 0
+        ? 1 - u.attack / 0.55 : 0;
+      if (wind && b.version >= 13) {
+        for (const a of b.threats) {
+          if (a.life > u.attack && (l.n > 11800 || !a.source || a.source === u)) {
+            wind = 0;
+            break;
+          }
+        }
+      }
+      const state = u.freeze > 0 ? 2 : u.hp < u.max * 0.48 ? 1 : 0;
+      const back = bossMantle(l, state);
+      const crest = wind * wind;
+      const span = s * (1.56 + crest * 0.19);
+      c.drawImage(back, x - span / 2, y - span * 0.8125, span, span);
+      if (u.dot > 0) light(x, y - s * 0.42, s * 0.66, '#ff6323');
+      if (u.frost > 0 && state !== 2) light(x, y - s * 0.45, s * 0.79, '#75e0ff');
+      const sheet = bossSheet(l);
+      if (still || state === 2) tile(sheet, idx, x, y, s);
+      else {
+        const pull = Math.sin(wind * Math.PI);
+        // Keep the feet planted while the upper body draws back before release.
+        c.save();
+        c.translate(x, y - elevation - recoil * 0.25);
+        c.rotate(Math.sin(phase * 0.4) * 0.025 + pull * (u.phase % 2 ? -0.07 : 0.07));
+        tile(sheet, idx, 0, 0, s * (1 + pull * 0.07));
+        c.restore();
+      }
+      if (!still && u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * 2.4);
+      return;
+    }
     shadowAt(x, y, s * 0.49, s * 0.145);
     if (aura & 1) light(x, y - s * 0.45, s * 0.79, '#75e0ff');
     if (aura & 2) light(x, y - s * 0.5, s * 0.66, '#ff6323');
-    if (big) {
-      const aura =
-        l.tier < 3
-          ? '#95000b'
-          : [
-              '#7df255',
-              '#ff5544',
-              '#ffbf40',
-              '#459bfa',
-              '#49fbc6',
-              '#bd5bff',
-              '#ff4e13',
-              '#ffec7a',
-              '#ff8330',
-              '#56cfff',
-              '#45ff9a',
-              '#db4aff',
-              '#ffa11b',
-              '#46faff',
-              '#ff1c5e',
-              '#506dff',
-              '#11fada',
-              '#ffd285',
-              '#c967ff',
-              '#ff421a',
-              '#83ff83',
-              '#ffbf3d',
-              '#ff4e12',
-              '#61c5ff',
-              '#29f9fa',
-              '#ffb322',
-              '#ee65ff',
-              '#a3ff88',
-              '#ffe457',
-              '#9bffb5',
-              '#ff5109',
-              '#95eaff',
-              '#b67cff',
-              '#ff4931',
-              '#74f5ff',
-              '#ffbf14',
-              '#39ffe6',
-              '#96ff33',
-              '#ff4532',
-              '#87b7ff',
-              '#d080ff',
-              '#ff9921',
-              '#10b8ff',
-              '#ff2d13',
-              '#1ee3ff',
-              '#1eff86',
-              '#ffb43d',
-              '#bf29ff',
-              '#1dffda',
-              '#ff340a',
-              '#c9ff55',
-              '#125cff',
-              '#ff4931',
-              '#ffbc29',
-              '#bc62ff',
-              '#31ffc2',
-              '#ffda7d',
-              '#55dfff',
-              '#ff4218',
-              '#9854ff',
-              '#38ffd2',
-              '#ffb42c',
-              '#ff308d',
-              '#399fff',
-              '#ccff5e',
-              '#ff922b',
-              '#ff58ff',
-              '#6bd9ff',
-              '#48fdd9',
-              '#ff6c24',
-              '#92eaff',
-              '#d788ff',
-              '#bdff50',
-              '#ff7a66',
-              '#aa70ff',
-              '#ffbf22',
-              '#5ce6ff',
-              '#ff381e',
-              '#d656ff',
-              '#ffb627',
-              '#ffb520',
-              '#72dbff',
-              '#ff184a',
-              '#22ffb4',
-              '#ff5f99',
-              '#ff9327',
-              '#9ffe40',
-              '#358eff',
-              '#39fff7',
-              '#377eff',
-              '#ff9e1d',
-              '#b565ff',
-              '#11fae7',
-              '#ff4505',
-              '#dc77ff',
-              '#ffc025',
-              '#00fdea',
-              '#36ef72',
-              '#b263fc',
-              '#ff4200',
-              '#ff6c09',
-              '#22ff86',
-              '#409bff',
-              '#ffbc24',
-              '#ff443b',
-              '#15ff9e',
-              '#bc55ff',
-              '#ffa914',
-              '#ff704e',
-              '#39ffa9',
-              '#a76dff',
-              '#ffe189',
-            ][l.chapter - 14] || '#ff7300';
-      light(x, y - s * 0.48, s * 0.78, aura, 0.52);
-    }
-    const sheet = big ? bossSheet(l) : 'horde';
-    if (big && !still) {
-      const winding = u.attack < 0.55 && u.freeze <= 0;
-      const wind = winding ? Math.sin((u.attack / 0.55) * Math.PI) : 0;
-      c.save();
-      c.translate(x, y - elevation - recoil * 0.25);
-      c.rotate(Math.sin(phase * 0.4) * 0.025 + wind * 0.065);
-      tile(sheet, idx, 0, 0, s * (1 + wind * 0.08));
-      c.restore();
-      if (winding) light(x, y - s * 0.48, s * 0.57, '#ff440d', wind * 0.26);
-    } else tile(sheet, idx, sx, foot, s);
-    if (!big) {
-      c.drawImage(equipment(idx), sx - s / 2, foot - s, s, s);
-      if (aura) c.drawImage(statusRim(aura), sx - 0.75 * s, foot - 1.25 * s, s * 1.5, s * 1.5);
-      if (b.units.length <= (economy ? 10 : 24) && u.freeze <= 0) windup(u, b, idx, sx, foot, s, still);
-    }
-    if (!still && u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * (big ? 2.4 : 9));
-    if (!big && u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
+    tile('horde', idx, sx, foot, s);
+    c.drawImage(equipment(idx), sx - s / 2, foot - s, s, s);
+    if (aura) c.drawImage(statusRim(aura), sx - 0.75 * s, foot - 1.25 * s, s * 1.5, s * 1.5);
+    if (b.units.length <= (economy ? 10 : 24) && u.freeze <= 0) windup(u, b, idx, sx, foot, s, still);
+    if (!still && u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * 9);
+    if (u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
   }
+  // One strip of 64 health fractions. Keep the same depth order as the
+  // unit so a far bar can never cover the face of a nearer enemy.
+  let healthStrip;
   function healthBar(u, x, y, s) {
-    const top = y - s * 1.07;
-    c.fillStyle = '#220e16';
-    c.fillRect(x - s * 0.32, top, s * 0.64, 4);
-    c.fillStyle = '#f45b39';
-    c.fillRect(x - s * 0.32, top, (s * 0.64 * u.hp) / u.max, 3);
+    if (!healthStrip) {
+      const strip = (healthStrip = document.createElement('canvas'));
+      strip.width = 80;
+      strip.height = 64 * 16;
+      const q = strip.getContext('2d');
+      for (let hp = 1; hp < 64; hp++) {
+        const top = 16 * hp;
+        const low = hp <= 16;
+        q.fillStyle = '#1c0c18f5';
+        q.fillRect(2, top + 2, 76, 12);
+        q.fillStyle = low ? '#ff422c' : '#f57f3c';
+        const length = Math.max(3, Math.round(72 * hp / 64));
+        q.fillRect(4, top + 4, length, 8);
+        q.fillStyle = low ? '#ffe19f' : '#ffd283';
+        q.fillRect(4, top + 4, length, 2);
+        // Gold end caps mark a critical target even in monochrome.
+        if (low) {
+          q.fillRect(0, top, 4, 16);
+          q.fillRect(76, top, 4, 16);
+        }
+      }
+    }
+    const hp = Math.min(63, Math.max(1, Math.ceil((u.hp * 64) / u.max)));
+    const width = Math.round(s * 0.68 * ratio) / ratio;
+    c.drawImage(healthStrip, 0, hp * 16, 80, 16,
+      Math.round((x - width / 2) * ratio) / ratio, Math.round((y - s * 1.09) * ratio) / ratio,
+      width, Math.min(7, Math.max(5, s * 0.12)));
   }
   // The escort moves as one formation. Batch its infantry into a transparent stamp,
   // redrawn only on an animation step, roster change, or canvas resize.
@@ -18441,9 +18619,28 @@ const Paint = (() => {
       burst(v, 0.76, '#fff6b0', 26);
       ring(v, 0.76, '#ffd366', 1.72);
     }
+    if (event === 'airStrike' && v > 0) {
+      // Combat emits before defeated units are removed. Copy only a few
+      // coordinates, never a reference to a pooled unit or an old battle.
+      const limit = economy || reduced.matches ? 3 : 4 + (b.previewTier ?? World.effectTier(b.level.n, b.base));
+      salvoSize = 0;
+      for (const foe of b.units) {
+        if (Math.abs(foe.x - b.airX) > b.airRadius || (foe.hp <= 0 && !foe.flash)) continue;
+        const aim = (salvoTargets[salvoSize++] ??= {});
+        aim.x = foe.x;
+        aim.y = foe.y;
+        aim.boss = foe.boss;
+        if (salvoSize >= limit || salvoSize >= v) break;
+      }
+    }
+    if (event === 'cargo') supplyCount = v;
     if (event === 'beacon') {
-      burst(b.x, 0.79, '#55ffe3', 28);
-      ring(b.x, 0.81, '#ffffb0', 2.4);
+      const first = v % 2;
+      reward({ kind: first ? 'eagle' : 'mage', v: 2 }, b);
+      if (!reduced.matches) {
+        burst(b.x, 0.79, first ? '#ffde6e' : '#db9dff', 16);
+        ring(b.x, 0.81, first ? '#ffffb0' : '#7bfcff', 2.4);
+      }
     }
     if (event === 'dive') {
       particles.push({ dive: true, x: v.x, y: v.y, life: 0.46, max: 0.46 });
@@ -18546,9 +18743,10 @@ const Paint = (() => {
           y: v.y,
           id: v.id,
           big: v.boss,
+          effect: v.boss ? 0 : frozen ? 1 : v.dot > 0 ? 2 : 0,
           age: 0,
           life: march.fall,
-          rank: v.boss ? (b.previewTier ?? World.effectTier(b.level.n, b.base)) : 0,
+          rank: b.previewTier ?? World.effectTier(b.level.n, b.base),
           crown: b.level.tier,
           tint: v.boss ? World.weapons[b.weapon][5] : tint,
           // A frozen target settles in place, light troops tumble and a
@@ -18559,7 +18757,7 @@ const Paint = (() => {
             ? b.level.bossSprite
             : v.type
               ? v.type + 3
-              : Math.floor((b.time * 10 + v.id * 7) * 0.68) % 4,
+              : frozen ? 0 : Math.floor((b.time * 10 + v.id * 7) * 0.68) % 4,
           scale: v.boss
             ? 2.55 + 0.45 * b.level.tier
             : v.type === 8 || v.type === 5
@@ -18675,6 +18873,41 @@ const Paint = (() => {
     }
     c.restore();
   }
+  // Shards fall under gravity, embers drift upward. Keep each burst to a
+  // single draw and limit the atlas to two elements × four ranks × six poses.
+  const fragments = [];
+  function fracture(p, age, size) {
+    const ice = p.effect === 1;
+    const frame = Math.min(5, (age * 6) | 0);
+    const id = (ice ? 0 : 24) + p.rank * 6 + frame;
+    let art = fragments[id];
+    if (!art) {
+      art = fragments[id] = document.createElement('canvas');
+      art.width = art.height = 128;
+      const q = art.getContext('2d');
+      const t = frame / 5;
+      const core = new Path2D(ice ? 'M0 -14 L1 0 L-2 10 L-5 0 Z' : 'M1 -5 Q9 6 0 8 Q-6 7 1 -5');
+      const flake = new Path2D(ice ? 'M0 -14 L6 -2 L-2 10 L-5 0 Z' : 'M3 -15 Q2 -8 6 -2 Q9 8 0 9 Q-13 6 3 -15');
+      const count = 5 + p.rank * 2;
+      for (let i = 0; i < count; i++) {
+        const a = i * 2.4 + 0.5;
+        const radius = 11 + t * (24 + (i % 3) * 5);
+        q.save();
+        q.translate(64 + Math.cos(a) * radius, 64 + Math.sin(a) * radius * 0.58 +
+          (ice ? 38 * t * t - 17 * t : -27 * t));
+        q.rotate(ice ? a + t * 3 : 0.42 * Math.sin(a + 4 * t));
+        q.scale(1 - 0.55 * t, 1 - 0.23 * t);
+        q.fillStyle = ice ? '#53cfff' : '#ff6b0f';
+        q.fill(flake);
+        q.fillStyle = ice ? '#eeffff' : '#fff1a4';
+        q.fill(core);
+        q.restore();
+      }
+    }
+    const r = size * (0.74 + 0.36 * age + 0.055 * p.rank);
+    c.globalAlpha = Math.min(1, (1 - age) * 2);
+    c.drawImage(art, -r, -r - size * 0.48, 2 * r, 2 * r);
+  }
   function aftermath(dt) {
     if (!corpses.length) return;
     if (reduced.matches) corpses.length = 0;
@@ -18690,8 +18923,18 @@ const Paint = (() => {
       c.save();
       c.globalAlpha = 1 - age * age;
       c.translate(x, y);
-      c.rotate(side * age * age * (p.big ? 0.88 : 1.55 * p.inertia));
-      tile(p.sheet, p.tile, 0, 0, size * (1 - age * 0.2));
+      if (p.effect) {
+        const frozen = p.effect === 1;
+        if (frozen) c.globalAlpha = Math.max(0, 1 - age * 1.7);
+        c.save();
+        if (!frozen) c.rotate(side * age * age * p.inertia);
+        tile(p.sheet, p.tile, 0, 0, size * (1 - age * (frozen ? 0.48 : 0.29)));
+        c.restore();
+        fracture(p, age, size);
+      } else {
+        c.rotate(side * age * age * (p.big ? 0.88 : 1.55 * p.inertia));
+        tile(p.sheet, p.tile, 0, 0, size * (1 - age * 0.2));
+      }
       c.restore();
       if (p.big) brokenCrown(p, x, y - size * 0.47, size, age);
     }
@@ -18951,30 +19194,81 @@ const Paint = (() => {
       line(X, Y - r * 0.78, X, Y + r * 0.78, '#fff5cd', 3);
     }
   }
-  // Keep the signal above the gate, anchored to the same contact line as the player.
+  // A signal spends one second descending, then opens for 2.4 s. The
+  // floor brackets always follow the simulation, including a wider beacon.
+  const signals = [];
+  function signalFrame(first, ready) {
+    const key = Number(first) + Number(ready) * 2;
+    if (signals[key]) return signals[key];
+    const art = (signals[key] = document.createElement('canvas'));
+    art.width = art.height = 160;
+    const q = art.getContext('2d');
+    const ink = first ? '#ffcd54' : '#c792ff';
+    q.drawImage(haloTexture(ink), 0, 0, 160, 160);
+    q.translate(80, 80);
+    q.lineJoin = 'round';
+    const metal = q.createLinearGradient(0, -55, 0, 55);
+    metal.addColorStop(0, '#fff8d7');
+    metal.addColorStop(0.55, ink);
+    metal.addColorStop(1, '#a1581f');
+    q.fillStyle = '#091728';
+    q.strokeStyle = metal;
+    q.lineWidth = 6;
+    q.beginPath();
+    q.arc(0, 0, 46, 0, Math.PI * 2);
+    q.fill();
+    q.stroke();
+    q.lineWidth = 3;
+    for (let j = 0; j < 2; j++) {
+      q.scale(-1, 1);
+      const wing = new Path2D(
+        ready
+          ? 'M48 -6 Q64 -9 76 -27 Q70 1 49 9 M46 14 L66 4 Q61 22 39 27'
+          : 'M48 -6 L63 11 L47 7 M47 14 L60 28 L38 26',
+      );
+      q.fillStyle = metal;
+      q.fill(wing);
+      q.stroke(wing);
+    }
+    // A shield behind the mage distinguishes the second reinforcement.
+    if (!first) {
+      const shield = new Path2D('M0 -34 L31 -24 Q35 5 0 34 Q-35 5 -31 -24 Z');
+      q.fillStyle = '#254968';
+      q.strokeStyle = '#83fdff';
+      q.fill(shield);
+      q.stroke(shield);
+    }
+    return art;
+  }
   function signal(b) {
     const fire = b.beacon,
       first = b.beacons % 2 === 0;
-    const hue = first ? '#ffdf78' : '#c6a2ff';
+    const ready = fire.life <= 2.4;
+    const quiet = reduced.matches || economy;
+    const hue = first ? '#ffdf78' : '#d8baff';
     const x = screenX(fire.x, 0.823),
       y = screenY(0.823),
-      r = Math.max(16, unit * 0.38);
-    const ready = fire.life <= 2.4;
-    const lift = ready || reduced.matches ? 0 : (fire.life - 2.4) * r * 1.6;
-    const cy = y - lift - r * 1.03;
+      r = Math.max(16, unit * 0.4),
+      span = half(0.823) * (b.engraving === 9 ? 0.34 : 0.17);
+    const lift = ready || quiet ? 0 : (fire.life - 2.4) * r * 1.6;
+    const cy = y - lift - r * 1.65;
+    const ink = !ready ? '#ffdb77' : fire.life < 0.6 ? '#ff9d59' : '#80ffda';
     c.save();
     c.lineWidth = 2;
-    oval(x, y, half(0.823) * (b.engraving === 9 ? 0.34 : 0.17), r * 0.3, hue, true);
-    light(x, cy, r * 1.7, hue, ready ? 0.72 : 0.39);
-    oval(x, cy, r, r, '#0c1826e9');
-    oval(x, cy, r, r, '#a57f48', true);
-    c.strokeStyle = ready ? '#93ffda' : '#ffeba0';
-    c.lineWidth = 3.5;
+    oval(x, y, span, r * 0.31, ready ? '#65f3cd4a' : '#07142db0');
+    oval(x, y, span, r * 0.31, ready ? ink : hue, true);
+    c.drawImage(signalFrame(first, ready), x - r * 1.6, cy - r * 1.6, r * 3.2, r * 3.2);
+    const progress = ready ? fire.life / 2.4 : 3.4 - fire.life;
+    c.lineCap = 'round';
+    c.strokeStyle = ink;
+    c.lineWidth = 3;
     c.beginPath();
-    c.arc(x, cy, r + 2, -Math.PI / 2, Math.PI * 2 * Math.min(1, fire.life / 2.4) - Math.PI / 2);
+    c.arc(x, cy, r + 2, -Math.PI / 2, Math.PI * (2 * progress - 0.5));
     c.stroke();
-    tile('guard', first ? 9 : 4, x, cy + r * 0.82, r * 1.68);
-    caption('+2', x, cy + r * 0.82, Math.max(13, r * 0.56), r * 1.9);
+    const beat = quiet ? 0 : Math.sin(b.time * 6);
+    const cell = first ? (quiet ? 9 : 8 + (Math.floor(b.time * 9) % 4)) : 4;
+    tile('guard', cell, x, cy + r * ((first ? 0.42 : 0.59) - beat * 0.08), r * (first ? 1.62 : 1.31));
+    caption('+2', x, cy + r * 0.96, Math.max(14, r * 0.67), r * 1.9);
     c.restore();
   }
   function currents(b) {
@@ -20298,62 +20592,157 @@ const Paint = (() => {
     }
     return a;
   }
-  function airshipField(b) {
+  // Propeller and exhaust share a single cached pose. More powerful
+  // formations add gold vanes without changing range or flight speed.
+  const engines = [];
+  function engine(tier, phase) {
+    const key = tier * 4 + phase;
+    if (engines[key]) return engines[key];
+    const art = (engines[key] = document.createElement('canvas'));
+    art.width = 192;
+    art.height = 100;
+    const q = art.getContext('2d');
+    q.translate(142, 50);
+    q.drawImage(haloTexture('#ff9522'), -110, -50, 125, 100);
+    q.lineJoin = 'round';
+    for (let j = 0; j <= tier; j++) {
+      const length = 88 + 10 * tier - 6 * phase - j * 9;
+      const y = (j - tier / 2) * 11;
+      q.beginPath();
+      q.moveTo(-14, y - 6);
+      q.quadraticCurveTo(-52, y, -length, y + (j % 2 ? 3 : -3));
+      q.lineTo(-14, y + 6);
+      q.fillStyle = j % 2 ? '#fff1aa' : '#ff8727';
+      q.fill();
+    }
+    q.rotate(phase * Math.PI / 4);
+    q.strokeStyle = '#6f341c';
+    q.fillStyle = '#ffdc87';
+    q.lineWidth = 4;
+    const blade = new Path2D('M0 0 Q-16 -23 2 -45 Q14 -31 0 0 Q16 23 -2 45 Q-14 31 0 0 Z');
+    q.stroke(blade);
+    q.fill(blade);
+    q.fillStyle = '#ecffff';
+    q.fillRect(-6, -6, 12, 12);
+    return art;
+  }
+  const salvoTargets = [];
+  let supplies, supplyCount = 0, salvoSize = 0;
+  function cargoArt() {
+    if (supplies) return supplies;
+    const art = (supplies = document.createElement('canvas'));
+    art.width = 160;
+    art.height = 184;
+    const q = art.getContext('2d');
+    q.translate(80, 86);
+    q.lineJoin = 'round';
+    const paint = (path, fill, ink, width = 4) => {
+      const outline = new Path2D(path);
+      q.strokeStyle = ink;
+      q.lineWidth = width;
+      if (fill) {
+        q.fillStyle = fill;
+        q.fill(outline);
+      }
+      q.stroke(outline);
+    };
+    paint('M-65 -26 L-27 21 M65 -26 L27 21 M-22 -26 L-8 20 M22 -26 L8 20', null, '#ffe193', 3);
+    const silk = q.createLinearGradient(0, -74, 0, -21);
+    silk.addColorStop(0, '#c6ffff');
+    silk.addColorStop(1, '#188da9');
+    paint('M-68 -22 C-65 -98 65 -98 68 -22 Q46 -35 24 -22 Q0 -37 -24 -22 Q-46 -35 -68 -22 Z', silk, '#ffe294');
+    paint('M-24 -22 Q-21 -69 0 -79 Q21 -69 24 -22 Q0 -37 -24 -22 Z', '#075073', '#ffe294');
+    paint('M-43 12 H43 V70 L0 90 L-43 70 Z', '#0b2643', '#ffe39c', 6);
+    paint('M-32 58 L0 73 L32 58 M-32 45 L0 60 L32 45', null, '#86f7ff', 5);
+    return art;
+  }
+  function airshipField(b, tier) {
     const u = unit,
       x = b.airX,
       r = b.airRadius,
       low = economy || reduced.matches;
     const flying = b.airLife > 0,
       f = b.airFlash / 0.7;
-    const y = 0.32,
+    const y = 0.31,
       shipX = screenX(x, y),
       shipY = H * y - (low ? 0 : Math.sin(b.time * 3) * u * 0.046);
     c.save();
     if (flying || b.airFired) {
-      const zone = new Path2D();
-      for (const [dx, z] of [
-        [-r, 0.19],
-        [r, 0.19],
-        [r, 0.78],
-        [-r, 0.78],
-      ])
-        zone.lineTo(screenX(World.clamp(x + dx, -1, 1), z), H * z);
-      zone.closePath();
+      // Combat tests lateral distance at every depth, including enemies
+      // just entering the bridge. Clip the projected edges to the bridge.
+      const left = Math.max(-1, x - r), right = Math.min(1, x + r);
+      const bend = Math.min(0.8, (0.491 / zoom - 0.087) / 0.337);
+      c.beginPath();
+      c.moveTo(screenX(left, 0), 0);
+      c.lineTo(screenX(right, 0), 0);
+      c.lineTo(screenX(right, bend), H * bend);
+      c.lineTo(screenX(right, 0.8), H * 0.8);
+      c.lineTo(screenX(left, 0.8), H * 0.8);
+      c.lineTo(screenX(left, bend), H * bend);
+      c.closePath();
       c.globalAlpha = flying ? 1 : f;
-      c.fillStyle = flying ? '#ffc75924' : '#ff92249a';
-      c.fill(zone);
+      c.fillStyle = flying ? '#ffc75922' : b.airHits ? '#ff922470' : '#ffcf7e24';
+      c.fill();
       c.lineWidth = Math.max(1.3, u * 0.03);
       c.strokeStyle = flying ? '#ffde87c2' : '#ffdb72';
       if (flying) c.setLineDash([u * 0.14, u * 0.1]);
-      c.stroke(zone);
+      c.stroke();
       c.setLineDash([]);
-      if (!flying) {
-        for (let i = 0; i < (low ? 3 : 7); i++) {
-          const z = 0.38 + i * (low ? 0.16 : 0.058),
-            px = screenX(x + Math.sin(i * 4) * r * 0.58, z),
-            py = H * z;
-          line(shipX, shipY, px, py, '#ffdb72af', u * f * 0.07);
-          light(px, py, u * (0.95 - f * 0.42), '#ff8624', f);
-          oval(px, py, u * (0.53 - f * 0.4), u * (0.21 - f * 0.15), '#fff4c2', true);
+      let count = b.airHits;
+      if (flying) {
+        count = 0;
+        for (const foe of b.units) {
+          if (foe.hp > 0 && Math.abs(foe.x - x) <= r) count++;
         }
+        c.save();
+        c.translate(shipX, shipY);
+        c.scale(b.airDirection, 1);
+        const size = u * 1.54;
+        const phase = low ? 0 : Math.floor(b.time * 18) % 4;
+        c.drawImage(engine(tier, phase), -size * 0.76, -size * 0.21, size * 0.48, size * 0.42);
+        c.drawImage(balloon(), -size * 0.5, -size * 0.29, size, size * 0.583);
+        c.restore();
+      } else if (count > 0 && salvoSize) {
+        const radius = u * (low ? 0.43 : 0.72 - 0.46 * f);
+        const spark = haloTexture('#ff9522');
+        c.beginPath();
+        for (let i = 0; i < (low ? Math.min(3, salvoSize) : salvoSize); i++) {
+          const aim = salvoTargets[i];
+          const px = screenX(aim.x, aim.y), py = hitY(aim);
+          c.moveTo(shipX, shipY);
+          c.lineTo(px, py);
+          c.drawImage(spark, px - radius, py - radius, radius * 2, radius * 2);
+        }
+        c.strokeStyle = '#ffeb9e';
+        c.lineWidth = u * (low ? 0.04 : f * 0.07);
+        c.stroke();
       }
+      // An airborne crosshair reports live targets, then the actual hit count.
+      // Keep it upright when the ship changes direction.
+      const d = Math.max(10, u * 0.235), cy = shipY + u * 0.54;
+      const ink = count ? '#9affdc' : '#efc080';
+      c.lineWidth = 2;
+      oval(shipX, cy, d, d, '#0b1c2cf0');
+      oval(shipX, cy, d, d, ink, true);
+      c.strokeStyle = ink;
+      c.beginPath();
+      for (let i = -1; i <= 1; i += 2) {
+        c.moveTo(shipX + i * d * 0.88, cy);
+        c.lineTo(shipX + i * d * 1.4, cy);
+        c.moveTo(shipX, cy + i * d * 0.88);
+        c.lineTo(shipX, cy + i * d * 1.4);
+      }
+      c.stroke();
+      caption(count, shipX, cy, d * 1.18, d * 1.6);
     } else {
-      const px = screenX(b.x, 0.807),
-        py = H * 0.807 - (0.2 + f * 0.9) * u;
-      c.globalAlpha = f;
-      light(px, py, u, '#7beeff', 0.6);
-      c.lineWidth = u * 0.04;
-      for (let j = 0; j < 3; j++) {
-        oval(px, py - j * u * 0.09, u * 0.38, u * 0.12, '#163c55');
-        oval(px, py - j * u * 0.09, u * 0.38, u * 0.12, '#adffff', true);
-      }
-    }
-    if (flying) {
-      c.translate(shipX, shipY);
-      c.scale(b.airDirection, 1);
-      const size = u * 1.45;
-      light(-size * 0.37, 0, u * 0.43, '#ff8420');
-      c.drawImage(balloon(), -size * 0.5, -size * 0.29, size, size * 0.583);
+      // Supply arrives on timeout. Display the amount granted, never the
+      // player's current plate balance (which may already have changed).
+      const px = screenX(b.x, 0.807);
+      const py = H * 0.807 - (low ? 2.2 : 1.2 + 2.25 * f) * u;
+      const w = Math.max(43, u * 1.07);
+      c.globalAlpha = Math.min(1, 3 * f);
+      c.drawImage(cargoArt(), px - w / 2, py - w * 0.54, w, w * 1.15);
+      if (supplyCount) caption('+' + supplyCount, px, py + w * 0.2, w * 0.3, w * 0.55);
     }
     c.restore();
   }
@@ -23362,46 +23751,70 @@ const Paint = (() => {
     c.drawImage(art, x - r, y - r * 0.48, r * 2, r * 1.125);
     c.globalAlpha = 1;
   }
-  // Bake both outlines and four notches once. Pulse or break the entire
-  // sight in one blit so it remains legible over a moving boss and barrier.
+  // Cache four ranks of the two aiming directions, lock and confirmed break.
+  // Bake the glyph into the sight to keep each state at one blit.
   const sights = [];
-  function bossTarget(b) {
+  function bossTarget(b, rank) {
     const boss = b.boss;
     const hit = b.shatter > 0;
     const ready = hit || Math.abs(boss.x - b.x) <= b.dawnWidth;
-    const id = Number(ready);
+    const aim = hit ? 3 : ready ? 2 : boss.x > b.x ? 1 : 0;
+    const id = aim * 4 + rank;
     let stamp = sights[id];
     if (!stamp) {
       stamp = sights[id] = document.createElement('canvas');
       stamp.width = stamp.height = 256;
       const q = stamp.getContext('2d');
       q.translate(128, 128);
-      const col = ready ? '#74ffe5' : '#ffd472';
+      const col = hit ? '#deffff' : ready ? '#74ffe5' : '#ffd472';
       if (ready) {
         q.globalAlpha = 0.23;
         q.drawImage(haloTexture(col), -80, -80, 160, 160);
         q.globalAlpha = 1;
       }
-      q.lineCap = 'round';
-      q.beginPath();
+      q.lineCap = q.lineJoin = 'round';
+      const mark = new Path2D();
       for (let i = 0; i < 4; i++) {
-        q.rotate(Math.PI / 2);
-        q.moveTo(100 * Math.cos(0.51), -100 * Math.sin(0.51));
-        q.arc(0, 0, 100, -0.51, 0.51);
-        q.moveTo(76, 0);
-        q.lineTo(116, 0);
+        const angle = i * Math.PI / 2;
+        const span = hit ? 0.29 : ready ? 0.6 : 0.44;
+        mark.moveTo(98 * Math.cos(angle - span), 98 * Math.sin(angle - span));
+        mark.arc(0, 0, 98, angle - span, angle + span);
+        const dx = Math.cos(angle), dy = Math.sin(angle);
+        mark.moveTo(78 * dx, 78 * dy);
+        mark.lineTo(114 * dx, 114 * dy);
+        for (let n = 0; n < rank; n++) {
+          const a = angle + (n === 2 ? 0.38 : n === 1 ? -0.21 : 0.21);
+          mark.moveTo(97 * Math.cos(a), 97 * Math.sin(a));
+          mark.lineTo(107 * Math.cos(a), 107 * Math.sin(a));
+        }
       }
-      q.strokeStyle = '#152234';
-      q.lineWidth = 15;
-      q.stroke();
+      if (hit) {
+        mark.moveTo(-30, 0);
+        mark.lineTo(-8, 24);
+        mark.lineTo(36, -22);
+      } else if (!ready) {
+        const dir = aim === 1 ? 1 : -1;
+        mark.moveTo(-dir * 12, -24);
+        mark.lineTo(dir * 15, 0);
+        mark.lineTo(-dir * 12, 24);
+      } else {
+        mark.moveTo(0, -17);
+        mark.lineTo(14, 0);
+        mark.lineTo(0, 17);
+        mark.lineTo(-14, 0);
+        mark.closePath();
+      }
+      q.strokeStyle = '#112030';
+      q.lineWidth = 13;
+      q.stroke(mark);
       q.strokeStyle = col;
-      q.lineWidth = 7;
-      q.stroke();
+      q.lineWidth = 6;
+      q.stroke(mark);
     }
     const r = unit * (0.57 + 0.1 * b.level.tier);
     const pulse = reduced.matches ? 1 : hit ? 2 - b.shatter : 1 + Math.sin(b.time * 6) * 0.04;
     const d = r * 1.28 * pulse;
-    const x = screenX(boss.x, boss.y), y = screenY(boss.y) - r * 1.28;
+    const x = screenX(boss.x, boss.y), y = hitY(boss);
     if (hit) c.globalAlpha = Math.min(1, b.shatter * 2);
     c.drawImage(stamp, x - d, y - d, 2 * d, 2 * d);
     c.globalAlpha = 1;
@@ -24048,7 +24461,7 @@ const Paint = (() => {
     if (b.boss?.hp > 0) enemy(b.boss, b, still);
     if (activeHits && b.boss) drawContacts(dt, still);
     if (defence && b.boss?.hp > 0) bossDefence(b, still);
-    if (b.boss?.hp > 0 && (b.shatter > 0 || (b.canDawn() && b.interruptWindow()))) bossTarget(b);
+    if (b.boss?.hp > 0 && (b.shatter > 0 || (b.canDawn() && b.interruptWindow()))) bossTarget(b, tier);
     friends(b, tier);
     if (strikeCount) drawStrikes(dt, still);
     if (b.thread || b.loopFlash > 0) dreamThread(b);
@@ -24062,7 +24475,7 @@ const Paint = (() => {
     if (b.plumeLife > 0 || b.carry > 0 || b.plumeFlash > 0) plumeField(b);
     if (b.seedLife > 0 || b.seedFlash > 0) seedField(b);
     if (b.craneLife > 0 || b.craneFlash > 0) craneField(b);
-    if (b.airLife > 0 || b.airFlash > 0) airshipField(b);
+    if (b.airLife > 0 || b.airFlash > 0) airshipField(b, tier);
     if (b.level.chapter >= 114 && b.threats.length > 1) openLane(b);
     if (b.beacon) signal(b);
     if (b.crystal) heartDrop(b);
@@ -24246,6 +24659,7 @@ const Paint = (() => {
     activeArcs.clear();
     activeHits = 0;
     rewards.length = 0;
+    supplyCount = salvoSize = 0;
     contacts.length = 0;
     strikeCount = 0;
     impactColors.fill(null);
@@ -24740,6 +25154,7 @@ const Sound = (() => {
     delay = 0,
     bend = 0,
     destination = pan,
+    travel = Infinity,
   ) {
     if (
       muted ||
@@ -24758,7 +25173,21 @@ const Sound = (() => {
           token = ++pending;
         decoding.then(() => {
           if (token === pending && decoded && performance.now() - time < 430)
-            play(key, level, pan, cooldown, lane, rate, group, priority, limit, delay, bend, destination);
+            play(
+              key,
+              level,
+              pan,
+              cooldown,
+              lane,
+              rate,
+              group,
+              priority,
+              limit,
+              delay,
+              bend,
+              destination,
+              travel,
+            );
         });
       }
       return;
@@ -24814,7 +25243,7 @@ const Sound = (() => {
       pos.pan.value = stereo(pan);
       if (pan !== destination && pos.pan.linearRampToValueAtTime) {
         pos.pan.setValueAtTime(stereo(pan), start);
-        pos.pan.linearRampToValueAtTime(stereo(destination), start + seconds * 0.74);
+        pos.pan.linearRampToValueAtTime(stereo(destination), start + Math.min(seconds * 0.74, travel));
       }
       gain.connect(pos);
       pos.connect(groups[group]);
@@ -25091,7 +25520,7 @@ const Sound = (() => {
   }
   // Matches Combat.damage: only reduced damage makes the armour ring.
   const penetrating = new Set(['pierce', 'stun', 'lance', 'khopesh', 'trident']);
-  function contact(key, b, u, material) {
+  function contact(key, b, u, material, boost = 1) {
     const test = !material;
     const pitch = clips[key === 'foxfire' ? 'flame' : key]?.[2] ?? 1;
     const [sound, gain, rate, bend] = contacts[material || World.material(key)];
@@ -25102,7 +25531,10 @@ const Sound = (() => {
       blocked = defended && u.reserve <= 0,
       armour = defended || (u.type === 1 && !penetrating.has(key)),
       targetPitch = u.boss ? bossRate(b.level) * (enraged(u) ? 0.72 : 0.82) : (troops[u.type]?.[3] ?? 1),
-      speed = rate * (0.65 + pitch * 0.35) * weight(b, t) * targetPitch,
+      // A volley may land after the next shot or a weapon change. Use the
+      // launch snapshot. A shield that absorbed it keeps its own response.
+      force = blocked ? 0 : 1 - 1 / Math.max(1, boost),
+      speed = rate * (0.65 + pitch * 0.35) * weight(b, t) * targetPitch * (1 - 0.19 * force),
       killed = u.hp <= 0;
     const played = play(
       blocked ? 'rock' : armour ? 'forge' : sound,
@@ -25113,9 +25545,9 @@ const Sound = (() => {
       speed * (test ? 1 : inflection('impact')),
       'fx',
       test || !!u.boss,
-      (killed ? 0.12 : 0.15) + 0.04 * t,
+      (killed ? 0.12 : 0.15) + 0.04 * t + 0.065 * force,
       test ? 0.235 : 0,
-      blocked ? -182 : armour ? -48 : -Math.abs(bend) * (0.7 + 0.17 * t),
+      blocked ? -182 : armour ? -48 : -Math.abs(bend) * (0.7 + 0.17 * t + 0.63 * force),
     );
     if (!test && played) advance('impact');
   }
@@ -25213,6 +25645,13 @@ const Sound = (() => {
     const target = p?.u?.x ?? start;
     const [key, gain, speed, bend, delay] = allies[origin];
     const t = tier(b);
+    // Reinforcements deepen an existing attack. Echo and turret are effects,
+    // not unit counts. Keep the audible sweep within the projectile flight.
+    const size = origin === 'echo' || origin === 'turret' ? 1 : Math.max(1, b[origin] || 1);
+    const mass = 1 - 1 / Math.sqrt(size);
+    const stagger = p?.max ? Math.min(delay, p.max * 0.22) : delay;
+    // Align the panner, leaving the full attack audible on very short flights.
+    const travel = p?.max ? p.max - stagger : Infinity;
     // Two turret mounts fire simultaneously. Let the first carry the
     // salvo and share its cooldown with the second, independent of dwarves.
     play(
@@ -25221,13 +25660,14 @@ const Sound = (() => {
       start,
       1.3,
       origin,
-      speed * weight(b, t),
+      speed * weight(b, t) * (1 - 0.24 * mass),
       'fx',
       false,
       0.3 + t * 0.026,
-      delay,
-      bend * (1 + t * 0.14),
+      stagger,
+      bend * (1 + t * 0.14 + 0.8 * mass),
       target,
+      travel,
     );
   }
   // Combat.charge runs immediately before the shot. Each side charges
@@ -25360,14 +25800,23 @@ const Sound = (() => {
       bossHit.owner = null;
       return;
     }
-    if (bossHit.owner === b) contact(bossHit.key, b, bossHit, bossHit.material);
+    if (bossHit.owner === b) contact(bossHit.key, b, bossHit, bossHit.material, bossHit.boost);
     bossHit.owner = null;
     if (!enabled) return;
     // Use the simulation's input windows, not wall-clock timers. A paused
     // run keeps its latches, a new practice battle gets its own set.
     let marks = reminders.get(b);
     if (!marks) {
-      marks = { drum: -1, tide: -1, parry: null, target: false, next: 0 };
+      marks = {
+        drum: -1,
+        tide: -1,
+        parry: null,
+        target: false,
+        next: 0,
+        beacon: null,
+        ship: -1,
+        fieldNext: 0,
+      };
       reminders.set(b, marks);
     }
     let urgent = false,
@@ -25402,10 +25851,30 @@ const Sound = (() => {
         marks.next = b.time + 0.28;
     } else if (!urgent && b.drumLife > 0 && b.inTime() && marks.drum !== b.gateIndex) {
       marks.drum = b.gateIndex;
+      marks.fieldNext = b.time + 0.3;
       play('impact', 0.29, 0, 0, 'drumNow', 1.35, 'fx', true, 0.18, 0, 110);
     } else if (!urgent && b.tideLife > 0.15 && b.fullTide() && marks.tide !== b.gateIndex) {
       marks.tide = b.gateIndex;
+      marks.fieldNext = b.time + 0.35;
       play('tide', 0.26, 0, 0, 'tideNow', 1.42, 'fx', true, 0.32, 0, 234);
+    } else if (!urgent && b.time >= marks.fieldNext) {
+      // Only announce actionable windows. Flight numbers are scheduled in
+      // game time. A second crossing during the same sortie stays silent.
+      // An incoming warning can still pre-empt either hint on the next tick.
+      if (
+        b.airLife > 0.18 &&
+        b.boss?.hp > 0 &&
+        marks.ship !== b.nextFlight &&
+        Math.abs(b.airX - b.boss.x) <= b.airRadius
+      ) {
+        marks.ship = b.nextFlight;
+        marks.fieldNext = b.time + 0.38;
+        play('moorhook', 0.27, b.airX, 0, 'shipNow', 1.86, 'fx', true, 0.23, 0, 298, b.boss.x);
+      } else if (b.beacon && marks.beacon !== b.beacon && b.beacon.life <= 2.4 && b.beacon.life >= 0.4) {
+        marks.beacon = b.beacon;
+        marks.fieldNext = b.time + 0.35;
+        play('bell', 0.21, b.beacon.x, 0, 'beaconNow', 0.89, 'fx', true, 0.27, 0, 221);
+      }
     }
   }
   // The six final sets of heroes each have four signature weapons.
@@ -25477,24 +25946,54 @@ const Sound = (() => {
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
         break;
       case 'arrival':
-        play('halo', 0.31, b.airX ?? x, 0.1, 'arrival', 1.25);
-        break;
-      case 'airStrike':
-        play('airgun', 0.48, b.airX ?? x, 0.18, 'ship', 0.62);
         play(
-          'trident',
+          'halo',
+          0.31,
+          b.airX ?? x,
+          0.1,
+          'arrival',
+          1.25,
+          'fx',
+          true,
+          0.34,
+          0,
+          166,
+          (b.airX ?? x) + (b.airDirection || 0) * 0.1,
+        );
+        break;
+      case 'airStrike': {
+        // Use the event's hit count even if the ship has already left the
+        // field. The command carries its result when the tail is culled.
+        const hits = Number.isFinite(v) ? v : b.airHits || 0;
+        const weight = Math.min(10, hits);
+        play(
+          'airgun',
+          0.43,
+          b.airX ?? x,
+          0.18,
+          'ship',
+          hits ? 0.72 - weight * 0.018 : 0.92,
+          'fx',
+          true,
+          0.66,
+          0,
+          hits ? -96 - 11 * weight : 85,
+        );
+        play(
+          hits ? 'trident' : 'rift',
           0.33,
           b.airX ?? x,
           0.13,
           'skyFire',
-          1.07 - Math.min(10, b.airHits || 0) * 0.032,
+          1.07 - weight * 0.032,
           'fx',
           false,
           0.52,
           0.055,
-          -168,
+          hits ? -168 : 192,
         );
         break;
+      }
       case 'cargo':
         play(
           'moorhook',
@@ -25504,10 +26003,11 @@ const Sound = (() => {
           'cargo',
           1.45 - (Number.isFinite(v) ? v * 0.045 : 0),
           'fx',
-          false,
+          true,
           0.48,
           0,
           -115,
+          b.airDirection ? x : (b.airX ?? x),
         );
         break;
 
@@ -25778,10 +26278,25 @@ const Sound = (() => {
         play('eagle', 0.45, x, 0.95, 'firebird', 0.84);
         break;
       case 'signal':
-        play('tick', 0.17, v, 1, 'signal', 0.75);
+        // The lower bell previews the next reward, the stronger call
+        // follows only when the hero actually crossed the collection lane.
+        play('bell', 0.19, v, 1, 'signal', b.beacons % 2 ? 0.77 : 0.62, 'fx', true, 0.31, 0, -138);
         break;
       case 'beacon':
-        play(v % 2 ? 'eagle' : 'chain', 0.23, b.beacon?.x ?? x, 1, 'beacon', 1.22, 'fx', false, 0.48, 0, 124);
+        play(
+          v % 2 ? 'eagle' : 'chain',
+          0.25,
+          b.beacon?.x ?? x,
+          1,
+          'beacon',
+          1.22,
+          'fx',
+          true,
+          0.48,
+          0,
+          124,
+          x,
+        );
         break;
       case 'thunder':
         play('chain', 0.31, x, 0.24, 'thunder', 0.72);
@@ -25880,13 +26395,14 @@ const Sound = (() => {
         if (u.boss) {
           bossHit.owner = b;
           bossHit.key = key;
+          bossHit.boost = p.boost;
           bossHit.material = hitMaterial(p, World.material(key));
           bossHit.x = u.x;
           bossHit.hp = u.hp;
           bossHit.max = u.max;
           bossHit.open = u.open;
           bossHit.reserve = u.reserve;
-        } else if (voices.size < 16) contact(key, b, u, hitMaterial(p, World.material(key)));
+        } else if (voices.size < 16) contact(key, b, u, hitMaterial(p, World.material(key)), p.boost);
         break;
       }
       case 'death': {
@@ -26124,6 +26640,7 @@ const Sound = (() => {
   const movementLabels = ['По касанию', 'Сдвиг', 'Быстрый сдвиг'];
   let movement = 0;
   let previousFingerX = null;
+  let cooldownX = null;
   let leftHand = false,
     largeButtons = false;
   function setLayout() {
@@ -30922,11 +31439,18 @@ const Sound = (() => {
   });
   // Keep the first steering contact until release. A second thumb can use
   // an ability without becoming the new movement target.
+  const instant = new Set([el.cast, el.wall, el.dawn, el.tide, el.air]);
   const isTouch = (e) => e.pointerType === 'touch' || e.pointerType === 'pen';
   function pointer(e) {
     if (screen !== 'battle') return;
     if (isTouch(e)) {
       if (e.pointerId !== steering) return;
+      // Waiting for a skill must not pull the squad sideways. Only a
+      // deliberate horizontal drag on a cooling-down control starts steering.
+      if (cooldownX !== null) {
+        if (Math.abs(e.clientX - cooldownX) < 7) return;
+        cooldownX = null;
+      }
       touch = true;
       lastTouch = performance.now();
       if (movement) {
@@ -30940,12 +31464,13 @@ const Sound = (() => {
     } else if (steering !== null || performance.now() - lastTouch < 350) return;
     match.move(Paint.aim(e.clientX));
   }
-  el.field.addEventListener('pointerdown', (e) => {
+  function beginSteering(e, cooldown) {
     if (screen !== 'battle' || steering !== null) return;
     if (initialized) Sound.init();
     if (isTouch(e)) {
       steering = e.pointerId;
-      previousFingerX = null;
+      previousFingerX = cooldownX = cooldown ? e.clientX : null;
+      lastTouch = performance.now();
     }
     if (e.isTrusted && !el.field.hasPointerCapture?.(e.pointerId)) {
       // A WebView may already have cancelled a contact while gaining focus.
@@ -30953,20 +31478,27 @@ const Sound = (() => {
         el.field.setPointerCapture?.(e.pointerId);
       } catch {}
     }
-    pointer(e);
-  });
-  el.field.addEventListener('pointermove', pointer);
+    if (!cooldown) pointer(e);
+  }
+  el.field.addEventListener('pointerdown', (e) => beginSteering(e, false));
+  // Capture before the disabled control can swallow the pointer. The field
+  // takes the drag even if the ability becomes available before release.
+  el.arena.addEventListener('pointerdown', (e) => {
+    if (isTouch(e) && instant.has(e.target.closest('button:disabled'))) beginSteering(e, true);
+  }, true);
+  el.arena.addEventListener('pointermove', (e) => {
+    if (e.target === el.field || e.pointerId === steering) pointer(e);
+  }, true);
   const release = (e) => {
     if (e.pointerId === steering) steering = null;
   };
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
-    el.field.addEventListener(name, release);
+    el.arena.addEventListener(name, release, true);
 
   // A mobile browser can synthesize a click on the pause dialog after the
   // field has become inert, even if it delivered pointerup to the canvas.
   // Stop compatibility mouse events at their source. Keep scrolling and
   // native clicks everywhere else, including the pause and sound buttons.
-  const instant = new Set([el.cast, el.wall, el.dawn, el.tide, el.air]);
   const preventTap = (e) => {
     if (e.cancelable) e.preventDefault();
   };
@@ -31161,7 +31693,7 @@ const Sound = (() => {
         acc -= dt;
       }
       Sound.cues(match, soundHints);
-      Paint.paint(match, paintElapsed, steering !== null && save.tips);
+      Paint.paint(match, paintElapsed, steering !== null && cooldownX === null && save.tips);
       paintElapsed = 0;
       if (match.status !== 'battle' || now - lastHud >= 32) {
         hud();
