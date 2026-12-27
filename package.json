@@ -1,6 +1,6 @@
 {
   "name": "dawnguard",
-  "version": "1.30.2",
+  "version": "1.30.3",
   "private": true,
   "scripts": {
     "art:menus": "node scripts/thumbnails.cjs",
@@ -13,6 +13,7 @@
     "test:unassisted": "node tests/unassisted.cjs",
     "balance": "node tests/balance.js",
     "backup": "node scripts/backup.js",
+    "test:mobile": "node tests/mobile.cjs",
     "test:browser": "node tests/browser.cjs",
     "package": "npm run build && python scripts/package.py",
     "build:android": "python scripts/android.py",

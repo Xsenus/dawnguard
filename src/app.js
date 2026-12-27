@@ -77,7 +77,8 @@
   let toastId,
     lootId,
     prevCounter = '',
-    lastTouch = 0,
+    steering = null,
+    lastTouch = -Infinity,
     skillButton = el.cast.querySelector('b');
   function toast(msg) {
     const t = $('#toast');
@@ -2181,6 +2182,7 @@
     tideNext = dawnNext = wallNext = castNext = false;
     match = null;
     paused = false;
+    steering = null;
     pressed.clear();
     el.arena.hidden = true;
     el.home.hidden = false;
@@ -3046,6 +3048,7 @@
       run = Replay.create(target, save, Cloud.uid());
     }
     match.early = !World.ranked(save);
+    steering = null;
     pressed.clear();
     paused = false;
     prevCounter = '';
@@ -3700,6 +3703,7 @@
     checkpoint();
     tideNext = dawnNext = wallNext = castNext = false;
     paused = true;
+    steering = null;
     pressed.clear();
     modal(
       'pause',
@@ -4442,19 +4446,63 @@
       close();
     }
   });
+  // Keep the first steering contact until release. A second thumb can use
+  // an ability without becoming the new movement target.
+  const isTouch = (e) => e.pointerType === 'touch' || e.pointerType === 'pen';
   function pointer(e) {
     if (screen !== 'battle') return;
-    if (e.pointerType === 'touch') lastTouch = performance.now();
-    if (e.pointerType === 'mouse' && performance.now() - lastTouch < 350) return;
+    if (isTouch(e)) {
+      if (e.pointerId !== steering) return;
+      lastTouch = performance.now();
+    } else if (steering !== null || performance.now() - lastTouch < 350) return;
     match.move(Paint.aim(e.clientX));
   }
   el.field.addEventListener('pointerdown', (e) => {
-    el.field.setPointerCapture(e.pointerId);
+    if (screen !== 'battle' || steering !== null) return;
+    if (isTouch(e)) steering = e.pointerId;
+    if (e.isTrusted && !el.field.hasPointerCapture?.(e.pointerId)) {
+      // A WebView may already have cancelled a contact while gaining focus.
+      try { el.field.setPointerCapture?.(e.pointerId); } catch {}
+    }
     pointer(e);
   });
   el.field.addEventListener('pointermove', pointer);
-  // Button taps must not drag the hero when a second finger casts a spell.
-  el.cast.addEventListener('pointerdown', (e) => e.stopPropagation());
+  const release = (e) => {
+    if (e.pointerId === steering) steering = null;
+  };
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    el.field.addEventListener(name, release);
+
+  // A mobile browser can synthesize a click on the pause dialog after the
+  // field has become inert, even if it delivered pointerup to the canvas.
+  // Stop compatibility mouse events at their source. Keep scrolling and
+  // native clicks everywhere else, including the pause and sound buttons.
+  const instant = new Set([el.cast, el.wall, el.dawn, el.tide]);
+  const preventTap = (e) => { if (e.cancelable) e.preventDefault(); };
+  el.field.addEventListener('touchstart', preventTap, { passive: false });
+  el.field.addEventListener('contextmenu', preventTap);
+  for (const button of instant) {
+    button.addEventListener('touchstart', preventTap, { passive: false });
+    button.addEventListener('pointerdown', (e) => {
+      // Multitouch sequences need not produce a click at all.
+      if (isTouch(e) && screen === 'battle' && !button.disabled) button.click();
+    });
+  }
+  // Also cover browsers that dispatch a compatibility click despite a
+  // cancelled touch. Keyboard, accessibility and programmatic clicks stay native.
+  let arenaPress = null;
+  document.addEventListener('pointerdown', (e) => {
+    arenaPress = isTouch(e) && el.arena.contains(e.target) ? e.target.closest('button') || el.field : null;
+  }, true);
+  document.addEventListener('click', (e) => {
+    if (!arenaPress || !e.detail) return;
+    const target = e.target.closest('button');
+    if (target !== arenaPress || instant.has(target)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+    arenaPress = null;
+  }, true);
   window.addEventListener('keydown', (e) => {
     if (screen === 'ending') return;
     if (pending) return;
@@ -4502,9 +4550,17 @@
     }
   });
   window.addEventListener('keyup', (e) => pressed.delete(e.code));
-  window.addEventListener('blur', () => {
+  window.addEventListener('blur', (e) => {
     pressed.clear();
-    if (screen === 'battle') pause();
+    if (screen !== 'battle') return;
+    // Some mobile browser chrome briefly takes and returns focus during
+    // a drag. A real tab switch or an Android lifecycle pause is immediate.
+    if (e.isTrusted && steering !== null && !document.hidden) {
+      const current = match;
+      setTimeout(() => {
+        if (screen === 'battle' && match === current && !document.hasFocus()) pause();
+      }, 120);
+    } else pause();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && screen === 'battle') pause();

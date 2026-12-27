@@ -1,0 +1,148 @@
+'use strict';
+// Exercise Chrome's native touch-to-click synthesis. dispatchEvent on the DOM
+// would miss a click retargeted to a control that opened underneath a finger.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const { createServer } = require('../server');
+const channel = process.argv[2];
+async function run(browser, url, width, height) {
+  const page = await browser.newPage({
+    viewport: { width, height },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 2,
+  });
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // Drive the game clock and inspect the same replay that the normal pause saves.
+  await page.addInitScript(() => {
+    let now = 0,
+      callback;
+    window.requestAnimationFrame = (fn) => {
+      callback = fn;
+    };
+    window.advance = (count) => {
+      now = Math.max(performance.now(), now);
+      while (count--) callback((now += 50));
+    };
+  });
+  const cd = await page.context().newCDPSession(page);
+  const send = (type, ...points) =>
+    cd.send('Input.dispatchTouchEvent', {
+      type: 'touch' + type,
+      touchPoints: points.map(([x, y, id = 1]) => ({ x, y, id })),
+    });
+  const center = async (selector) => {
+    const rect = await page.locator(selector).boundingBox();
+    assert.ok(rect, selector);
+    return [rect.x + rect.width / 2, rect.y + rect.height / 2];
+  };
+  const advance = (n) => page.evaluate((count) => window.advance(count), n);
+  const blur = () => page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  const checkpoint = async () => {
+    const data = await page.evaluate(() => localStorage.getItem('dawn.guards.save.v1.run'));
+    return JSON.parse(data);
+  };
+  if (channel) {
+    // Serve the unmodified public channel package in isolation, no external SDK.
+    await page.route('**/*', (route) => {
+      const { pathname, origin } = new URL(route.request().url());
+      if (origin !== url || !/^\/(?:assets\/[a-z0-9./-]+)?$/.test(pathname)) return route.abort();
+      return route.fulfill({
+        path: path.join(__dirname, '../dist/channels', channel, pathname === '/' ? 'index.html' : pathname),
+      });
+    });
+  }
+  await page.goto(url);
+  await page.tap('[data-act=start]');
+  await page.waitForSelector('#arena:not([hidden])');
+  await advance(50);
+  await page.tap('[data-act=pause]');
+  const quit = await center('#paper [data-act=home]');
+  await page.tap('[data-act=resume]');
+  await send('Start', quit);
+  await advance(2);
+  await blur();
+  await send('End');
+  await advance(2);
+  assert.equal(
+    await page.isVisible('#home'),
+    false,
+    'releasing the movement finger must not exit to the lobby',
+  );
+  assert.ok(await page.isVisible('#paper [data-act=resume]'), 'real blur pauses the game');
+  await page.tap('[data-act=resume]');
+  const bar = await center('#battleInfo');
+  const left = [width * 0.2, height * 0.58],
+    right = [width * 0.8, height * 0.58];
+  await send('Start', bar);
+  await send('Move', right);
+  await advance(3);
+  await send('End');
+  await page.tap('[data-act=pause]');
+  assert.ok((await checkpoint()).moves.at(-1)?.[1] > 300000, 'dragging from HUD steers');
+  await page.tap('[data-act=resume]');
+  await send('Start', left);
+  await send('Start', left, [...right, 2]);
+  await advance(2);
+  await send('Cancel');
+  await page.tap('[data-act=pause]');
+  assert.ok((await checkpoint()).moves.at(-1)[1] < -300000, 'second finger must not steal steering');
+  await page.tap('[data-act=resume]');
+  const cast = await center('#cast');
+  await send('Start', right);
+  await send('Start', right, [...cast, 2]);
+  await advance(4);
+  await send('End');
+  await advance(4);
+  await page.tap('[data-act=pause]');
+  const run = await checkpoint();
+  assert.ok(run.moves.at(-1)[1] > 300000, 'new gesture after cancel');
+  assert.equal(run.moves.filter((m) => m[2] & 1).length, 1, 'one cast while steering');
+  await page.tap('[data-act=resume]');
+  await send('Start', left);
+  await send('Move', await center('[data-act=pause]'));
+  await send('End');
+  await advance(2);
+  assert.equal(await page.isVisible('#modal'), false, 'moving across pause should not activate it');
+  await page.tap('[data-act=pause]');
+  await page.tap('#paper [data-act=home]');
+  assert.ok(await page.isVisible('#home'));
+  assert.ok((await checkpoint()).steps >= run.steps);
+  await page.tap('[data-act=start]');
+  await page.waitForSelector('#arena:not([hidden])');
+  await advance(2);
+  await page.tap('[data-act=pause]');
+  assert.ok((await checkpoint()).steps > run.steps, 'intentional exit resumes same battle');
+  assert.deepEqual(errors, []);
+  console.log(channel || 'web', width, height, 'touch, pause, two fingers, cancel and resume passed');
+  await page.close();
+}
+async function main() {
+  const server = createServer({ file: ':memory:', origin: '', env: {} });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  let browser;
+  try {
+    browser = await chromium.launch({
+      executablePath:
+        process.env.CHROMIUM || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
+    });
+    for (const [w, h] of [
+      [375, 812],
+      [812, 375],
+      [390, 844],
+    ])
+      await run(browser, 'http://127.0.0.1:' + server.address().port, w, h);
+  } finally {
+    await browser?.close();
+    server.close();
+    server.closeAllConnections();
+  }
+}
+main().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

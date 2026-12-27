@@ -771,7 +771,16 @@ h2 + .rule {
   pointer-events: none;
   background: linear-gradient(#020a0ed1, transparent 18%, transparent 78%, #010a0ea6);
 }
+/* Decorative combat readouts are part of the steering surface. */
+#arena .hud,
+#bossHp {
+  pointer-events: none;
+}
+#arena .hud button {
+  pointer-events: auto;
+}
 #field {
+  -webkit-touch-callout: none;
   touch-action: none;
   cursor: crosshair;
 }
