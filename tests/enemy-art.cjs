@@ -135,7 +135,89 @@ async function main() {
             freeze: id % 2,
             dot: id % 4 === 2 ? 1 : 0,
           }));
-          return { forms: forms.size, cues: warnings.size, moving, crowd: draws() - idle };
+          const crowd = draws() - idle;
+
+          // Read the sprites actually submitted to the field, before scaling.
+          // Compare their contents so identical art under different cache keys fails.
+          function stamps(battle, size, matches = () => true) {
+            const blit = ctx.drawImage, result = [];
+            ctx.drawImage = function (src, ...args) {
+              if (src.width === size && matches(src, args)) result.push({ src, args });
+              return blit.call(this, src, ...args);
+            };
+            try {
+              Paint.paint(battle, 0);
+              return result;
+            } finally {
+              delete ctx.drawImage;
+            }
+          }
+          function single(items, label) {
+            if (items.length !== 1) throw Error(label + ': expected one sprite, got ' + items.length);
+            return items[0];
+          }
+          const soldier = { ...unit, id: 0, type: 0, freeze: 0, dot: 0, flash: 0 };
+          b.units = [soldier];
+          for (const [hp, row] of [[1, 1], [25, 16], [26, 17], [50, 32], [97, 63], [100, 0]]) {
+            soldier.hp = hp;
+            const bars = stamps(b, 80, (src) => src.height === 1024);
+            if (!row ? bars.length : single(bars, 'Wound').args[1] !== 16 * row)
+              throw Error('Wrong health strip at ' + hp);
+          }
+          b.units = [];
+          const fragments = new Set();
+          for (const freeze of [0, 1]) {
+            for (let rank = 0; rank < 4; rank++) {
+              Paint.clear();
+              b.previewTier = rank;
+              Paint.fx('death', { ...soldier, hp: 0, freeze, dot: 1 - freeze }, b, false);
+              const pieces = stamps(b, 128, (_, [x, y, w]) => x === -w / 2 && y < x);
+              if (pieces.length) fragments.add(single(pieces, 'Breakup').src.toDataURL());
+            }
+          }
+
+          Paint.clear();
+          const progress = { ...World.fresh(), next: 10 };
+          await Paint.prepare(10, progress);
+          const d = new Battle(10, progress);
+          Object.assign(d, { time: 1, gate: null, units: [], shots: [], light: 100 });
+          d.spawnBoss();
+          const boss = d.boss;
+          Object.assign(boss, { y: 0.47, x: 0, attack: 1.6 });
+          d.warn(0.43, 0.22, 1.3, 1, boss);
+          d.threats[0].life = 0.9;
+          const sights = () => stamps(d, 256, (src, a) =>
+            src.height === 256 && a.length === 4 && Math.abs(a[0] + a[2] / 2 - innerWidth / 2) < 1
+              && a[1] > 220 && a[1] < 380);
+          const reticles = new Set();
+          for (let rank = 0; rank < 4; rank++) {
+            d.previewTier = rank;
+            for (const [x, shatter] of [[-0.6, 0], [0.6, 0], [0, 0], [0, 0.7]]) {
+              Object.assign(d, { x, shatter });
+              reticles.add(single(sights(), 'Sight ' + x + '/' + shatter).src.toDataURL());
+            }
+          }
+          d.shatter = 0;
+          const mantle = () => single(stamps(d, 384, (src) => src.height === 384), 'Crest');
+          boss.hp = boss.max * 0.48;
+          const calm = mantle();
+          for (const attack of [-0.1, 0.1]) {
+            boss.attack = attack;
+            if (mantle().args[2] !== calm.args[2]) throw Error('Indicated a blocked boss attack');
+          }
+          d.threats = [];
+          if (sights().length) throw Error('Sight persisted after interrupt window');
+          const windup = mantle().args[2] > calm.args[2];
+          boss.hp = boss.max * 0.47;
+          const rage = mantle();
+          boss.freeze = 1;
+          const ice = mantle();
+          if (ice.args[2] !== calm.args[2]) throw Error('Frozen boss still charging');
+          const crests = new Set([calm, rage, ice].map(({ src }) => src.toDataURL()));
+          return {
+            forms: forms.size, cues: warnings.size, moving, crowd, windup,
+            reticles: reticles.size, fractures: fragments.size, crests: crests.size,
+          };
         }, quality);
         console.log(quality, reducedMotion, report);
         assert.deepEqual(report, {
@@ -143,6 +225,10 @@ async function main() {
           cues: 9,
           moving: reducedMotion === 'reduce' ? 0 : 2,
           crowd: 135,
+          windup: reducedMotion !== 'reduce',
+          reticles: 16,
+          fractures: reducedMotion === 'reduce' ? 0 : 8,
+          crests: 3,
         });
       }
     }
