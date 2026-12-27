@@ -2269,6 +2269,7 @@
     back = null;
   }
   function modal(key, title, html, small = false, close = true) {
+    stopIdleTimer();
     el.paper.dataset.screen = key;
     el.paper.className = small ? 'thin' : '';
     el.paper.innerHTML =
@@ -4982,15 +4983,27 @@
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && screen === 'battle') pause();
-    if (document.hidden) portal?.flush();
-    else scheduleFrame();
+    if (document.hidden) {
+      stopIdleTimer();
+      portal?.flush();
+    } else {
+      redrawPaused();
+      scheduleFrame();
+    }
     syncMusic();
   });
   // Static dialogs should let the display sleep. All paths back to the field
   // or lobby go through hideModal(). Never queue two simultaneous game clocks.
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let framePending = false;
+  let idleTimer;
+  function stopIdleTimer() {
+    if (idleTimer === undefined) return;
+    clearTimeout(idleTimer);
+    idleTimer = undefined;
+  }
   function scheduleFrame() {
+    stopIdleTimer();
     if (framePending || document.hidden) return;
     if (screen !== 'battle' && screen !== 'ending' && (screen !== 'home' || reducedMotion.matches)) return;
     framePending = true;
@@ -5092,7 +5105,11 @@
         finishDelay = settlement.won ? 0.87 : 0.65;
         syncMusic();
       }
-    } else if (screen === 'home') Paint.idle(now * 0.001);
+    } else if (screen === 'home') {
+      const delay = Paint.idle(now * 0.001);
+      if (delay > 0) idleTimer = setTimeout(scheduleFrame, delay);
+      return;
+    }
     scheduleFrame();
   }
   Paint.quality(save.quality);

@@ -31,6 +31,11 @@ async function main() {
     await page.addInitScript(() => {
       const raf = window.requestAnimationFrame.bind(window);
       window.framesDrawn = window.queued = window.peak = 0;
+      // A WebKit media change can arrive while a lobby timer sleeps, when
+      // there is no queued animation frame yet. Observe the actual event.
+      const preference = matchMedia('(prefers-reduced-motion: reduce)');
+      window.isReduced = preference.matches;
+      preference.addEventListener('change', (event) => (window.isReduced = event.matches));
       window.requestAnimationFrame = (fn) => {
         if (fn.name !== 'loop') return raf(fn);
         window.peak = Math.max(window.peak, ++window.queued);
@@ -52,15 +57,27 @@ async function main() {
       const n = await page.evaluate(() => window.framesDrawn);
       await page.waitForFunction((n) => window.framesDrawn > n + 4, n);
     };
+    const measureMenu = async (limit) => {
+      const rate = await page.evaluate(async () => {
+        const at = performance.now(),
+          before = window.framesDrawn;
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        return ((window.framesDrawn - before) * 1000) / (performance.now() - at);
+      });
+      console.log('Lobby frame callbacks per second', rate.toFixed(1));
+      assert.ok(rate < limit, 'No full-rate clock on the home screen');
+    };
     const checkpoint = async () =>
       page.evaluate(() => JSON.parse(localStorage.getItem('dawn.guards.save.v1.run')));
     await page.goto('http://127.0.0.1:' + server.address().port);
     await expectAnimating();
+    await measureMenu(38);
     await tap('settings');
     await expectStatic();
     await tap('close');
     await expectAnimating();
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForFunction(() => window.isReduced);
     await expectStatic();
     await tap('start');
     await page.waitForSelector('#arena:visible');
@@ -100,6 +117,7 @@ async function main() {
     await expectStatic();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await expectAnimating();
+    await measureMenu(22);
     await tap('start');
     await page.waitForSelector('#arena:visible');
     await expectAnimating();

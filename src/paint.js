@@ -211,7 +211,12 @@ const Paint = (() => {
   size();
   window.addEventListener('resize', size);
   function idle(t) {
-    if (reduced.matches || t - lastDust < (economy ? 0.067 : 0.033)) return;
+    // Don't wake a 90/120 Hz panel just to discard the next few callbacks.
+    // The timer is the only cadence limiter. Some engines invoke the next
+    // animation frame immediately after it fires, others wait for vsync.
+    const interval = economy ? 1 / 15 : 1 / 30;
+    if (reduced.matches) return 0;
+    if (t - lastDust < interval - 0.003) return Math.ceil((interval - t + lastDust) * 1000);
     lastDust = t;
     dc.clearRect(0, 0, W, H);
     if (!ember) {
@@ -239,6 +244,7 @@ const Paint = (() => {
         r * 8,
       );
     }
+    return Math.floor(interval * 1000);
   }
   const screenY = (y) => y * H;
   const half = (y) => Math.min((0.087 + y * 0.337) * W * zoom, W * 0.491);
