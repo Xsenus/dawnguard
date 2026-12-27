@@ -1,6 +1,6 @@
 {
   "name": "dawnguard",
-  "version": "1.32.4",
+  "version": "1.32.5",
   "private": true,
   "scripts": {
     "art:menus": "node scripts/thumbnails.cjs",

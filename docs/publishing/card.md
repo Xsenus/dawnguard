@@ -1,6 +1,6 @@
 # Стражи Рассвета
 
-Русская версия 1.32.4. [Сыграть на XsenPlay](https://dawn.xsenplay.ru/) · [Посмотреть бой](media/gameplay-16x9.mp4).
+Русская версия 1.32.5. [Сыграть на XsenPlay](https://dawn.xsenplay.ru/) · [Посмотреть бой](media/gameplay-16x9.mp4).
 
 ## Короткое описание
 
