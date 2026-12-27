@@ -1,0 +1,381 @@
+'use strict';
+// Local mobile layout audit. The server, profiles and demo shop live in memory.
+// Set SCREENSHOTS to save screenshots for each viewport.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { chromium } = require('playwright');
+const { createServer } = require('../server');
+const World = require('../src/world');
+
+function layout(insets) {
+  const issues = new Set();
+  const paper = document.querySelector('#paper');
+  const root = paper.parentElement.hidden
+    ? document.querySelector('#home:not([hidden]), #arena:not([hidden])')
+    : paper;
+  const measure = (el) => {
+    // A scrollable collection clips rows outside its own window, including rows
+    // whose unscrolled coordinates would put them behind the action buttons.
+    if (el.parentElement.matches('.collection')) {
+      const row = el.getBoundingClientRect();
+      const clip = el.parentElement.getBoundingClientRect();
+      return {
+        top: Math.max(row.top, clip.top),
+        bottom: Math.min(row.bottom, clip.bottom),
+        left: row.left,
+        right: row.right,
+        height: row.height,
+      };
+    }
+    if (el.id !== 'modalTitle') return el.getBoundingClientRect();
+    const title = document.createRange();
+    title.selectNodeContents(el);
+    return title.getBoundingClientRect();
+  };
+  const measured = new Map();
+  const bounds = (el) => {
+    if (!measured.has(el)) measured.set(el, measure(el));
+    return measured.get(el);
+  };
+  const visible = (el) => el.getClientRects().length && el.offsetWidth && el.offsetHeight;
+  const name = (el) => el.id || el.dataset.act || el.className || el.tagName;
+  const label = (el) => name(el) + ' ' + el.textContent.trim().slice(0, 20);
+  const items = (selector) => [...root.querySelectorAll(selector)].filter(visible);
+  const overlap = (a, b) =>
+    Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+  const box = bounds(root);
+  const outside = (rect) =>
+    rect.left < insets.left - 1 || rect.top < insets.top - 1 ||
+    rect.right > innerWidth - insets.right + 1 || rect.bottom > innerHeight - insets.bottom + 1;
+  if (root === paper && outside(box)) issues.add(name(root) + ' leaves safe area');
+  for (const list of items('.collection')) {
+    if (list.scrollWidth > list.clientWidth + 1) issues.add(name(list) + ' horizontal scroll');
+  }
+  if (box.left < -1 || box.right > innerWidth + 1 || box.top < -1 || box.bottom > innerHeight + 1)
+    issues.add(name(root) + ' leaves viewport');
+  if (root.scrollWidth > root.clientWidth + 1)
+    issues.add(name(root) + ' horizontal scroll by ' + (root.scrollWidth - root.clientWidth));
+  const controls = items('button, input, select, summary, a[href]');
+  const allInView =
+    root !== paper || paper.matches('[data-screen=pause], [data-screen=results], [data-screen=training]');
+  const check = (el) => {
+    const rect = bounds(el);
+    if (rect.left < box.left - 1 || rect.right > box.right + 1)
+      issues.add(label(el) + ' leaves panel');
+    // Circular spells place the caption outside their rim. Audit captions separately.
+    if (!el.matches('#cast, #wall, #dawn') && el.scrollWidth > el.clientWidth + 2 && el.tagName === 'BUTTON')
+      issues.add(label(el) + ' content too wide');
+    if (rect.height < 32 && !el.disabled && el.tagName === 'BUTTON')
+      issues.add(label(el) + ' target below 32');
+    if (allInView) {
+      if (outside(rect)) issues.add(label(el) + ' leaves safe area');
+      const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      if (!el.contains(target)) issues.add(label(el) + ' unreachable');
+    }
+  };
+  controls.forEach(check);
+  const display = root === paper ? '#modalTitle' :
+    '#coins,#stars,#battleInfo,#vitals,#bossHp,#streak,#maneuver,#hint,#loot,#squad,#cast small,#wall small,#dawn small';
+  const siblings = controls.concat(items(display));
+  if (root.id === 'arena') {
+    for (const el of siblings) if (outside(bounds(el))) issues.add(name(el) + ' leaves HUD');
+  }
+  for (const [i, a] of siblings.entries()) {
+    for (const b of siblings.slice(i + 1)) {
+      if (!a.contains(b) && !b.contains(a) && overlap(bounds(a), bounds(b)))
+        issues.add(name(a) + ' overlaps ' + name(b));
+    }
+  }
+  for (const el of items('.collection button, .offer, .bundle, .lineitem, .leader, .heart-list button')) {
+    const children = [...el.children].filter(visible);
+    for (const [i, a] of children.entries()) {
+      if (children.slice(i + 1).some((b) => overlap(bounds(a), bounds(b))))
+        issues.add(name(el) + ' overlapping children');
+    }
+  }
+  return [...issues];
+}
+
+async function audit(browser, origin, width, height, errors) {
+  const label = width + 'x' + height;
+  const page = await browser.newPage({
+    viewport: { width, height }, hasTouch: true, isMobile: true, reducedMotion: 'reduce',
+  });
+  page.setDefaultTimeout(15000);
+  const insets = { left: 0, right: 0, top: 0, bottom: 0 };
+  if (width === 375 || width === 812) {
+    const session = await page.context().newCDPSession(page);
+    Object.assign(insets, width === 375 ? { top: 44, bottom: 34 } : { left: 44, right: 44, bottom: 21 });
+    await session.send('Emulation.setSafeAreaInsetsOverride', { insets });
+  }
+  page.on('pageerror', (err) => errors.push(label + ' ' + err.message));
+  // Step the deterministic game clock without advancing while inspecting each screen.
+  await page.addInitScript(() => {
+    let now = 0;
+    let pending;
+    const raf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (fn) => {
+      if (fn.name !== 'loop') return raf(fn);
+      pending = fn;
+    };
+    window.step = (n) => {
+      now = Math.max(now, performance.now());
+      while (n-- && pending) {
+        const tick = pending;
+        pending = null;
+        tick((now += 83.334));
+      }
+    };
+  });
+  const click = async (act, id) => {
+    const target = (await page.isVisible('#paper')) ? '#paper' : '#game';
+    const selector = target + ' [data-act="' + act + '"]' +
+      (id === undefined ? '' : '[data-id="' + id + '"]') + ':visible';
+    await page.locator(selector).first().tap();
+  };
+  const wait = (selector) => page.waitForSelector(selector, { state: 'attached' });
+  const inView = async (selector) => {
+    const reachable = await page.locator(selector).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    });
+    assert.ok(reachable, label + ' ' + selector + ' out of view');
+  };
+  const tick = (n) => page.evaluate((n) => window.step(n), n);
+  let count = 0;
+  const capture = async (name) => {
+    count++;
+    await page.evaluate(() => document.fonts.ready);
+    const issues = await page.evaluate(layout, insets);
+    if (issues.length) errors.push(label + ' ' + name + ' ' + issues.slice(0, 9).join(', '));
+    if (process.env.SCREENSHOTS && name !== 'recovery') {
+      await page.screenshot({ path: path.join(process.env.SCREENSHOTS, label, name + '.jpg'), quality: 90 });
+    }
+  };
+  async function view(act, name = act, ready, id) {
+    await click(act, id);
+    if (ready) await wait(ready);
+    await capture(name);
+  }
+  const shop = async () => {
+    await click('shop');
+    await wait('.offers');
+  };
+  try {
+    await page.goto(origin);
+    await wait('#profile:not([hidden])');
+    await capture('home');
+    assert.equal(await page.locator('.fight').evaluate((el) => getComputedStyle(el).animationName), 'none');
+    for (const act of ['settings', 'guide', 'ranks', 'map', 'heroes', 'weapons', 'forge', 'account']) {
+      await view(act);
+      if (act === 'settings') {
+        await page.locator('[data-key="shake"]').tap();
+        await capture('settings-no-shake');
+      }
+      if (act === 'map') {
+        await page.locator('#regionJump').selectOption({ index: (await page.locator('#regionJump option').count()) - 1 });
+        await capture('last-map');
+        await view('front', 'current-map');
+        await inView('#paper [data-act="start"]');
+        await view('pickLevel', 'selected-level', null, 1);
+        await inView('#paper [data-act="start"]');
+      }
+      if (act === 'ranks') {
+        await page.locator('#paper summary').tap();
+        await capture('scoring');
+        await view('board', 'leaderboard', '.sort .selected');
+      }
+      if (act === 'forge') await view('treasury');
+      if (act === 'heroes' || act === 'weapons') {
+        await page.locator('.collection button').last().tap();
+        await capture(act + '-last');
+        await click('kitBack');
+        await inView('.collection .chosen');
+        await view('kitFilter', act + '-available', null, 1);
+        await view('kitFilter', act + '-new', null, 2);
+        await page.locator('.collection button').last().tap();
+        await capture(act + '-info');
+        await inView('#effectTier');
+        await page.locator('#effectTier').selectOption({ index: 3 });
+        await inView('.kit-back');
+        await view('kitBack', act + '-back');
+        await inView('.collection .chosen');
+      }
+      await click('close');
+    }
+    for (const act of ['runes', 'hearts', 'seals']) {
+      await click('weapons');
+      await view(act);
+      if (act === 'runes') await view('inspectRune', 'rune-info', null, 2);
+      if (act === 'hearts') await view('inspectHeart', 'heart-info', null, 4);
+      if (act === 'seals') {
+        await view('inspectSeal', 'seal-info', null, 55);
+        await click('train');
+        await wait('#arena:not([hidden])');
+        await tick(26);
+        await wait('#air:not([hidden])');
+        await capture('airship');
+        await page.tap('#air');
+        await tick(2);
+        await wait('#air[hidden]');
+        await capture('airshot');
+        await view('pause', 'training-pause');
+        await view('settings', 'training-settings', '#quality');
+        await click('close');
+        await wait('#paper[data-screen="pause"]');
+        await click('resume');
+        await tick(415);
+        await wait('[data-act=returnKit]');
+        await capture('training-end');
+        await click('returnKit');
+      }
+      await click('close');
+    }
+    for (const [id, name] of [[15, 'boss'], [31, 'tide'], [37, 'drum']]) {
+      await click('weapons');
+      await click('seals');
+      await click('inspectSeal', id);
+      await click('train');
+      await wait('#arena:not([hidden])');
+      await tick(12);
+      if (id === 15) await wait('#bossHp:not([hidden])');
+      else {
+        const shown = await page.evaluate(() => {
+          for (let i = 0; i < 80 && document.getElementById('tide').hidden; i++) window.step(1);
+          return !document.getElementById('tide').hidden;
+        });
+        assert.ok(shown, name + ' drill did not start');
+      }
+      await capture(name);
+      if (id !== 15) {
+        await page.tap('#tide');
+        await tick(2);
+        await wait('#tide[hidden]');
+      }
+      await click('pause');
+      await click('home');
+    }
+    await shop();
+    await capture('shop');
+    await view('banners');
+    await view('inspectBanner', 'banner-choice', null, 1);
+    await shop();
+    await view('perks');
+    await view('previewAd');
+    await click('skipAd');
+    await click('close');
+    await click('start');
+    await wait('#arena:not([hidden])');
+    await tick(22);
+    await capture('battle');
+    await view('pause');
+    await view('settings', 'battle-settings');
+    await click('close');
+    await click('resume');
+    await tick(480);
+    await wait('[data-act=advance]');
+    await capture('results');
+    await click('home');
+    await click('account');
+    await view('login');
+    await view('recover');
+    await click('login');
+    await view('register');
+    await page.fill('#auth [name="name"]', 'Страж' + width);
+    await page.fill('#auth [name="password"]', randomUUID());
+    await page.locator('#auth').evaluate((form) => form.requestSubmit());
+    await wait('#recoveryCode');
+    await capture('recovery');
+    await click('close');
+    await capture('signed-in');
+    await view('account', 'profile');
+    await view('security');
+    await view('delete', 'delete-confirm');
+    await click('close');
+    await shop();
+    await view('limits', 'limits', '#limitsForm');
+    await shop();
+    await view('order', 'purchase', '#purchase', 1);
+    await page.locator('#purchase').evaluate((form) => form.requestSubmit());
+    await wait('.offers');
+    await wait('#paper:not([aria-busy])');
+    await capture('shop-after-demo');
+    await view('orders', 'orders', '#invoiceSearch');
+    await wait('#paper:not([aria-busy])');
+    await view('orderFilter', 'filtered-orders', '.order-filters [aria-pressed=true][data-id="1"]', 1);
+    await wait('#paper:not([aria-busy])');
+    await click('close');
+    await click('start');
+    await wait('#arena:not([hidden])');
+    await tick(24);
+    await view('pause', 'profile-pause', '#syncStatus');
+    await click('home');
+    await click('account');
+    await click('logout');
+    await wait('#profile[data-state=guest]');
+    // Seed only this isolated guest. Wide counters and the last roster row
+    // are otherwise absent from all first-battle and registration screens.
+    const late = World.fresh();
+    late.stars = Array(World.limit - 1).fill(3);
+    late.hero = World.heroes.length - 1;
+    late.weapon = World.weapons.length - 1;
+    late.levels = World.upgrades.map((u) => u[3]);
+    late.gold = 12345678;
+    late.heart = 4;
+    late.rune = World.runes.length - 1;
+    late.engraving = World.engravings.length - 1;
+    await page.evaluate((save) => localStorage.setItem('dawn.guards.save.v1', JSON.stringify(save)), late);
+    await page.reload();
+    await wait('#profile:not([hidden])');
+    await capture('late-menu');
+    for (const act of ['heroes', 'weapons']) {
+      await view(act, 'late-' + act);
+      assert.ok(await page.locator('.collection .chosen').evaluate((el) => {
+        const card = el.getBoundingClientRect();
+        const list = el.parentElement.getBoundingClientRect();
+        return card.top >= list.top && card.bottom <= list.bottom;
+      }), label + ' ' + act + ' selected card not in list viewport');
+      await click('close');
+    }
+    await view('map', 'late-map');
+    await click('close');
+    await click('start');
+    await wait('#arena:not([hidden])');
+    await tick(32);
+    assert.equal(await page.textContent('#titleLevel'), 'Уровень ' + World.limit);
+    await capture('late-battle');
+    await tick(55);
+    await capture('late-squad');
+    await view('pause', 'late-pause');
+    console.log(label, count, 'screens');
+  } finally {
+    await page.close();
+  }
+}
+
+async function main() {
+  const errors = [];
+  const server = createServer({ file: ':memory:', origin: '', env: { DAWN_PAY_MODE: 'demo' } });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  let browser;
+  try {
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    browser = await chromium.launch({
+      executablePath: process.env.CHROMIUM || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
+    });
+    const phones = [[320, 568], [375, 812], [812, 375], [568, 320]];
+    await Promise.all(phones.map(([w, h]) => audit(browser, origin, w, h, errors)));
+    assert.equal(errors.length, 0, errors.join('\n'));
+  } finally {
+    await browser?.close();
+    server.close();
+    server.closeAllConnections();
+  }
+}
+main().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});
