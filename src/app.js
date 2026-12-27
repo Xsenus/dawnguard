@@ -62,7 +62,12 @@
     tide: $('#tide'),
     wall: $('#wall'),
   };
-  let touch = navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
+  const prefersTouch = () =>
+    navigator.maxTouchPoints > 0 || innerWidth < 600 || matchMedia('(pointer: coarse)').matches;
+  let touch = prefersTouch();
+  window.addEventListener('resize', () => {
+    touch = prefersTouch();
+  });
   let save = World.fresh(),
     level = 1,
     match = null,
@@ -3886,6 +3891,7 @@
             '</p><p>Бой не затрагивает сохранение и рейтинг.</p><div class="column">' +
             btn('resume', 'Продолжить', 'action primary') +
             btn('retry', 'Повторить') +
+            btn('settings', 'Звук и графика') +
             btn('returnKit', 'К выбору') +
             btn('home', 'В главное меню') +
             '</div>'
