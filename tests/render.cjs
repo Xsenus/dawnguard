@@ -2,7 +2,7 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-const previous = execFileSync('git', ['show', 'v1.30.0:src/paint.js']);
+const previous = execFileSync('git', ['show', 'v1.31.0:src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -136,7 +136,7 @@ const server = createServer({ file: ':memory:', origin: '' });
   // Use absolute budgets so this regression check survives a baseline update.
   assert.ok(impact[1].sampled < 510000);
   assert.ok(impact[1].cached < 292000);
-  console.log('Mass impact source pixels, v1.30.0 and current build', impact);
+  console.log('Mass impact source pixels, v1.31.0 and current build', impact);
   for (const [mode, samples] of output.entries())
     console.log(
       [
@@ -149,7 +149,7 @@ const server = createServer({ file: ':memory:', origin: '' });
         'Six concurrent telegraphs',
         'Aimed volley',
       ][mode],
-      'median paint time in ms, v1.30.0 and current build',
+      'median paint time in ms, v1.31.0 and current build',
       samples.map((arr) => {
         arr.sort((a, b) => a - b);
         return (arr[8] + arr[9]) / 2;

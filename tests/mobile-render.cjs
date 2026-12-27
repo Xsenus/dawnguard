@@ -1,0 +1,132 @@
+'use strict';
+// A mobile viewport, independent of host timing. Count drawImage calls in
+// addition to the CPU time spent submitting and flushing 32 Canvas frames.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { chromium } = require('playwright');
+const { execFileSync } = require('node:child_process');
+const { createServer } = require('../server');
+const previous = execFileSync('git', ['show', 'v1.31.0:src/paint.js']);
+const server = createServer({ file: ':memory:', origin: '' });
+(async () => {
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const browser = await chromium.launch({
+    executablePath:
+      process.env.CHROMIUM || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
+    headless: true,
+  });
+  const reports = {};
+  const errors = [];
+  console.log('Mobile Canvas 390 × 844, DPR 2, v1.31.0 and current');
+  for (const i of [0, 1, 1, 0, 0, 1]) {
+    const p = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+    });
+    if (!i)
+      await p.route('**/src/paint.js', (r) =>
+        r.fulfill({ body: previous, contentType: 'application/javascript' }),
+      );
+    p.on('pageerror', (err) => errors.push(err.message));
+    await p.addInitScript(() => (window.requestAnimationFrame = () => 1));
+    await p.goto('http://127.0.0.1:' + server.address().port + '/');
+    await p.waitForLoadState('networkidle');
+    const report = await p.evaluate(async () => {
+      let seed = 4421;
+      Math.random = () => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+      document.querySelector('#home').hidden = true;
+      document.querySelector('#arena').hidden = false;
+      const ctx = document.querySelector('#field').getContext('2d');
+      Paint.clear();
+      Paint.quality('high');
+      const s = { ...World.fresh(), next: 1200, levels: [80, 30, 25, 45, 10], weapon: 14, hero: 7 };
+      await Paint.prepare(1200, s);
+      const b = new Battle(1200, s);
+      for (let i = 0; i < 60; i++) b.tick(1 / 60);
+      b.units = Array.from({ length: 45 }, (_, i) => ({
+        ...b.units[0],
+        x: ((i * 97) % 109) / 63 - 0.87,
+        y: 0.11 + ((i * 103) % 137) / 263,
+        id: i,
+        type: i % 9,
+        hp: 50,
+        max: 50,
+        dot: 0,
+        freeze: 0,
+        flash: 0,
+      }));
+      b.gate = null;
+      const out = {};
+      for (const kind of ['idle', 'loot', 'chain', 'bow', 'halo', 'dense']) {
+        b.drops =
+          kind === 'loot'
+            ? ['coin', 'heal', 'mage', 'eagle', 'guard', 'dwarf'].map((kind, i) => ({
+                x: (i - 2.5) * 0.338,
+                y: 0.681,
+                kind,
+              }))
+            : [];
+        b.weapon = kind === 'chain' ? 5 : kind === 'bow' ? 0 : 14;
+        b.shots = Array.from(
+          { length: kind === 'dense' ? 84 : kind === 'idle' || kind === 'loot' ? 0 : 12 },
+          (_, i) => ({
+            life: kind === 'dense' ? ((i % 7) + 1) * 0.074 : 0.49,
+            max: 1,
+            startX: ((i % 12) - 5.5) * 0.05,
+            startY: 0.8,
+            origin: 'hero',
+            u: { x: ((i % 12) - 5.5) * 0.15, y: 0.26 },
+            kind: World.weapons[b.weapon][6],
+            color: World.weapons[b.weapon][5],
+          }),
+        );
+        let draws = 0,
+          samples = [];
+        const blit = ctx.drawImage;
+        ctx.drawImage = function (...args) {
+          draws++;
+          return blit.apply(this, args);
+        };
+        Paint.paint(b, 1 / 60);
+        delete ctx.drawImage;
+        for (let j = 0; j < 9; j++) {
+          const t = performance.now();
+          for (let k = 0; k < 32; k++) {
+            b.time += 1 / 60;
+            if (k % 10 === 0 && b.shots.length) Paint.fx('shot', World.weapons[b.weapon][6], b, false);
+            Paint.paint(b, 1 / 60);
+          }
+          ctx.getImageData(0, 0, 1, 1);
+          if (j > 2) samples.push((performance.now() - t) / 32);
+        }
+        out[kind] = { draws, samples };
+      }
+      return out;
+    });
+    for (const [k, v] of Object.entries(report)) {
+      const r = (reports[k] ??= { samples: [[], []], draws: [0, 0] });
+      r.draws[i] = v.draws;
+      r.samples[i].push(...v.samples);
+    }
+    await p.close();
+  }
+  for (const [k, v] of Object.entries(reports))
+    console.log(
+      k,
+      'draws',
+      v.draws,
+      'ms per frame',
+      v.samples.map((s) => {
+        s.sort((a, b) => a - b);
+        return (s[8] + s[9]) / 2;
+      }),
+    );
+  assert.deepEqual(errors, []);
+  assert.ok(reports.dense.draws[1] <= reports.idle.draws[1] + 85);
+  await browser.close();
+  server.close();
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

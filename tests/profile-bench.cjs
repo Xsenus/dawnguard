@@ -4,9 +4,9 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const previous = execFileSync('git', ['show', 'v1.30.0:server/profile.js'], { encoding: 'utf8' });
+const previous = execFileSync('git', ['show', 'v1.31.0:server/profile.js'], { encoding: 'utf8' });
 // The historical shop initializes its own matching schema. Keep the simulation identical.
-const previousShop = execFileSync('git', ['show', 'v1.30.0:server/shop.js'], { encoding: 'utf8' });
+const previousShop = execFileSync('git', ['show', 'v1.31.0:server/shop.js'], { encoding: 'utf8' });
 const oldShop = { exports: {} };
 const localRequire = require('node:module').createRequire(require.resolve('../server/profile'));
 require('node:vm').compileFunction(previousShop, ['module', 'require'])(oldShop, localRequire);
@@ -164,30 +164,30 @@ function shopRead(api) {
 }
 (async () => {
   console.log(
-    'SQLite WAL bytes for ten checkpoints, v1.30.0 and current',
+    'SQLite WAL bytes for ten checkpoints, v1.31.0 and current',
     await logBytes(loaded.exports),
     await logBytes(require('../server/profile')),
   );
   for (const index of [0, 1, 1, 0]) await batch(index);
   console.log(
-    'Compact checkpoint on mature profile ms, v1.30.0 and current database path',
+    'Compact checkpoint on mature profile ms, v1.31.0 and current database path',
     samples.map((list) => {
       list.sort((a, b) => a - b);
       return (list[8] + list[9]) / 2;
     }),
   );
   console.log(
-    'Repeated shop read on mature profile ms, v1.30.0 and current',
+    'Repeated shop read on mature profile ms, v1.31.0 and current',
     shopRead(loaded.exports),
     shopRead(require('../server/profile')),
   );
   console.log(
-    'Equipment save with complete records ms, v1.30.0 and current',
+    'Equipment save with complete records ms, v1.31.0 and current',
     await equip(loaded.exports),
     await equip(require('../server/profile')),
   );
   console.log(
-    'Verified settlement on mature profile ms, v1.30.0 and current',
+    'Verified settlement on mature profile ms, v1.31.0 and current',
     await settle(loaded.exports),
     await settle(require('../server/profile')),
   );
