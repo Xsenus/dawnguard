@@ -60,6 +60,10 @@ npm run build:publication
 
 ## Проверка XsenPlay
 
+[Сборки 1.32.0](https://github.com/Xsenus/dawnguard/tree/dist/builds-1.32.0) · [ZIP для XsenPlay 1.32.0](https://github.com/Xsenus/dawnguard/blob/e76bad604d12d29c34915f0830c603d65ce32fa5/dawn-xsenplay-1.32.0.zip) · [SHA256SUMS 1.32.0](https://github.com/Xsenus/dawnguard/blob/e76bad604d12d29c34915f0830c603d65ce32fa5/SHA256SUMS)
+
+В архиве XsenPlay загружаются `dawn-343318e1.js` и `style-f4382ece.css`. После публикации сверьте оба имени и номер версии в настройках.
+
 [Архив 1.31.0](https://github.com/Xsenus/dawnguard/tree/dist/builds-1.31.0) · [ZIP для XsenPlay 1.31.0](https://github.com/Xsenus/dawnguard/blob/093481a3c7cd8c605355a11db447818f30c5fb94/dawn-xsenplay-1.31.0.zip) · [SHA256SUMS](https://github.com/Xsenus/dawnguard/blob/8c2ac104cf45700f3af43a6d2be96f1aba7516cf/SHA256SUMS)
 
 После обновления на хостинге выполните из корня проекта с установленными зависимостями и Chromium
