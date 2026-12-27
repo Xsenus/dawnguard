@@ -2812,6 +2812,8 @@ const Battle = (({
       }
       const counter = this.counter > 0;
       if (counter) this.counter--;
+      const weaponScale =
+        1 + (this.level.n > 1400 ? Math.max(this.weapon, this.startWeapon, this.minWeapon) : this.weapon) * 0.04;
       const damage =
         strength *
         (this.oath > 0 ? 1.4 : 1) *
@@ -2848,9 +2850,7 @@ const Battle = (({
         (k === 'amber' && this.shield > 0 ? 1.35 : 1) *
         (counter ? 1.6 : 1) *
         (k === 'lance' && proc % 3 === 0 ? 2 : 1) *
-        (1 +
-          (this.level.n > 1400 ? Math.max(this.weapon, this.startWeapon, this.minWeapon) : this.weapon) *
-            0.04) *
+        weaponScale *
         (fury ? 1.65 : 1) *
         (this.rage > 0 ? 1.55 : 1) *
         (k === 'bow' && this.volley % 4 === 3 ? 2 : 1);
@@ -2875,6 +2875,9 @@ const Battle = (({
           s * 0.52,
         );
       }
+      // Presentation follows the outgoing volley, before target-specific
+      // bonuses. Never feed this derived multiplier back into combat.
+      this.shotBoost = damage / (strength * weaponScale);
       this.emit('shot', k);
       this.shot +=
         1 /
