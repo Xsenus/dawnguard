@@ -570,16 +570,10 @@ const Sound = (() => {
     returnKit: 'close',
     kitBack: 'close',
     kitFilter: 'tick',
-    inspectSeal: 'forge',
-    inspectBanner: 'equip',
-    setBanner: 'pick',
     tier: 'halo',
     hand: 'equip',
     board: 'open',
     sync: 'open',
-    heart: 'halo',
-    engraving: 'forge',
-    rune: 'stun',
     prev: 'close',
     nextChapter: 'open',
     weapons: 'equip',
@@ -588,8 +582,6 @@ const Sound = (() => {
     forge: 'open',
     guide: 'open',
     ranks: 'open',
-    relic: 'pick',
-    buy: 'forge',
     accept: 'pick',
   };
   const uiRates = {
@@ -614,9 +606,22 @@ const Sound = (() => {
     pause: 0.71,
     resume: 1.29,
     toggle: 0.77,
-    rune: 1.6,
   };
   const upgrades = ['stun', 'bow', 'arrows', 'forge', 'halo'];
+  // In World.engravings order. Each seal borrows from its mechanic
+  // (beacon, brass bell, forge, tide, crane, airship...) in the same bank.
+  // prettier-ignore
+  const seals = [
+    'close', 'sabre', 'cog', 'forge', 'prism', 'chain', 'reaper', 'tide',
+    'arrows', 'eagle', 'tempest', 'zephyr', 'bell', 'ice', 'orbit', 'moon',
+    'bow', 'bounce', 'anvil', 'umbra', 'daystar', 'halo', 'wing', 'comet',
+    'nova', 'nacre', 'brine', 'folio', 'ember', 'falcon', 'sunwing', 'surftip',
+    'moonwake', 'lotus', 'dreamblade', 'squall', 'volta', 'stun', 'caldera', 'mothlight',
+    'timehammer', 'apiary', 'icehook', 'gearbow', 'sunlance', 'lotusfork', 'glassmaul', 'seaedge',
+    'skyarc', 'starstaff', 'sunfire', 'gardenbow', 'amberaxe', 'crane', 'silkfan', 'airgun',
+    'moorhook',
+  ];
+  const banners = ['close', 'oakstaff', 'flame', 'wolf'];
   const battleActions = new Set(['cast', 'wall', 'dawn', 'air', 'tide', 'sound', 'audition']);
   function ui(act, id) {
     // Successful combat commands have their own cues. A generic tap would
@@ -665,19 +670,50 @@ const Sound = (() => {
       rate = key === 'horn' ? 1.3 : 1.09;
       length = 0.39;
     } else if (act === 'buy') {
+      const progress = (settings.levels[index] || 0) / (World.upgrades[index]?.[3] || 1);
       key = upgrades[index] || 'forge';
-      rate = 1.08 + (0.26 * (settings.levels[index] || 0)) / (World.upgrades[index]?.[3] || 1);
-      bend = 95;
+      rate = 1.08 + 0.26 * progress;
+      // The final upgrade rings out longer without adding another source.
+      bend = progress >= 1 ? 390 : 95;
+      length = progress >= 1 ? 0.73 : 0.35;
+    } else if (act === 'relic') {
+      // Relics are awarded in chapter order. Recall the defeated lord.
+      const remove = id === -1;
+      key = remove ? 'close' : regionCue(index);
+      rate = remove ? 0.82 : 1.26 - index * 0.002;
+      bend = remove ? -165 : 146;
+      length = remove ? 0.27 : 0.42;
+    } else if (
+      act === 'inspectSeal' ||
+      act === 'engraving' ||
+      act === 'inspectBanner' ||
+      act === 'setBanner'
+    ) {
+      const seal = act === 'inspectSeal' || act === 'engraving';
+      const applied = act === 'engraving' || act === 'setBanner';
+      key = (seal ? seals : banners)[index] || 'close';
+      rate = applied ? 1.18 : 0.98;
+      bend = !index ? -135 : applied ? 193 : -68;
+      length = applied ? 0.42 : 0.24;
     } else if (act === 'inspectHeart' || act === 'heart' || act === 'inspectRune' || act === 'rune') {
       key = (act === 'heart' || act === 'inspectHeart' ? hearts : runes)[index] || 'close';
       rate = act === 'heart' || act === 'rune' ? 1.27 : 1;
       length = 0.37;
-    } else if (act === 'inspect' || act === 'kitFilter' || act === 'inspectBanner' || act === 'inspectSeal') {
+    } else if (act === 'inspect' || act === 'kitFilter') {
       rate *= 0.9 + (index % 5) * 0.08;
       length = 0.21;
     }
     const gain = key === 'tick' || key === 'open' ? 0.46 : key === 'horn' || key === 'flame' ? 0.2 : 0.34;
-    play(key, gain, pan, 0.045, 'ui', rate, 'menu', true, length, 0, bend);
+    // Confirmations must survive the 45 ms tap debounce from a preceding
+    // inspection. Cap each confirmation to a single voice.
+    const committed =
+      act === 'relic' ||
+      act === 'buy' ||
+      act === 'engraving' ||
+      act === 'setBanner' ||
+      act === 'heart' ||
+      act === 'rune';
+    play(key, gain, pan, 0.045, committed ? 'applied' : 'ui', rate, 'menu', true, length, 0, bend);
   }
   // Short, material-specific contact distinct from the sustained launch sound.
   // Pitch follows the original projectile even if a gate has changed the weapon.

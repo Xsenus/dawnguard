@@ -597,3 +597,47 @@ test('shields, remaining plates, final shatter, guards and critical health follo
     assert.equal(hit(0) === hit(1), kind !== 'bow', kind);
   }
 });
+test('each relic recalls its regional lord and each seal and banner has an inspect and apply cue', async () => {
+  const { sound, play, save, active } = await mixer('menu');
+  const cue = (act, id) => {
+    const a = play(() => sound.ui(act, id), act + ' ' + id);
+    assert.equal(a.length, 1);
+    return a[0];
+  };
+  const relics = new Set();
+  for (const id of World.relics.keys()) {
+    const equip = cue('relic', id);
+    const level = World.stage(100 * (id + 1));
+    const boss = play(() => sound.battle('boss', level.boss, { x: 0, level }), level.boss);
+    assert.equal(equip[0], boss[1][0]);
+    relics.add(String(equip));
+  }
+  relics.add(String(cue('relic', -1)));
+  assert.equal(relics.size, World.relics.length + 1);
+  for (const [inspect, apply, items] of [
+    ['inspectSeal', 'engraving', World.engravings],
+    ['inspectBanner', 'setBanner', World.bannerGoals],
+  ]) {
+    const voices = new Set();
+    for (const i of items.keys()) {
+      const look = cue(inspect, i);
+      sound.ui(apply, i);
+      assert.equal(active.size, 2);
+      const wear = cue(apply, i);
+      assert.equal(look[0], wear[0]);
+      voices.add(String(look));
+      voices.add(String(wear));
+    }
+    assert.equal(voices.size, 2 * items.length);
+  }
+  for (const [i, row] of World.upgrades.entries()) {
+    const ranks = new Set();
+    for (let n = 1; n <= row[3]; n++) {
+      save.levels[i] = n;
+      const hit = cue('buy', i);
+      assert.equal(hit[3], n === row[3] ? -390 : -95);
+      ranks.add(String(hit));
+    }
+    assert.equal(ranks.size, row[3]);
+  }
+});
