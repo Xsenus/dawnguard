@@ -24,7 +24,7 @@ async function main() {
       window.Paint = { media: (key) => (key === 'audio/realm.mp3' ? 'data:audio/mpeg;base64,' + bank : '') };
     }, bank);
     await page.addScriptTag({ path: require.resolve('../src/world') });
-    const results = await page.evaluate(
+    const { auditions, samples: results } = await page.evaluate(
       async (code) => {
         const rate = 24000;
         const save = World.fresh();
@@ -39,6 +39,42 @@ async function main() {
             samples.push({ name: item[0], fire: () => sound.preview(kind, id, save) });
         for (let t = 0; t <= 3; t++)
           samples.push({ name: 'bow-' + t, fire: () => sound.preview('weapon', 0, save, 1, t) });
+        // Preserve the audition measurements while exercising real combat
+        // contours, impact materials and the directional control selector.
+        const auditions = samples.length;
+        const b = { x: 0, level: World.stage(World.limit), base: 6.6 };
+        for (const [type, [name]] of World.troops.entries()) {
+          const u = { type, x: 0, hp: 100 };
+          samples.push({ name, fire: () => sound.battle('death', u, b) });
+          samples.push({
+            name: 'hit-' + name,
+            fire: () => sound.battle('impact', { u, p: { kind: 'bow' } }, b),
+          });
+        }
+        for (const n of [1, 10, 100, World.limit]) {
+          const level = World.stage(n);
+          samples.push({ name: 'boss-' + n, fire: () => sound.battle('boss', level.boss, { level, x: 0 }) });
+        }
+        for (const choice of [0, 1])
+          samples.push({ name: 'hand-' + choice, fire: () => sound.ui('hand', choice) });
+        for (const multiplier of [2, 3, 5, 100])
+          samples.push({
+            name: 'gate-' + multiplier,
+            fire: () => sound.battle('gate', { kind: 'mul', v: multiplier }, b),
+          });
+        samples.push({
+          name: 'crowd',
+          fire: () => {
+            const u = { type: 8, x: 0, hp: 0 };
+            b.threats = [{ source: { boss: true, hp: 1, max: 100 }, x: 0, radius: 0.4 }];
+            for (let i = 0; i < 1000; i++) {
+              sound.battle('shot', 'starwheel', b);
+              sound.battle('impact', { u, p: { kind: 'starwheel' } }, b);
+              sound.battle('death', u, b);
+              sound.battle('warn', 0, b);
+            }
+          },
+        });
         samples.push(
           {
             name: 'muted',
@@ -77,6 +113,7 @@ async function main() {
         for (const [i, sample] of samples.entries()) {
           await pauses[i];
           sample.start = Math.round(ctx.currentTime * rate);
+          if (i === auditions) sound.update(save, 'army');
           sample.fire();
           await resume();
         }
@@ -96,14 +133,17 @@ async function main() {
           }
           return { name, l, r, peak, onset: Math.sqrt(onset / (rate * 0.18)) };
         };
-        return samples.map(measure);
+        return { auditions, samples: samples.map(measure) };
       },
       fs.readFileSync(require.resolve('../src/sound'), 'utf8'),
     );
     const [muted, left, right] = results.splice(-3);
     assert.equal(muted.peak, 0);
     assert.ok(left.l > left.r * 2 && right.r > right.l * 2);
-    assert.equal(new Set(results.slice(-4).map((s) => s.l)).size, 4);
+    const handLeft = results.find((s) => s.name === 'hand-1');
+    const handRight = results.find((s) => s.name === 'hand-0');
+    assert.ok(handLeft.l > handLeft.r * 2 && handRight.r > handRight.l * 2);
+    assert.equal(new Set(results.slice(auditions - 4, auditions).map((s) => s.l)).size, 4);
     for (const { name, peak, onset } of results) {
       assert.ok(peak >= 0.01 && peak < 1, name + ' invalid peak ' + peak);
       assert.ok(onset > 0.001, name + ' missing attack ' + onset);
@@ -111,8 +151,10 @@ async function main() {
     assert.deepEqual(errors, []);
     const db = (v) => (20 * Math.log10(v)).toFixed(1);
     console.log(
-      results.length +
-        ' rendered auditions, min attack RMS ' +
+      auditions +
+        ' rendered auditions, ' +
+        (results.length - auditions) +
+        ' battle and UI samples, min attack RMS ' +
         db(Math.min(...results.map((s) => s.onset))) +
         ' dBFS, max peak ' +
         db(Math.max(...results.map((s) => s.peak))) +
