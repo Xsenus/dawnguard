@@ -1,0 +1,128 @@
+'use strict';
+// Run separately from the fast node:test suite. Chromium decodes the game's
+// actual MP3 and renders all one-shots through its Web Audio compressor.
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+
+async function main() {
+  const browser = await chromium.launch({
+    executablePath:
+      process.env.CHROMIUM || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
+  });
+  try {
+    const page = await browser.newPage({
+      isMobile: true,
+      hasTouch: true,
+      viewport: { width: 360, height: 740 },
+    });
+    const errors = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    const bank = fs.readFileSync(path.join(__dirname, '../assets/audio/realm.mp3')).toString('base64');
+    await page.evaluate((bank) => {
+      window.Paint = { media: (key) => (key === 'audio/realm.mp3' ? 'data:audio/mpeg;base64,' + bank : '') };
+    }, bank);
+    await page.addScriptTag({ path: require.resolve('../src/world') });
+    const results = await page.evaluate(
+      async (code) => {
+        const rate = 24000;
+        const save = World.fresh();
+        save.music = false;
+        save.volumes.ambient = 0;
+        const samples = [];
+        for (const [kind, items] of [
+          ['weapon', World.weapons],
+          ['hero', World.heroes],
+        ])
+          for (const [id, item] of items.entries())
+            samples.push({ name: item[0], fire: () => sound.preview(kind, id, save) });
+        for (let t = 0; t <= 3; t++)
+          samples.push({ name: 'bow-' + t, fire: () => sound.preview('weapon', 0, save, 1, t) });
+        samples.push(
+          {
+            name: 'muted',
+            fire: () => {
+              sound.update({ ...save, muted: true }, 'menu');
+              sound.preview('weapon', 0, save);
+            },
+          },
+          {
+            name: 'left',
+            fire: () => {
+              sound.update(save, 'army');
+              sound.battle('death', { type: 0, x: -0.8 }, { x: 0 });
+            },
+          },
+          { name: 'right', fire: () => sound.battle('death', { type: 0, x: 0.8 }, { x: 0 }) },
+        );
+        // OfflineAudioContext has no streaming music or interactive resume. Only
+        // substitute those endpoints, keeping the real decoded buffer and DSP graph.
+        const stride = 2.4,
+          offset = 0.2;
+        const ctx = new OfflineAudioContext(2, Math.ceil((samples.length * stride + 1) * rate), rate);
+        const resume = ctx.resume.bind(ctx);
+        window.AudioContext = class {
+          constructor() {
+            return ctx;
+          }
+        };
+        ctx.createMediaElementSource = () => ctx.createGain();
+        ctx.resume = async () => {};
+        const sound = new Function(code + '\nreturn Sound;')();
+        await sound.init();
+        sound.update(save, 'menu');
+        const pauses = samples.map((_, i) => ctx.suspend(offset + i * stride));
+        const rendered = ctx.startRendering();
+        for (const [i, sample] of samples.entries()) {
+          await pauses[i];
+          sample.start = Math.round(ctx.currentTime * rate);
+          sample.fire();
+          await resume();
+        }
+        const result = await rendered;
+        const left = result.getChannelData(0),
+          right = result.getChannelData(1);
+        const measure = ({ start, name }) => {
+          let l = 0,
+            r = 0,
+            onset = 0,
+            peak = 0;
+          for (let i = start; i < start + rate * 2.2; i++) {
+            l += left[i] ** 2;
+            r += right[i] ** 2;
+            if (i - start < 0.18 * rate) onset += left[i] ** 2;
+            peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
+          }
+          return { name, l, r, peak, onset: Math.sqrt(onset / (rate * 0.18)) };
+        };
+        return samples.map(measure);
+      },
+      fs.readFileSync(require.resolve('../src/sound'), 'utf8'),
+    );
+    const [muted, left, right] = results.splice(-3);
+    assert.equal(muted.peak, 0);
+    assert.ok(left.l > left.r * 2 && right.r > right.l * 2);
+    assert.equal(new Set(results.slice(-4).map((s) => s.l)).size, 4);
+    for (const { name, peak, onset } of results) {
+      assert.ok(peak >= 0.01 && peak < 1, name + ' invalid peak ' + peak);
+      assert.ok(onset > 0.001, name + ' missing attack ' + onset);
+    }
+    assert.deepEqual(errors, []);
+    const db = (v) => (20 * Math.log10(v)).toFixed(1);
+    console.log(
+      results.length +
+        ' rendered auditions, min attack RMS ' +
+        db(Math.min(...results.map((s) => s.onset))) +
+        ' dBFS, max peak ' +
+        db(Math.max(...results.map((s) => s.peak))) +
+        ' dBFS. Mute and stereo placement OK.',
+    );
+  } finally {
+    await browser.close();
+  }
+}
+main().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});
