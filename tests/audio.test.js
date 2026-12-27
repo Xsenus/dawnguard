@@ -21,6 +21,7 @@ async function mixer(initial = 'army', beforeDecode, network = {}) {
       this.value = v;
     },
     setValueAtTime(v) {
+      this.initial = v;
       this.value = v;
     },
     linearRampToValueAtTime(v) {
@@ -58,19 +59,24 @@ async function mixer(initial = 'army', beforeDecode, network = {}) {
       return {
         ...node(),
         playbackRate: {},
+        detune: param(),
         start(at, offset, duration) {
           const rate = this.playbackRate.value;
           assert.ok(!this.loop && rate > 0 && Number.isFinite(rate));
           assert.ok(
             Number.isFinite(at) && offset > 0 && duration > 0 && offset + duration < this.buffer.duration,
           );
-          this.signature = [offset, rate, duration];
+          this.signature = [offset, rate, duration, this.detune.initial || 0, this.detune.value || 0];
           this.delay = at - clock.currentTime;
           this.pan = this.out.out.pan.value || 0;
           sources.push(this);
           active.add(this);
         },
-        stop() {
+        stop(at) {
+          if (at > clock.currentTime) {
+            this.stopAt = at;
+            return;
+          }
           active.delete(this);
           this.onended?.();
         },
@@ -321,4 +327,105 @@ test('hit material is available to graphics without playing the weapon', async (
   assert.equal(World.material('unknown'), 'impact');
   assert.equal(World.material('coin'), 'impact');
   assert.equal(sources.length, 0);
+});
+test('rapid shots, contacts and crowd deaths cycle through audible voices only, then rest', async () => {
+  const { sound, clock, sources, active } = await mixer();
+  const b = { x: 0.1, volley: 1, base: 1, level: World.stage(1) };
+  const u = { type: 0, hp: 100, x: -0.5 },
+    p = { kind: 'bow' };
+  const burst = () => {
+    sound.battle('shot', p.kind, b);
+    sound.battle('impact', { u, p }, b);
+    sound.battle('death', u, b);
+  };
+  for (let i = 0; i < 6; i++) {
+    for (let n = 0; n < 128; n++) burst();
+    assert.equal(active.size, 3);
+    for (const voice of active) {
+      assert.ok(voice.stopAt > clock.currentTime && voice.stopAt < clock.currentTime + 1);
+      voice.stop();
+    }
+    clock.currentTime += i === 4 ? 1.2 : 0.35;
+  }
+  assert.equal(sources.length, 18);
+  for (let i = 0; i < 3; i++) {
+    const values = sources.filter((_, n) => n % 3 === i).map((s) => s.signature[1]);
+    assert.equal(new Set(values).size, 5);
+    assert.equal(values[0], values[5]);
+  }
+});
+test('weapon effects, vulnerable targets and armour change one contact in place', async () => {
+  const { sound, play, active } = await mixer();
+  const b = { x: 0, volley: 1, base: 1, level: World.stage(1) };
+  const cue = (k, v) => {
+    const signature = play(() => sound.battle(k, v, b), k);
+    assert.equal(active.size, 1);
+    return String(signature[0]);
+  };
+  const hit = (type, props, hp = 100) =>
+    cue('impact', { u: { type, hp, x: 0 }, p: { kind: 'bow', ...props } });
+  assert.equal(new Set(World.troops.map((_, type) => hit(type))).size, 9);
+  assert.notEqual(hit(0), hit(0, null, 0));
+  const surfaces = [
+    {},
+    { scorch: true },
+    { crush: true },
+    { hook: true },
+    { whirl: true },
+    { aurora: 1 },
+    { aurora: 2 },
+    { aurora: 3 },
+    { arc: true },
+    { lunar: true },
+    { toll: true },
+  ];
+  assert.equal(new Set(surfaces.map((v) => hit(0, v))).size, surfaces.length);
+  const normal = cue('shot', 'bow');
+  b.volley = 4;
+  assert.notEqual(cue('shot', 'bow'), normal);
+});
+test('paired gates, drops, weapon gates and the hundredfold multiplier have separate feedback', async () => {
+  const { sound, sources, active, play } = await mixer();
+  const b = new Battle(100, World.fresh(), (k, v) => sound.battle(k, v, b));
+  b.x = 0;
+  b.gate = {
+    paired: true,
+    options: [
+      { kind: 'mage', v: 2 },
+      { kind: 'ward', v: 5 },
+    ],
+  };
+  b.collect({ kind: 'heal', x: -0.1, v: 3 });
+  b.takePair(b.gate);
+  assert.equal(active.size, 4);
+  assert.ok(sources[1].pan < 0 && sources[2].pan > 0);
+  assert.ok(sources[1].delay < sources[2].delay && sources[2].delay < sources[3].delay);
+  b.gate = null;
+  const gate = (kind, v) => String(play(() => b.collect({ kind, v }), kind));
+  assert.equal(new Set(World.weapons.map((_, i) => gate('weapon', i))).size, World.weapons.length);
+  assert.equal(new Set([2, 3, 5, 100].map((n) => gate('mul', n))).size, 4);
+  assert.notEqual(gate('mul', 100), gate('rain', 100));
+});
+test('each regional boss has a distinct entrance, attack and an enrage warning', async () => {
+  const { sound, play, active } = await mixer();
+  const b = { x: 0, level: World.stage(1), threats: [] };
+  const source = { x: 0, boss: true, hp: 100, max: 100 };
+  const threat = { x: 0, radius: 0.35, source };
+  b.threats.push(threat);
+  const entrances = new Set(),
+    strikes = new Set();
+  for (let n = 100; n <= World.limit; n += 100) {
+    b.level = World.stage(n);
+    entrances.add(String(play(() => sound.battle('boss', b.level.boss, b), b.level.boss)));
+    assert.equal(active.size, 2);
+    strikes.add(String(play(() => sound.battle('land', threat, b), 'land')));
+    assert.equal(active.size, 1);
+  }
+  assert.equal(entrances.size, World.regions.length);
+  assert.equal(strikes.size, World.regions.length);
+  const warning = () => play(() => sound.battle('warn', 0, b), 'warn');
+  const normal = warning();
+  source.hp = 47;
+  assert.notDeepEqual(warning(), normal);
+  assert.equal(active.size, 1);
 });

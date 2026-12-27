@@ -441,6 +441,7 @@ const Sound = (() => {
     priority = false,
     limit = Infinity,
     delay = 0,
+    bend = 0,
   ) {
     if (
       muted ||
@@ -459,7 +460,7 @@ const Sound = (() => {
           token = ++pending;
         decoding.then(() => {
           if (token === pending && decoded && performance.now() - time < 430)
-            play(key, level, pan, cooldown, lane, rate, group, priority, limit, delay);
+            play(key, level, pan, cooldown, lane, rate, group, priority, limit, delay, bend);
         });
       }
       return;
@@ -487,6 +488,12 @@ const Sound = (() => {
       seconds = Math.min(length / speed, sample ? 1.3 : limit);
     node.buffer = decoded;
     node.playbackRate.value = speed;
+    // Shape the transient on this voice, with no second sample, filter or timer.
+    // Always bend below nominal pitch, so the read head cannot reach the next clip.
+    if (bend && node.detune?.linearRampToValueAtTime) {
+      node.detune.setValueAtTime(Math.min(0, -bend), start);
+      node.detune.linearRampToValueAtTime(Math.min(0, bend), start + Math.min(0.165, seconds * 0.72));
+    }
     // Some voices begin in the middle of a source clip. Fade both cut points,
     // keeping the envelope in wall-clock time even for slowed, upgraded shots.
     const amp = gain.gain;
@@ -514,6 +521,8 @@ const Sound = (() => {
     };
     // The buffer source's duration is in source time (before playbackRate).
     node.start(start, offset, seconds * speed);
+    // A downward bend can leave a silent tail after the envelope closes.
+    if (bend && node.detune?.linearRampToValueAtTime) node.stop(start + seconds);
     return true;
   }
   const uiMap = {
@@ -594,21 +603,23 @@ const Sound = (() => {
   // Short, material-specific contact distinct from the sustained launch sound.
   // Pitch follows the original projectile even if a gate has changed the weapon.
   const impactInterval = 0.17;
+  // Launch contours in cents. Strings release upwards, heavy weapons fall,
+  // and magical projectiles have a more pronounced glide at higher ranks.
   const contacts = {
-    impact: ['impact', 0.21, 0.93],
-    pierce: ['equip', 0.17, 1.21],
-    bounce: ['bounce', 0.11, 0.81],
-    forge: ['forge', 0.16, 1.11],
-    ice: ['ice', 0.15, 1.38],
-    blast: ['rock', 0.17, 1.28],
-    chain: ['chain', 0.11, 1.52],
-    venom: ['venom', 0.2, 0.82],
-    stun: ['quake', 0.095, 0.91],
-    moon: ['moon', 0.19, 0.64],
-    halo: ['halo', 0.2, 1.25],
-    rift: ['rift', 0.11, 0.75],
-    flame: ['flame', 0.095, 1.46],
-    tide: ['tide', 0.15, 1.19],
+    impact: ['impact', 0.21, 0.93, 74],
+    pierce: ['equip', 0.17, 1.21, 52],
+    bounce: ['bounce', 0.11, 0.81, 110],
+    forge: ['forge', 0.16, 1.11, -56],
+    ice: ['ice', 0.15, 1.38, 131],
+    blast: ['rock', 0.17, 1.28, -186],
+    chain: ['chain', 0.11, 1.52, 94],
+    venom: ['venom', 0.2, 0.82, -85],
+    stun: ['quake', 0.095, 0.91, -158],
+    moon: ['moon', 0.19, 0.64, 101],
+    halo: ['halo', 0.2, 1.25, 143],
+    rift: ['rift', 0.11, 0.75, -128],
+    flame: ['flame', 0.095, 1.46, -101],
+    tide: ['tide', 0.15, 1.19, 82],
   };
   function tier(b) {
     return b.previewTier ?? World.effectTier(b.level.n, b.base);
@@ -616,42 +627,81 @@ const Sound = (() => {
   function weight(b, t) {
     return 1 - t * 0.045 - ((b.base || 1) - 1) * 0.009;
   }
+  // Cycle only through voices that actually sounded. Using the combat volley
+  // index can repeat a single variant forever at high rates of fire.
+  const variation = [1, 1.044, 0.958, 1.018, 0.981];
+  const repeats = { shot: 0, impact: 0, death: 0 };
+  function inflection(lane) {
+    if (ctx.currentTime - (recent.get(lane) ?? -10) > 1.1) repeats[lane] = 0;
+    return variation[repeats[lane]];
+  }
+  function advance(lane) {
+    repeats[lane] = (repeats[lane] + 1) % variation.length;
+  }
   function shot(key, b, test = false) {
     const [, length, pitch, gain] = clips[key];
+    const heavy = length / pitch > 1,
+      interval = test ? 0.15 : heavy ? 0.28 : 0.13;
+    if (!test && (voices.size >= 16 || ctx.currentTime - (recent.get('shot') ?? -10) < interval)) return;
     const t = tier(b),
-      heavy = length / pitch > 1,
-      // Slight alternating accents for successive volleys, deterministic in replays.
-      rate = weight(b, t) * (b.volley % 2 === 0 ? 1.025 : 1);
-    return play(
+      bend = contacts[World.material(key)][3],
+      charged = (key === 'bow' || b.rune === 2) && b.volley % 4 === 0,
+      rate = weight(b, t) * (test ? 1 : inflection('shot')) * (charged ? 0.88 : 1);
+    const played = play(
       key,
-      gain * (test ? 1.65 : 1),
+      gain * (test ? 1.65 : charged ? 1.14 : 1),
       b.x,
-      test ? 0.15 : heavy ? 0.28 : 0.13,
+      interval,
       test ? 'test' : 'shot',
       rate,
       'fx',
       test,
       (heavy ? 0.48 : 0.31) + t * 0.065,
+      0,
+      bend * (1 + t * 0.23) * (charged ? 1.45 : 1),
     );
+    if (!test && played) advance('shot');
+    return played;
   }
-  function contact(key, b, u, test = false) {
+  // Resolve effects from the projectile that landed, never the current weapon.
+  // An empowered hit replaces the normal contact instead of stacking a new voice.
+  function hitMaterial(p, fallback) {
+    if (p.scorch) return 'flame';
+    if (p.shrapnel || p.crush) return 'blast';
+    if (p.honey || p.bind || p.aurora === 1 || p.aurora === 4) return 'ice';
+    if (p.toll || p.blossom) return 'halo';
+    if (p.surge || p.whirl || p.flood) return 'tide';
+    if (p.hook) return 'forge';
+    if (p.lunar) return 'moon';
+    if (p.arc) return 'chain';
+    if (p.gale || p.aurora === 3) return 'rift';
+    if (p.aurora === 2) return 'venom';
+    return fallback;
+  }
+  function contact(key, b, u, p) {
+    const test = !p,
+      material = World.material(key);
     const pitch = clips[key === 'foxfire' ? 'flame' : key]?.[2] ?? 1;
-    const [sound, gain, rate] = contacts[World.material(key)];
+    const [sound, gain, rate, bend] = contacts[test ? material : hitMaterial(p, material)];
     const t = tier(b),
       armour = u.type === 1,
-      heavy = u.boss || u.type === 8 || u.type === 5;
-    play(
+      targetPitch = u.boss ? bossRate(b.level) * 0.82 : (troops[u.type]?.[3] ?? 1),
+      speed = rate * (0.65 + pitch * 0.35) * weight(b, t) * targetPitch,
+      killed = u.hp <= 0;
+    const played = play(
       armour ? 'forge' : sound,
-      (armour ? 0.14 : gain) * (test ? 1.65 : 1),
+      (armour ? 0.14 : gain) * (test ? 1.65 : killed ? 0.74 : 1),
       u.x,
       test ? 0 : impactInterval,
       test ? 'testTail' : 'impact',
-      rate * (0.65 + pitch * 0.35) * weight(b, t) * (heavy ? 0.72 : armour ? 1.15 : 1),
+      speed * (test ? 1 : inflection('impact')),
       'fx',
       test,
-      0.15 + 0.04 * t,
+      (killed ? 0.12 : 0.15) + 0.04 * t,
       test ? 0.235 : 0,
+      armour ? -48 : -Math.abs(bend) * (0.7 + 0.17 * t),
     );
+    if (!test && played) advance('impact');
   }
   // The early heroes share some calls. Give each a second, character-specific
   // attack (tiger claws, smith's hammer, frost, etc.). Later heroes inherit the
@@ -716,19 +766,20 @@ const Sound = (() => {
     if (kind === 'hero' && heroSounds[id]) skill(b, true);
     if (kind === 'weapon' && World.weapons[id]) {
       const key = World.weapons[id][6];
-      if (shot(key, b, true)) contact(key, b, { x: 0, type: 0 }, true);
+      if (shot(key, b, true)) contact(key, b, { x: 0, type: 0 });
     }
   }
+  // World.troops order: death sample, gain, voice pitch, body contact pitch, death glide.
   const troops = [
-    ['grunt', 0.11, 1],
-    ['break', 0.23, 1.1],
-    ['snarl', 0.13, 1.34],
-    ['snarl', 0.125, 0.75],
-    ['wolf', 0.125, 1.09],
-    ['grunt', 0.12, 0.68],
-    ['grunt', 0.11, 1.36],
-    ['rock', 0.17, 1.25],
-    ['roar', 0.15, 0.77],
+    ['grunt', 0.11, 1, 1, -87],
+    ['break', 0.23, 1.1, 1.15, -63],
+    ['snarl', 0.13, 1.34, 1.13, 106],
+    ['snarl', 0.125, 0.75, 0.92, -164],
+    ['wolf', 0.125, 1.09, 1.19, 174],
+    ['grunt', 0.12, 0.68, 0.79, -190],
+    ['grunt', 0.11, 1.36, 0.96, 95],
+    ['rock', 0.17, 1.25, 1.06, -136],
+    ['roar', 0.15, 0.77, 0.66, -218],
   ];
   const allies = { mage: 'chain', eagle: 'bounce', dwarf: 'pierce', echo: 'prism' };
   const gates = {
@@ -746,6 +797,37 @@ const Sound = (() => {
     add: 'pick',
     mul: 'pick',
   };
+  function pickup(v, b) {
+    // Loot also calls Combat.collect. Keep it quieter and independent, so a
+    // dropped potion cannot consume the next gate's feedback.
+    const drop = Number.isFinite(v.x);
+    const pair = !drop && b.gate?.paired && b.atUnion() && b.gate.options.includes(v);
+    const right = pair && b.gate.options[1] === v;
+    const lane = drop ? 'drop' : right ? 'pairRight' : 'gate';
+    const pan = drop ? v.x : pair ? (right ? 0.6 : -0.6) : b.x;
+    const weapon = v.kind === 'weapon' && World.weapons[v.v]?.[6];
+    const hundred = v.kind === 'mul' && v.v === 100;
+    const key = weapon || (hundred ? 'arrows' : gates[v.kind]);
+    let rate = 1;
+    if (v.kind === 'mul') rate = hundred ? 0.82 : 1.1 + v.v * 0.075;
+    if (v.kind === 'add') rate = 0.92 + v.v * 0.018;
+    if (v.kind === 'drain') rate = 1 - v.v * 0.016;
+    if (weapon) rate = weight(b, tier(b));
+    const gain = weapon ? clips[weapon][3] * 1.5 : key === 'eagle' ? 0.18 : 0.34;
+    play(
+      key,
+      gain * (drop ? 0.62 : pair ? 0.78 : 1),
+      pan,
+      drop ? 0.36 : 0.14,
+      lane,
+      drop ? 1.31 : rate,
+      'fx',
+      !drop,
+      drop ? 0.37 : hundred ? 1.58 : 0.76,
+      right ? 0.095 : 0,
+      v.kind === 'drain' ? -180 : weapon ? contacts[World.material(key)][3] : hundred ? 240 : 74,
+    );
+  }
   const runes = ['', 'tide', 'flame', 'halo', 'arrows', 'stun', 'chain'];
   const hearts = ['', 'tide', 'forge', 'arrows', 'pick'];
   // One cue per regional wave. Individual danger lanes use a separate warning.
@@ -756,8 +838,22 @@ const Sound = (() => {
     'magma', 'halo', 'kitsune', 'brine', 'dragonfire', 'wing', 'chrono', 'glacier', 'briar', 'orbit',
     'tide', 'cannon',
   ];
+  const guards = ['grunt', 'wolf', 'rock'];
+  const chiefs = ['roar', 'rift', 'flame', 'break'];
+  const lords = ['roar', 'thorn', 'tide', 'venom', 'rock', 'rift', 'ice', 'break', 'flame', 'moon'];
+  function regionCue(chapter) {
+    if (chapter < 10) return lords[chapter];
+    if (chapter < 32) return hazards[chapter - 10];
+    return World.weapons[chapter + 2]?.[6] || 'roar';
+  }
+  function bossCue(level) {
+    if (level.tier === 1) return guards[level.n % 3];
+    if (level.tier === 2) return chiefs[level.bossSprite - 12];
+    return regionCue(level.chapter);
+  }
   function bossRate(level) {
-    return 1.08 - level.tier * 0.085 - level.bossSprite * 0.0015;
+    // Differentiate the three ranks even when two chapters share a portrait.
+    return 1.13 - level.tier * 0.085 - level.bossSprite * 0.008 - level.chapter * 0.00055;
   }
   function battle(k, v, b) {
     if (!decoded || !settings?.fx || !settings.volumes.fx || muted || situation === 'pause') return;
@@ -973,8 +1069,8 @@ const Sound = (() => {
         play('halo', 0.34, v, 0.5, 'sparkle', 1.96);
         break;
       case 'union':
-        play('bell', 0.43, 0, 0.5, 'union', 1.14);
-        play('halo', 0.31, 0, 0.5, 'unionecho', 1.67);
+        play('bell', 0.26, 0, 0.5, 'union', 1.14, 'fx', false, 0.56, 0.18);
+        // Both rewards have already sounded in their own lanes.
         break;
       case 'forged':
         play('anvil', 0.56, x, 0.5, 'forged', 0.84);
@@ -1074,7 +1170,7 @@ const Sound = (() => {
         break;
       case 'hazard': {
         const c = b.level.chapter;
-        const key = c >= 32 ? World.weapons[c + 2][6] : hazards[c - 10];
+        const key = regionCue(c);
         play(
           key,
           clips[key][3] || 0.17,
@@ -1092,24 +1188,26 @@ const Sound = (() => {
         shot(v, b);
         break;
       case 'ally':
-        play(allies[v], 0.095, x, 1.3, 'ally-' + v, 1.22, 'fx', false, 0.32);
+        play(allies[v], 0.095, v === 'echo' ? b.anchorX : x, 1.3, 'ally-' + v, 1.22, 'fx', false, 0.32);
         break;
       case 'impact':
         // Reject simultaneous pellets before looking up materials and tier.
         if (voices.size < 16 && ctx.currentTime - (recent.get('impact') ?? -10) >= impactInterval)
-          contact(v.p.kind, b, v.u);
+          contact(v.p.kind, b, v.u, v.p);
         break;
       case 'death': {
-        if (v.boss) break; // The following 'fall' owns the boss death cue.
-        const [name, gain, rate] = troops[v.type];
-        play(name, gain, v.x, 0.34, 'death', rate, 'fx', false, 0.82);
+        // The following 'fall' owns the boss death cue.
+        if (v.boss || voices.size >= 16 || ctx.currentTime - (recent.get('death') ?? -10) < 0.34) break;
+        const [name, gain, rate, , bend] = troops[v.type];
+        const speed = rate * inflection('death');
+        if (play(name, gain, v.x, 0.34, 'death', speed, 'fx', false, 0.82, 0, bend)) advance('death');
         break;
       }
       case 'hurt':
         play('break', 0.44, x, 0.35, 'hurt', 0.9, 'fx', true);
         break;
       case 'breach':
-        play('impact', 0.42, v.x, 0.34, 'breach', 0.64);
+        play('impact', 0.35, v.x, 0.34, 'breach', 0.74 * troops[v.type][3]);
         break;
       case 'block':
         play('stun', 0.19, x, 0.6, 'block', 1.21);
@@ -1118,37 +1216,66 @@ const Sound = (() => {
         const a = b.threats.at(-1);
         // Wide sweeps can reach the player even when their centre is far away.
         if (Math.abs(a.x - x) <= a.radius + 0.18) {
-          const rate = a.source?.boss ? 0.8 : a.source?.type === 2 ? 1.37 : a.source ? 1.1 : 0.94;
-          play('warning', 0.16, a.x, 0.53, 'danger', rate, 'fx', true, 0.51);
+          const boss = a.source?.boss;
+          const rate = boss ? bossRate(b.level) : a.source?.type === 2 ? 1.37 : a.source ? 1.1 : 0.94;
+          // The boss shortens its recovery time below 48% HP. A rising cue
+          // warns of that transition using the same single warning source.
+          const enraged = boss && a.source.hp < a.source.max * 0.48;
+          play('warning', 0.16, a.x, 0.53, 'danger', rate, 'fx', true, 0.51, 0, enraged ? 340 : 0);
         }
         break;
       }
       case 'land': {
-        const key = v.source?.boss ? 'quake' : v.source?.type === 2 ? 'bow' : v.source ? 'chain' : 'rock';
-        play(key, 0.17, v.x, 0.39, 'land', 1.24, 'fx', false, 0.48);
+        const boss = v.source?.boss;
+        const key = boss ? bossCue(b.level) : v.source?.type === 2 ? 'bow' : v.source ? 'chain' : 'rock';
+        play(
+          key,
+          0.17,
+          v.x,
+          0.39,
+          'land',
+          boss ? 1.18 * bossRate(b.level) : 1.24,
+          'fx',
+          false,
+          0.48,
+          0,
+          -135,
+        );
         break;
       }
       case 'coin':
         play('coin', 0.34, v.x, 0.28, 'coin', 1, 'fx', false, 0.65);
         break;
-      case 'gate': {
-        const name = v.kind === 'mul' && v.v === 100 ? 'arrows' : gates[v.kind];
-        const rate = v.kind === 'mul' ? 1.1 + Math.min(v.v, 5) * 0.075 : 1;
-        play(name, name === 'eagle' ? 0.18 : 0.34, x, 0.14, 'gate', rate, 'fx', true);
+      case 'gate':
+        pickup(v, b);
         break;
-      }
       case 'skill':
         skill(b);
         break;
       case 'ready':
         play('tick', 0.25, 0, 1, 'ready', 1.3, 'fx', true);
         break;
-      case 'boss':
-        play('horn', 0.43, 0, 1, 'boss', bossRate(b.level), 'fx', true);
-        play('roar', 0.23, 0, 1, 'roar', bossRate(b.level) * 0.94);
+      case 'boss': {
+        const rate = bossRate(b.level),
+          key = bossCue(b.level);
+        play('horn', 0.38, 0, 1, 'boss', rate, 'fx', true, 1.8);
+        play(
+          key,
+          clips[key][3] ? clips[key][3] * 1.65 : 0.23,
+          0,
+          1,
+          'roar',
+          rate,
+          'fx',
+          false,
+          1.28,
+          0.17,
+          -120,
+        );
         break;
+      }
       case 'fall':
-        play('slain', 0.34, v.x, 0, 'fall', bossRate(b.level), 'fx', true);
+        play('slain', 0.34, v.x, 0, 'fall', bossRate(b.level), 'fx', true, 1.85, 0, -90 * b.level.tier);
         break;
       case 'lost':
         play('rock', 0.44, x, 0, 'lost', 0.78, 'fx', true);
