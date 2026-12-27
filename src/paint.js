@@ -1912,6 +1912,108 @@ const Paint = (() => {
     c.drawImage(muzzle.stamp, x - r, y - 0.92 * r, 2 * r, (9 / 7) * r);
     c.globalAlpha = 1;
   }
+  // Each protection has its own silhouette. Bake the translucent shell,
+  // gemstones and solar rays once instead of rebuilding them on every tick.
+  const heroBarriers = [];
+  function barrierArt(sun, tier) {
+    const id = (sun ? 4 : 0) + tier;
+    if (heroBarriers[id]) return heroBarriers[id];
+    const art = document.createElement('canvas');
+    art.width = 288;
+    art.height = sun ? 152 : 288;
+    const q = art.getContext('2d');
+    q.translate(144, 144);
+    const tint = sun ? '#ffb33a' : '#52dcff';
+    const rim = sun ? '#fff3ae' : '#b0faff';
+    const grad = q.createRadialGradient(0, 0, 0, 0, 0, 116);
+    grad.addColorStop(0, tint + '06');
+    grad.addColorStop(0.73, tint + '24');
+    grad.addColorStop(0.94, tint + '74');
+    grad.addColorStop(1, tint + '27');
+    q.beginPath();
+    q.arc(0, 0, 116, Math.PI, sun ? 2 * Math.PI : 3 * Math.PI);
+    q.fillStyle = grad;
+    q.fill();
+    q.lineWidth = 3.5;
+    q.strokeStyle = rim;
+    q.stroke();
+    q.lineWidth = 2.4;
+    q.strokeStyle = tint;
+    for (let i = 0; i < (sun ? 8 : 16); i++) {
+      q.beginPath();
+      q.arc(0, 0, 108, Math.PI + 0.02, Math.PI + Math.PI / 8 - 0.02);
+      q.stroke();
+      q.rotate(Math.PI / 8);
+    }
+    const gem = new Path2D(sun ? 'M0 -141 L6 -117 L0 -104 L-6 -117Z' : 'M0 -126 L7 -116 L0 -101 L-7 -116Z');
+    for (let side = 0; side < 2; side++) {
+      q.save();
+      q.scale(side ? -1 : 1, sun ? -1 : 1);
+      q.rotate(1.55);
+      const n = (sun ? 3 : 1) + tier;
+      for (let i = 0; i < n; i++) {
+        q.fillStyle = i % 2 ? tint : '#fffcec';
+        q.fill(gem);
+        q.stroke(gem);
+        q.rotate(-1.22 / n);
+      }
+      q.restore();
+    }
+    return (heroBarriers[id] = art);
+  }
+  let reaction = '', struckAt = -10, force = 0;
+  function barrier(b, x, sy, s, time, tier, brace) {
+    const sun = b.dome > 0;
+    const power = brace * brace;
+    const r = s * (sun ? 1.47 : 1) * (1.24 + 0.013 * Math.sin(time * 4) + 0.12 * power);
+    const w = sun ? r : r * 0.85;
+    const y = sun ? sy : sy - s * 0.47;
+    const h = sun ? r * (152 / 144) : r * 2;
+    const art = barrierArt(sun, tier);
+    c.drawImage(art, x - w, y - r, 2 * w, h);
+    // A block pushes a second front through the attacking lane.
+    if (brace > 0) {
+      const k = 1.32 - 0.32 * brace;
+      c.globalAlpha = brace;
+      c.drawImage(art, x - w * k, y - r * k, 2 * w * k, h * k);
+      c.globalAlpha = 1;
+    }
+  }
+  // The old orbit drew every fourth plate exactly over the first. Keep
+  // a single count on the open flank, with separate stacked amber edges.
+  const plating = [];
+  function armour(b, x, y, width, s, crack) {
+    const count = b.plates;
+    const layers = Math.min(3, count);
+    let art = plating[layers];
+    if (!art) {
+      art = plating[layers] = document.createElement('canvas');
+      art.width = 96;
+      art.height = 112;
+      const q = art.getContext('2d');
+      q.translate(48, 46);
+      q.drawImage(haloTexture('#ffae27'), -48, -46, 96, 110);
+      const cell = new Path2D('M0 -38 L36 -18 L36 18 L0 38 L-36 18 L-36 -18Z');
+      q.lineWidth = 4;
+      for (let i = layers - 1; i >= 0; i--) {
+        q.save();
+        q.translate(0, i * 9);
+        q.fillStyle = i ? '#963a12' : '#321a10';
+        q.strokeStyle = i ? '#f49a2d' : '#ffdc6b';
+        q.fill(cell);
+        q.stroke(cell);
+        q.restore();
+      }
+      q.fillStyle = '#fff6c4';
+      q.fill(new Path2D('M-29 -17 L0 -33 L29 -17 L0 -25Z'));
+    }
+    const d = Math.max(26, s * 0.65);
+    const w = d * (1 + crack * 0.17);
+    const gap = width / 2 + 0.48 * d;
+    const px = x - gap < 0.6 * d ? x + gap : x - gap;
+    c.drawImage(art, px - 0.5 * w, y - w * 46 / 96, w, w * 112 / 96);
+    caption(count, px, y + 0.015 * w, Math.max(13, s * 0.29), 0.68 * w);
+  }
   function friends(b, tier) {
     const y = squadDepth,
       x = screenX(b.x, y),
@@ -1976,29 +2078,6 @@ const Paint = (() => {
         );
       }
     }
-    if (b.dome > 0) {
-      const r = s * 1.47;
-      c.save();
-      c.lineWidth = 1.5;
-      const grad = c.createRadialGradient(x, sy, 0, x, sy, r);
-      grad.addColorStop(0, '#ffb14200');
-      grad.addColorStop(0.9, '#ffcd522b');
-      grad.addColorStop(1, '#ffeb9280');
-      c.beginPath();
-      c.arc(x, sy, r, Math.PI, 2 * Math.PI);
-      c.fillStyle = grad;
-      c.fill();
-      c.strokeStyle = '#ffec97';
-      c.stroke();
-      for (let i = 0; i < 9; i++) {
-        const a = Math.PI + (i * Math.PI) / 8;
-        const dx = Math.cos(a),
-          dy = Math.sin(a);
-        line(x + r * dx, sy + r * dy, x + 1.12 * r * dx, sy + 1.12 * r * dy, '#fff2c7', 2);
-        light(x + r * dx, sy + r * dy, r * 0.22, '#ffba43', 0.65);
-      }
-      c.restore();
-    }
     if (b.fox || b.focus > 0 || b.eclipse > 0) {
       const col = b.eclipse > 0 ? '#fa38c0' : b.focus > 0 ? '#50ffb5' : '#ff7923';
       const n = b.fox ? Math.min(9, b.fox) : 6;
@@ -2019,10 +2098,11 @@ const Paint = (() => {
         line(x + dx, sy + dy, x + dx * 1.18, sy + dy * 1.18, tint, 2);
       }
     }
-    if (b.shield > 0 && b.dome <= 0) {
-      light(x, sy - 0.39 * s, s, '#75dbff', 0.46);
-      oval(x, sy - 0.5 * s, s * 0.84, s, '#96edff', true);
-    }
+    const elapsed = b.time + aftermathTime - struckAt;
+    const response = reduced.matches ? 0 : Math.max(0, 1 - elapsed * 3.1);
+    const brace = reaction === 'block' || reaction === 'parry' ? response : 0;
+    const stagger = reaction === 'hurt' ? response * response * force : 0;
+    if (b.shield > 0 || b.dome > 0) barrier(b, x, sy, s, time, tier, brace);
     // A faster weapon recovers sooner. All motion is clocked by the fight,
     // including the idle pose, so an interrupted game cannot advance it.
     const speed = World.weapons[firedWeapon][3];
@@ -2038,7 +2118,7 @@ const Paint = (() => {
     c.drawImage(crest, x - glow, sy - s * 0.46 - glow * 0.8, glow * 2, glow * 1.286);
     c.globalAlpha = 1;
     c.save();
-    c.translate(x, sy + s * (kick - 0.14 * rise));
+    c.translate(x, sy + s * (kick - 0.14 * rise + 0.17 * stagger));
     if (fallTime > 0 && !reduced.matches) {
       c.rotate(fallTime ** 2 * 1.22);
       c.globalAlpha = 1 - 0.6 * fallTime;
@@ -2046,7 +2126,8 @@ const Paint = (() => {
     if (!reduced.matches) {
       // Avoid rotating the full-resolution character atlas for idle breathing.
       if (lean || kick) c.rotate(lean * 0.105 + (b.hero & 1 ? -1 : 1) * kick * 0.54);
-      c.scale(1, 1 + breath - kick * 0.24);
+      if (stagger) c.rotate(-0.2 * stagger);
+      c.scale(1 + 0.06 * brace, 1 + breath - kick * 0.24 - 0.14 * (brace + stagger));
     }
     const scaleHero = b.hero >= 8 ? 1.25 : b.hero >= 4 ? 1.28 : 1.03;
     tile(heroSheet(b.hero), heroCell(b.hero), 0, 0, s * scaleHero);
@@ -2079,6 +2160,7 @@ const Paint = (() => {
     const ty = squadLabelY();
     const tw = label.length * f * 0.7 + 19;
     const labelX = World.clamp(x, tw / 2 + 4, W - tw / 2 - 4);
+    if (b.plates) armour(b, labelX, ty, tw, s, reaction === 'plate' ? response : 0);
     // The squad number changes only on a pickup or a hit. Rasterise its type and border together.
     const tagW = Math.ceil((tw + 6) * ratio),
       tagH = Math.ceil((f * 1.4 + 6) * ratio);
@@ -3591,7 +3673,12 @@ const Paint = (() => {
         releases[v] = b.time;
       return;
     }
-    if (b.guard && (event === 'hurt' || event === 'block' || event === 'plate')) releases.guard = b.time;
+    if (event === 'hurt' || event === 'block' || event === 'plate' || event === 'parry') {
+      if (b.guard) releases.guard = b.time;
+      reaction = event;
+      struckAt = b.time;
+      if (event === 'hurt') force = Math.min(1, 0.38 + (v * 3) / b.maxHP);
+    }
     function ring(px, py, col, s = 1) {
       particles.push({ x: px, y: py, col, s, ring: true, life: 0.36, max: 0.36 });
     }
@@ -4589,15 +4676,6 @@ const Paint = (() => {
       r = unit,
       t = reduced.matches ? 0 : b.time;
     c.save();
-    if (b.plates) {
-      for (let j = 0; j < b.plates; j++) {
-        const a = t * 2 + (j * Math.PI * 2) / 3,
-          px = x + Math.cos(a) * r * 0.78,
-          py = y + (Math.sin(a) * 0.24 - 0.48) * r;
-        light(px, py, 0.42 * r, '#ffb545', 0.82);
-        honeyCell(px, py, r * 0.24);
-      }
-    }
     if (b.grove > 0) {
       const cx = screenX(b.rootX, 0.81),
         w = half(0.81) * 0.34;
@@ -5228,7 +5306,9 @@ const Paint = (() => {
   function facetField(b) {
     const t = reduced.matches ? 0 : b.time,
       u = unit,
-      y = 0.745 * H;
+      // A cast can leave a gem and its reward directly above the hero.
+      // Keep every lane clear of the squad count and armour on short screens.
+      y = Math.min(0.745 * H, squadLabelY() - Math.max(13, squadLabelSize()) - 0.62 * u);
     c.save();
     if (b.facetFlash) {
       const f = 1 - b.facetFlash / 0.72;
@@ -9512,7 +9592,7 @@ const Paint = (() => {
     if (b.echoLife > 0 || b.echoFlash > 0) echoLane(b);
     if (b.lotus > 0 || b.pack > 0 || b.feathers > 0 || b.copies) moonField(b);
     if (b.wallTime > 0) wallWave(b);
-    if (b.surf > 0 || b.plates || b.marked || b.grove > 0) groveField(b);
+    if (b.surf > 0 || b.marked || b.grove > 0) groveField(b);
     if (b.hero >= 36 && b.hero < 40) astralField(b);
     if (b.parryTime > 0 || b.parryWindow()) parryShield(b);
     if (b.boss?.hp > 0) enemy(b.boss, b, still);
@@ -9727,7 +9807,7 @@ const Paint = (() => {
     cast = null;
     lean = 0;
     fallTime = aftermathTime = 0;
-    fireTime = -10;
+    fireTime = struckAt = -10;
     for (const key in releases) releases[key] = -10;
     shakes = flash = 0;
   }
