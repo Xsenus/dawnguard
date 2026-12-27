@@ -2204,6 +2204,7 @@
     back = null;
   }
   function modal(key, title, html, small = false, close = true) {
+    el.paper.dataset.screen = key;
     el.paper.className = small ? 'thin' : '';
     el.paper.innerHTML =
       (close ? btn('close', icon('close'), 'round close', 'aria-label="Закрыть"') : '') +
