@@ -219,8 +219,6 @@ async function render(out) {
           // Half speed on the rapid starwheel to make the third shot legible.
           b.tick(1 / 60);
           if (kind !== 'orbit') b.tick(1 / 60);
-          // The simulation stops advancing projectiles when the last target falls.
-          if (b.status === 'won') b.shots.length = 0;
           Paint.paint(b, kind === 'orbit' ? 1 / 60 : 1 / 30);
           q.drawImage(realm, 0, 0, W, H);
           q.drawImage(field, 0, 0, W, H);
