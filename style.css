@@ -1518,7 +1518,7 @@ summary {
 .volume input {
   flex: 1;
   min-width: 0;
-  height: 22px;
+  height: 32px;
   cursor: pointer;
   accent-color: #e8bc69;
 }
@@ -1947,7 +1947,7 @@ body.low #modal {
     max-width: 29vw;
   }
 }
-@media (max-width: 620px) and (orientation: landscape) {
+@media (max-width: 680px) and (orientation: landscape) {
   #profile span {
     display: none;
   }
