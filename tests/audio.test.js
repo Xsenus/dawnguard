@@ -171,7 +171,7 @@ test('all launches, impacts and hero abilities have distinct signatures at each 
   delete b.previewTier;
   assert.notDeepEqual(launch(), low);
 });
-test('all battle event names have cues except the individual segments of an audible chain', async () => {
+test("all battle event names have cues, including a chain's first jump", async () => {
   const { sound, play } = await mixer();
   const events = new Set(
     [...physics.matchAll(/\.emit\((.*?)(?:,|\))/g)].flatMap(([, names]) =>
@@ -185,6 +185,7 @@ test('all battle event names have cues except the individual segments of an audi
     shot: 'chain',
     impact: { u, p: { kind: 'foxfire' } },
     ally: 'echo',
+    chain: { kind: 'chain', from: u, to: { x: 0.6 } },
     rune: 5,
     gem: 2,
     paper: 2,
@@ -205,7 +206,7 @@ test('all battle event names have cues except the individual segments of an audi
     warn: 0,
   };
   const cue = (k, v) => play(() => sound.battle(k, v, b), k);
-  events.delete('chain');
+
   assert.ok(events.size >= 112);
   for (const k of events) cue(k, values[k] ?? u);
   const unique = (k, items) =>
@@ -875,4 +876,66 @@ test('one boss contact keeps final defence, ignores pooled projectile reuse, nev
     sound.cues(b);
   }, 'fall');
   assert.equal(active.size, 1);
+});
+test('gate charge, conversion and recruitment follow actual volleys on the selected side', async () => {
+  const { sound, save, play, sources, active, clock } = await mixer();
+  const b = new Battle(1, save, (k, v) => sound.battle(k, v, b));
+  const left = { kind: 'drain', v: 2, charge: 0 },
+    right = { kind: 'add', v: 5, charge: 0 };
+  b.gate = { options: [left, right] };
+  b.x = 0;
+  play(() => b.shoot(), 'middle');
+  assert.equal(active.size, 1);
+  b.x = -0.11;
+  const pulses = [];
+  for (let i = 0; i < 9; i++) {
+    const voices = play(() => b.shoot(), 'charge');
+    assert.equal(voices.length, 2);
+    assert.ok(sources.at(-1).pan < -0.35);
+    pulses.push(voices[1]);
+  }
+  assert.equal(pulses[0][0], pulses[1][0]);
+  assert.ok(pulses[0][1] < pulses[1][1]);
+  assert.equal(new Set([pulses[2][0], pulses[5][0], pulses[8][0]]).size, 3);
+  assert.deepEqual(left, { kind: 'add', v: 2, charge: 0 });
+  assert.equal(right.charge, 0);
+  b.x = 0.11;
+  play(() => b.shoot(), 'right');
+  assert.ok(sources.at(-1).pan > 0.35);
+  right.kind = 'mage';
+  play(() => b.shoot(), 'mage');
+  assert.equal(active.size, 1);
+  for (const kind of ['mage', 'eagle', 'guard', 'dwarf']) {
+    const cues = new Set([1, 2, 3].map((v) => String(play(() => b.collect({ kind, v }), kind))));
+    assert.equal(cues.size, 3);
+  }
+  clock.currentTime += 1;
+  b.x = -0.6;
+  left.kind = 'drain';
+  left.v = 1;
+  const n = sources.length;
+  for (let i = 0; i < 1000; i++) sound.battle('shot', 'starwheel', b);
+  assert.ok(sources.length - n <= 3);
+});
+test('ricochets follow the first real jump, preserve original weapon and drop out under load', async () => {
+  const { sound, save, active, play, sources, clock } = await mixer();
+  const b = new Battle(1, save, (k, v) => {
+    if (k === 'chain') sound.battle(k, v, b);
+  });
+  b.units = b.units.slice(0, 3);
+  const [u, v, w] = b.units;
+  for (const [j, obj] of b.units.entries()) Object.assign(obj, { hp: 500, x: (j - 1) * 0.29, y: 0.35 });
+  b.weapon = 127;
+  const volley = (kind) => play(() => b.strike({ u, kind, d: 1, color: '#fff' }), kind);
+  const first = volley('chain');
+  assert.equal(first.length, 1);
+  assert.ok(sources.at(-1).startPan < 0 && sources.at(-1).pan === 0);
+  assert.notDeepEqual(volley('bounce'), first);
+  const segment = { kind: 'bounce', from: v, to: w };
+  for (let i = 0; i < 1000; i++) sound.battle('chain', segment, b);
+  assert.equal(active.size, 1);
+  for (let i = 0; i < 12; i++) sound.play('tick');
+  clock.currentTime += 1;
+  sound.battle('chain', segment, b);
+  assert.equal(active.size, 13);
 });

@@ -939,6 +939,40 @@ const Sound = (() => {
       target,
     );
   }
+  // Combat.charge runs immediately before the shot. Each side charges
+  // independently. The third hit changes the number, and only a penalty
+  // can turn into +1. Never tie the reward to an audible weapon launch:
+  // fast weapons skip some launches while still powering their gate.
+  function gatePulse(b) {
+    if (Math.abs(b.x) < 0.11) return;
+    const o = b.gate.options[b.x < 0 ? 0 : 1];
+    if (o.kind !== 'add' && o.kind !== 'drain') return;
+    const pan = b.x < 0 ? -0.61 : 0.61;
+    const penalty = o.kind === 'drain';
+    if (o.charge) {
+      // Only a quiet click while loading. At high speed, keep the mix
+      // clear for completions and warnings instead of ticking every shot.
+      if (voices.size >= 12 || ctx.currentTime - (recent.get('charged') ?? -10) < 0.15) return;
+      play('tick', 0.17, pan, 0.15, 'loading', (penalty ? 0.68 : 0.92) + 0.19 * o.charge, 'fx', false, 0.14);
+    } else if (!penalty && o.v === 1) {
+      play('halo', 0.26, pan, 0.42, 'converted', 1.29, 'fx', true, 0.38, 0, 326);
+    } else {
+      const rate = penalty ? 1.28 - Math.min(20, o.v) * 0.024 : 1.13 + Math.min(28, o.v) * 0.021;
+      play(
+        penalty ? 'forge' : 'pick',
+        0.2,
+        pan,
+        0.22,
+        'charged',
+        rate,
+        'fx',
+        false,
+        0.23,
+        0,
+        penalty ? -112 : 149,
+      );
+    }
+  }
   const gates = {
     weapon: 'equip',
     drain: 'break',
@@ -969,6 +1003,9 @@ const Sound = (() => {
     if (v.kind === 'mul') rate = hundred ? 0.82 : 1.1 + v.v * 0.075;
     if (v.kind === 'add') rate = 0.92 + v.v * 0.018;
     if (v.kind === 'drain') rate = 1 - v.v * 0.016;
+    if (v.kind === 'guard' || v.kind === 'mage' || v.kind === 'eagle' || v.kind === 'dwarf')
+      rate = 0.86 + 0.105 * Math.min(v.v, 4);
+    if (v.kind === 'ward') rate = v.v >= 12 ? 0.8 : 1.04;
     if (weapon) rate = weight(b, tier(b));
     const gain = weapon ? clips[weapon][3] * 1.5 : key === 'eagle' ? 0.18 : 0.34;
     play(
@@ -1478,7 +1515,31 @@ const Sound = (() => {
       }
       case 'shot':
         shot(v, b);
+        if (b.gate) gatePulse(b);
         break;
+      case 'chain': {
+        // Hundreds of segments can share a tick. Follow the first jump
+        // with a short material-specific voice and let the rest stay visual.
+        if (voices.size >= 13 || ctx.currentTime - (recent.get('arcJump') ?? -10) < 0.42) break;
+        const material = World.material(v.kind);
+        const [key, gain, speed, bend] = contacts[material];
+        const weight = clips[v.kind]?.[2] ?? 1;
+        play(
+          key,
+          gain * 0.86,
+          v.from.x,
+          0.42,
+          'arcJump',
+          speed * (0.88 + weight * 0.31),
+          'fx',
+          false,
+          0.22,
+          0.039,
+          bend * 1.6,
+          v.to.x,
+        );
+        break;
+      }
       case 'ally':
         escort(v, b);
         break;
