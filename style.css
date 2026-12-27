@@ -1504,6 +1504,10 @@ h2 + .rule {
 summary {
   cursor: pointer;
 }
+#paper details:not(.lessons details) > summary {
+  padding: 11px 6px;
+  min-height: 40px;
+}
 .volume,
 .quality {
   justify-content: space-between;
@@ -3312,6 +3316,8 @@ body.low #modal {
     max-width: calc(100% - 2 * var(--safe-side));
     bottom: max(12px, var(--safe-bottom));
   }
+  #persona,
+  .fight,
   #profile,
   #rank,
   #stageName,
@@ -3319,8 +3325,13 @@ body.low #modal {
     min-height: 40px;
   }
   #profile,
-  #rank {
+  #rank,
+  #paper .filter-kit button {
     min-width: 40px;
+  }
+  #paper .offers .action,
+  #paper label:has(input[type='checkbox']) {
+    min-height: 44px;
   }
   #stageName {
     max-width: 100%;
@@ -3363,6 +3374,7 @@ body.low #modal {
     max-width: min(94vw, 430px);
     padding: 7px 12px;
     font-size: 13px;
+    bottom: max(5%, var(--safe-bottom));
   }
   .collection {
     gap: 7px;
@@ -3555,21 +3567,74 @@ body.low #modal {
 
 /* Keep the hint above a fully staffed squad and clear of the spell row. */
 @media (min-width: 801px) and (min-height: 551px) and (min-aspect-ratio: 6/5) {
+  #arena {
+    /* The space beneath a spell also holds a two-line skill name. */
+    --spell-base: max(4.5%, 34px + var(--safe-bottom));
+    --spell-edge: max(4%, var(--safe-side) + 19px);
+  }
+  #arena :is(#cast, #wall, #dawn) {
+    bottom: var(--spell-base);
+  }
+  #arena #cast {
+    right: var(--spell-edge);
+  }
+  #arena #wall,
+  #arena #dawn {
+    right: calc(var(--spell-edge) + clamp(66px, 7vw, 106px) + 24px);
+  }
+  #arena:has(#wall:not([hidden])) #dawn {
+    right: calc(var(--spell-edge) + clamp(66px, 7vw, 106px) + clamp(54px, 5vw, 75px) + 46px);
+  }
   #arena #hint {
-    bottom: max(100px, 3.2% + 70px);
+    bottom: max(100px, 3.2% + 70px, var(--safe-bottom) + 99px);
     max-width: min(58%, 640px);
     width: max-content;
     padding: 7px 18px;
     white-space: normal;
   }
   #arena #squad {
-    max-width: calc(100% - var(--gap) - 4% - 315px);
+    max-width: calc(100% - max(var(--gap), var(--safe-side)) - var(--spell-edge) - 315px);
+    flex-wrap: wrap;
   }
   #arena #squad span {
     padding: 4px 6px;
   }
   #arena :is(#air, #tide) {
-    bottom: max(22%, 4.5% + clamp(66px, 7vw, 106px) + 18px);
+    bottom: max(22%, var(--spell-base) + clamp(66px, 7vw, 106px) + 18px);
+  }
+}
+/* Use the upper HUD for touch hints on tablets. This leaves the moving squad
+   unobstructed, including during volleys and when a loot message is visible. */
+@media (pointer: coarse) and (min-width: 741px) and (min-height: 551px) {
+  #arena #streak,
+  #arena #squad {
+    left: max(var(--gap), var(--safe-side));
+  }
+  #arena #maneuver {
+    right: max(var(--gap), var(--safe-side));
+  }
+  #arena #squad {
+    bottom: max(3.2%, var(--safe-bottom) + 6px);
+    flex-wrap: wrap;
+  }
+  #arena #hint {
+    top: calc(max(12px, var(--safe-top)) + 88px);
+    bottom: auto;
+    font-size: 14px;
+    line-height: 1.25;
+    padding: 5px 12px;
+    max-width: 53%;
+    width: max-content;
+    white-space: normal;
+  }
+  #arena.duel #bossHp {
+    top: max(3%, var(--safe-top));
+  }
+  #arena:not(.duel) #loot {
+    top: max(26%, var(--safe-top) + 152px);
+  }
+  #arena.gate-message:not(.duel) #loot {
+    top: max(13%, var(--safe-top) + 145px);
   }
 }
 /* On tablets, stack actions from the bottom inset, independent of screen height. */
@@ -3580,7 +3645,7 @@ body.low #modal {
     --spell-size: clamp(62px, 7vw, 84px);
   }
   #arena #cast {
-    right: max(22px, var(--safe-side));
+    right: calc(22px + var(--safe-side));
     width: var(--spell-size);
     bottom: var(--spell-base);
   }
@@ -3589,8 +3654,19 @@ body.low #modal {
   #arena:has(#wall:not([hidden])) #dawn {
     bottom: calc(var(--spell-base) + var(--spell-size) + 34px);
   }
+  #arena #wall,
+  #arena #dawn {
+    right: calc(22px + var(--safe-side));
+  }
+  #arena:has(#wall:not([hidden])) #dawn {
+    right: calc(88px + var(--safe-side));
+  }
   #arena :is(#tide, #air) {
     bottom: calc(var(--spell-base) + var(--spell-size) + 102px);
+  }
+  #arena #squad {
+    max-width: calc(100% - 2 * max(var(--gap), var(--safe-side)) - var(--spell-size) - 40px);
+    flex-wrap: wrap;
   }
 }
 /* Separate rows for temporary actions and permanent spells. The labels under
@@ -3623,8 +3699,14 @@ body.low #modal {
     right: var(--hud-edge);
   }
   #arena #vitals b {
-    font-size: 11px;
+    font-size: clamp(11px, 1.5vw, 15px);
     font-variant-numeric: tabular-nums;
+  }
+}
+@media (min-width: 741px) and (min-height: 551px) and (pointer: coarse) {
+  #arena #cast small {
+    font-size: 12px;
+    width: 102px;
   }
 }
 @media (max-width: 740px) and (orientation: portrait) {
