@@ -3389,10 +3389,12 @@ const Paint = (() => {
   let lastBoss, lastSpark;
   // Chain volleys generate many repeated edges. Bypass unrelated event
   // handlers, and let an existing edge refresh even at the particle limit.
+  // Lightning forks. Returning blades follow a sweeping curve, while
+  // orbiting magic alternates its bend between adjacent enemies.
   function chainArc(v) {
     // Refresh a visible bolt rather than overdrawing the same path each frame.
     const current = activeArcs.get(v.from);
-    if (current && current.to === v.to && current.color === v.color) {
+    if (current && current.to === v.to && current.color === v.color && current.kind === v.kind) {
       current.life = current.max;
       return;
     }
@@ -3402,6 +3404,10 @@ const Paint = (() => {
     arc.from = v.from;
     arc.to = v.to;
     arc.color = v.color;
+    arc.kind = v.kind;
+    const material = World.material(v.kind);
+    arc.curve = material === 'bounce' || material === 'moon' || material === 'forge' ? 1 :
+      material === 'halo' || material === 'rift' || material === 'tide' ? 2 : 0;
     arc.seed = (v.from.id * 3 + v.to.id * 7) | 0;
     activeArcs.set(arc.from, arc);
     particles.push(arc);
@@ -9152,14 +9158,22 @@ const Paint = (() => {
       lastX = 0,
       lastY = 0;
     let strokeColor = null,
-      strokeLife = 0;
+      strokeLife = 0,
+      strokeGrade = 0;
     // Simultaneous lightning segments share a path and fade together.
     function flushArc() {
       if (strokeColor === null) return;
       c.globalAlpha = strokeLife;
       c.strokeStyle = strokeColor;
-      c.lineWidth = 2.3;
+      // Share a slim white core between all connected edges of a rank.
+      const grade = strokeGrade;
+      c.lineWidth = 2.3 + grade * 0.6;
       c.stroke();
+      if (grade && !economy && !still && arcs <= 14) {
+        c.strokeStyle = '#fffbe6';
+        c.lineWidth = 0.52 + grade * 0.27;
+        c.stroke();
+      }
       strokeColor = null;
     }
     for (const p of particles) {
@@ -9170,7 +9184,8 @@ const Paint = (() => {
       }
       particles[live++] = p;
       const k = p.life / p.max;
-      if (strokeColor !== null && (!p.zap || p.color !== strokeColor || k !== strokeLife)) flushArc();
+      if (strokeColor !== null && (!p.zap || p.color !== strokeColor || k !== strokeLife ||
+        (p.pooledArc ? tier : 0) !== strokeGrade)) flushArc();
       if (p.spark) {
         p.x += dt * p.vx;
         p.y += dt * p.vy;
@@ -9233,34 +9248,48 @@ const Paint = (() => {
         // Keep the pen there while the path and its opacity are unchanged.
         const joined = strokeColor !== null && p.from === lastTarget;
         const x = joined ? lastX : screenX(p.from.x, p.from.y);
-        const y = joined ? lastY : screenY(p.from.y) - unit * 0.33;
+        const y = joined ? lastY : p.pooledArc ? hitY(p.from) : screenY(p.from.y) - unit * 0.33;
         lastTarget = p.to;
         lastX = screenX(p.to.x, p.to.y);
-        lastY = screenY(p.to.y) - unit * 0.33;
+        lastY = p.pooledArc ? hitY(p.to) : screenY(p.to.y) - unit * 0.33;
         if (strokeColor === null) {
           c.beginPath();
           strokeColor = p.color;
           strokeLife = k;
+          strokeGrade = p.pooledArc ? tier : 0;
         }
         if (!joined) c.moveTo(x, y);
         const dx = lastX - x,
           dy = lastY - y;
         const span = Math.abs(dx) + Math.abs(dy);
-        // No visible bend on a short edge. Longer bolts keep the same
-        // direction as the targets move, without frame-by-frame randomness.
-        if (boltSegments > 1 && span * ratio > 7) {
-          const j = Math.min(8, span * 0.16) * k * (p.seed & 1 ? 1 : -1);
-          if (boltSegments === 3 || span * ratio < 40) {
-            c.lineTo(x + dx / 3 + j, y + dy / 3);
-            c.lineTo(x + (dx * 2) / 3 - j * 0.5, y + (dy * 2) / 3);
+        // A displacement normal to the segment preserves a visible fork
+        // between units on the same row. Keep both endpoints on the target.
+        if (boltSegments === 1 || span * ratio <= 7) {
+          c.lineTo(lastX, lastY);
+        } else {
+          const side = p.seed & 1 ? 1 : -1;
+          const weight = side * Math.min(0.18, (7 + tier) / span) * k;
+          const nx = -dy * weight, ny = dx * weight;
+          if (p.curve === 1) {
+            c.quadraticCurveTo(x + dx * 0.5 + nx * 2.4, y + dy * 0.5 + ny * 2.4, lastX, lastY);
+          } else if (p.curve === 2) {
+            c.bezierCurveTo(
+              x + dx * 0.25 + nx * 2, y + dy * 0.25 + ny * 2,
+              x + dx * 0.75 - nx * 2, y + dy * 0.75 - ny * 2, lastX, lastY,
+            );
           } else {
-            c.lineTo(x + dx * 0.2 + j, y + dy * 0.2);
-            c.lineTo(x + dx * 0.4 - j * 0.25, y + dy * 0.4);
-            c.lineTo(x + dx * 0.6 + j * 0.83, y + dy * 0.6);
-            c.lineTo(x + dx * 0.8 - j * 0.58, y + dy * 0.8);
+            if (boltSegments === 3 || span * ratio < 40) {
+              c.lineTo(x + dx / 3 + nx, y + dy / 3 + ny);
+              c.lineTo(x + (dx * 2) / 3 - nx * 0.5, y + (dy * 2) / 3 - ny * 0.5);
+            } else {
+              c.lineTo(x + dx * 0.2 + nx, y + dy * 0.2 + ny);
+              c.lineTo(x + dx * 0.4 - nx * 0.25, y + dy * 0.4 - ny * 0.25);
+              c.lineTo(x + dx * 0.6 + nx * 0.83, y + dy * 0.6 + ny * 0.83);
+              c.lineTo(x + dx * 0.8 - nx * 0.58, y + dy * 0.8 - ny * 0.58);
+            }
+            c.lineTo(lastX, lastY);
           }
         }
-        c.lineTo(lastX, lastY);
       } else if (p.ring) {
         c.lineWidth = 3 * k;
         oval(screenX(p.x, p.y), screenY(p.y), unit * p.s * (1 - k), unit * p.s * 0.52 * (1 - k), p.col, true);
