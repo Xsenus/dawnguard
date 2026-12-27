@@ -430,6 +430,14 @@ const Sound = (() => {
   function stopPreview() {
     for (const v of voices) if (v.lane === 'test' || v.lane === 'testTail') stop(v);
   }
+  // Buffer sources are single-use. The gain envelope and stereo panner can
+  // be reused once 'ended' has detached them, even after an interrupted cue.
+  const maxVoices = 22;
+  const gains = [], panners = [];
+  function release(node, pool) {
+    node.disconnect();
+    if (pool.length < maxVoices) pool.push(node);
+  }
   function play(
     key,
     level = 0.4,
@@ -469,19 +477,19 @@ const Sound = (() => {
     if (cooldown > 0 && now - (recent.get(lane) ?? -10) < cooldown) return;
     if (lane === 'test') stopPreview();
     if (voices.size >= 16 && !priority) return;
-    if (voices.size >= 22) {
+    if (voices.size >= maxVoices) {
       // Keep warning cues and the outcome audible even during a crowded boss attack.
       for (const old of voices)
         if (!old.priority) {
           stop(old);
           break;
         }
-      if (voices.size >= 22) return;
+      if (voices.size >= maxVoices) return;
     }
     if (cooldown > 0) recent.set(lane, now);
     const [offset, length, pitch = 1] = clips[key],
       node = ctx.createBufferSource(),
-      gain = ctx.createGain(),
+      gain = gains.pop() ?? ctx.createGain(),
       speed = pitch * rate,
       start = now + delay,
       sample = lane === 'test' && key === 'march',
@@ -497,6 +505,10 @@ const Sound = (() => {
     // Some voices begin in the middle of a source clip. Fade both cut points,
     // keeping the envelope in wall-clock time even for slowed, upgraded shots.
     const amp = gain.gain;
+    // A scheduled preview may have been stopped before its attack. Clear
+    // both future ramps and the old base value before attaching a new source.
+    amp.cancelScheduledValues?.(0);
+    amp.value = 0;
     if (group !== 'music' && amp.linearRampToValueAtTime) {
       amp.setValueAtTime(0, start);
       amp.linearRampToValueAtTime(level, start + 0.003);
@@ -506,7 +518,7 @@ const Sound = (() => {
     node.connect(gain);
     let pos;
     if (pan && ctx.createStereoPanner) {
-      pos = ctx.createStereoPanner();
+      pos = panners.pop() ?? ctx.createStereoPanner();
       pos.pan.value = Math.max(-0.75, Math.min(0.75, pan * 0.62));
       gain.connect(pos);
       pos.connect(groups[group]);
@@ -514,10 +526,11 @@ const Sound = (() => {
     const v = { node, group, lane, priority };
     voices.add(v);
     node.onended = () => {
+      node.onended = null;
       voices.delete(v);
       node.disconnect();
-      gain.disconnect();
-      pos?.disconnect();
+      release(gain, gains);
+      if (pos) release(pos, panners);
     };
     // The buffer source's duration is in source time (before playbackRate).
     node.start(start, offset, seconds * speed);

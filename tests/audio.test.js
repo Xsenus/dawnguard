@@ -10,6 +10,7 @@ const physics = fs.readFileSync(require.resolve('../src/battle'), 'utf8');
 
 // Each test has its own audio clock. No wall time or audio device needed.
 async function mixer(initial = 'army', beforeDecode, network = {}) {
+  const counts = { gains: 0, panners: 0 };
   const sources = [],
     active = new Set(),
     save = World.fresh();
@@ -17,6 +18,9 @@ async function mixer(initial = 'army', beforeDecode, network = {}) {
   save.volumes.ambient = 0;
   let clock;
   const param = () => ({
+    cancelScheduledValues() {
+      this.value = this.initial = undefined;
+    },
     setTargetAtTime(v) {
       this.value = v;
     },
@@ -42,9 +46,15 @@ async function mixer(initial = 'army', beforeDecode, network = {}) {
     }
     currentTime = 0;
     state = 'running';
-    createGain = node;
+    createGain() {
+      counts.gains++;
+      return node();
+    }
     createMediaElementSource = node;
-    createStereoPanner = node;
+    createStereoPanner() {
+      counts.panners++;
+      return node();
+    }
     createDynamicsCompressor = () => ({
       ...node(),
       threshold: {},
@@ -108,7 +118,7 @@ async function mixer(initial = 'army', beforeDecode, network = {}) {
     assert.ok(active.size > 0, 'No cue for ' + title);
     return [...active].map((s) => s.signature);
   };
-  return { sound, play, clock, active, save, sources, document };
+  return { sound, play, clock, active, save, sources, document, counts };
 }
 test('all launches, impacts and hero abilities have distinct signatures at each tier, shared with auditions', async () => {
   const { sound, play, save } = await mixer();
@@ -450,4 +460,24 @@ test('menu controls pan to the selected hand, reflect rank and distinguish map t
   sound.update({ ...save, volumes: { ...save.volumes, menu: 0 } }, 'menu');
   sound.ui('tier', 4);
   assert.equal(active.size, 0);
+});
+test('a bounded voice pool reuses gain and pan nodes after pause, including a cancelled preview tail', async () => {
+  const { sound, save, clock, active, counts, sources } = await mixer('menu');
+  const before = counts.gains;
+  sound.preview('weapon', 0, save);
+  assert.equal(active.size, 2);
+  assert.ok(sources[1].delay > 0);
+  sound.update(save, 'army');
+  assert.equal(active.size, 0);
+  for (let i = 0; i < 50; i++) {
+    clock.currentTime += 1;
+    for (let j = 0; j < 16; j++) sound.play('chain', 0.1, j % 2 ? 0.5 : -0.5);
+    assert.equal(active.size, 16);
+    for (let j = 0; j < 16; j++) assert.equal(sources.at(j - 16).pan, j % 2 ? 0.31 : -0.31);
+    sound.update(save, 'pause');
+    assert.equal(active.size, 0);
+    sound.update(save, 'army');
+  }
+  assert.equal(counts.gains - before, 16);
+  assert.equal(counts.panners, 16);
 });
