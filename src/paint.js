@@ -1405,7 +1405,7 @@ const Paint = (() => {
     { kind: 'dwarf', cell: 7, lift: 0.038, rate: 9, tint: '#ff8839' },
   ];
   const eagle = { kind: 'eagle', tint: '#ffcc51' };
-  const releases = { mage: -10, guard: -10, dwarf: -10, eagle: -10 };
+  const releases = { mage: -10, guard: -10, dwarf: -10, eagle: -10, turret: -10, echo: -10 };
   // Only the lead ally in each role emits a flare. Draw all its rays and
   // facets once, then animate that single texture with the attack pose.
   function allyFlare(ally, x, y, strength, tier) {
@@ -1460,7 +1460,8 @@ const Paint = (() => {
     const cols = Math.max(1, Math.min(6, left + right));
     const leftCols = Math.min(left, Math.max(Math.ceil(cols / 2), cols - right));
     const balanced = Math.min(leftCols, cols - leftCols) * 2;
-    const count = Math.min(3, b.mage) + Math.min(3, b.guard) + Math.min(3, b.dwarf);
+    const reserve = b.turret > 0 || b.mirror > 0 ? 2 : 0;
+    const count = Math.min(3, b.mage) + Math.min(3, b.guard) + Math.min(3, b.dwarf) + reserve;
     // Interleave classes by rank so every specialist has a lead position.
     let slot = count;
     for (let row = 2; row >= 0; row--) {
@@ -1471,13 +1472,13 @@ const Paint = (() => {
         const col = slot % cols;
         const side = col < balanced ? (col % 2 ? 1 : -1) : leftCols > cols / 2 ? -1 : 1;
         const distance = col < balanced ? col >> 1 : col - balanced / 2;
-        const back = slot >= cols;
+        const back = Math.floor(slot / cols);
         const sx = x + side * (0.89 * s + gap * distance);
         const age = b.time - releases[ally.kind];
         const power = reduced.matches ? 0 : Math.max(0, 1 - age * 3.8);
         const lift = ally.lift * Math.sin(time * ally.rate + row * 2);
         const offset = ally.kind === 'mage' ? 0.21 : ally.kind === 'guard' ? 0.12 : -0.1;
-        const sy = y - s * ((back ? 0.88 : 0.18) + lift + offset * power);
+        const sy = y - s * (0.18 + back * 0.7 + lift + offset * power);
         tile('guard', ally.cell, sx, sy, s * (0.78 + power * 0.08));
         if (!row && power > 0) {
           const guard = ally.kind === 'guard';
@@ -1564,15 +1565,19 @@ const Paint = (() => {
         oval(x, sy - s * (0.14 + j * 0.13), s * (0.68 + j * 0.08), s * 0.17, '#91ffdc', true);
     }
     if (b.turret > 0 || b.mirror > 0) {
+      const salvo = reduced.matches ? 0 : Math.max(0, 1 - (time - releases.turret) * 5);
+      const flank = x < s * 1.29 ? 1 : W - x < s * 1.29 ? -1 : 0;
       for (const side of [-1, 1]) {
-        const px = x + side * s * 0.85;
+        const px = x + s * (side === -flank ? flank * 1.61 : side * 0.89);
         if (b.turret > 0) {
+          const kick = salvo * (0.1 + tier * 0.025);
           c.save();
-          c.translate(px, sy - s * 0.24);
+          c.translate(px, sy - s * (0.24 - kick));
           c.scale(-side, 1);
+          c.rotate(-kick);
           tile('sentinels', 10, 0, s * 0.14, s * 0.74);
           c.restore();
-          if (b.turretTimer > 0.31) light(px - side * 0.26 * s, sy - s * 0.73, s * 0.45, '#ffb04e');
+          if (salvo > 0) light(px - side * 0.26 * s, sy - s * 0.73, s * (0.32 + kick), '#ffb04e', salvo);
         } else {
           c.save();
           c.globalAlpha = 0.5;
@@ -2872,7 +2877,8 @@ const Paint = (() => {
       return;
     }
     if (event === 'ally') {
-      if (v === 'mage' || v === 'dwarf' || v === 'eagle') releases[v] = b.time;
+      if (v === 'mage' || v === 'dwarf' || v === 'eagle' || v === 'turret' || v === 'echo')
+        releases[v] = b.time;
       return;
     }
     if (b.guard && (event === 'hurt' || event === 'block' || event === 'plate')) releases.guard = b.time;
@@ -3507,11 +3513,16 @@ const Paint = (() => {
       const px = screenX(b.anchorX, 0.79),
         py = screenY(0.79) - unit * 0.46;
       const active = b.x * b.anchorX <= 0 && Math.abs(b.x - b.anchorX) > 0.05;
+      const pulse = reduced.matches ? 0 : Math.max(0, 1 - (b.time - releases.echo) * 6);
       c.translate(px, py);
       c.globalAlpha = active ? 1 : 0.64;
       light(0, 0, unit * 1.1, '#aa26ff', active ? 0.95 : 0.5);
       c.translate(0, unit * 0.09 * Math.sin(t * 5));
-      facet(unit * 0.5, '#c176ff');
+      facet(unit * (0.5 + pulse * 0.22), '#c176ff');
+      if (pulse > 0) {
+        c.lineWidth = 1.8;
+        oval(0, 0, unit * (0.9 - pulse * 0.5), unit * 0.3, '#eabaff', true);
+      }
       if (active) line(0, 0, screenX(b.x, 0.79) - px, 0, '#debaff8c', 2);
     }
     if (b.arcs && b.thunder > 0) {
@@ -8571,7 +8582,7 @@ const Paint = (() => {
     lean = 0;
     fallTime = 0;
     fireTime = -10;
-    releases.mage = releases.guard = releases.dwarf = releases.eagle = -10;
+    for (const key in releases) releases[key] = -10;
     shakes = flash = 0;
   }
   // Legacy consumers may request the default field. The menu only draws dust,
