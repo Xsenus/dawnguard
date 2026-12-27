@@ -124,10 +124,32 @@ async function main() {
     await tap('pause');
     assert.ok((await checkpoint()).steps > after.steps);
     assert.equal(await page.evaluate(() => window.peak), 1);
+    // On an existing profile, changing text first must preserve the initial
+    // audio preference. Verify it from the real settings UI after a reload.
+    const hints = page.locator('#paper [data-act="soundHints"]');
+    const text = page.locator('#paper [data-key="tips"]');
+    const lastPause = await checkpoint();
+    await page.tap('#paper [data-act=settings]');
+    await text.tap();
+    assert.equal(await text.getAttribute('aria-checked'), 'false');
+    assert.equal(await hints.getAttribute('aria-checked'), 'true');
+    await tap('close');
+    await page.reload();
+    await tap('settings');
+    assert.equal(await text.getAttribute('aria-checked'), 'false');
+    assert.equal(await hints.getAttribute('aria-checked'), 'true');
+    await hints.tap();
+    await text.tap();
+    await tap('close');
+    await page.reload();
+    await tap('settings');
+    assert.equal(await text.getAttribute('aria-checked'), 'true');
+    assert.equal(await hints.getAttribute('aria-checked'), 'false');
+    assert.deepEqual(await checkpoint(), lastPause);
     assert.deepEqual(errors, []);
     console.log(
       apple ? 'WebKit' : 'Chromium',
-      'idle, rotation, quality, touch, reduced motion and resume passed',
+      'idle, rotation, quality, touch, reduced motion, resume and independent hint settings passed',
     );
   } finally {
     await browser?.close();
