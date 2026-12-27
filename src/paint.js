@@ -8739,7 +8739,74 @@ const Paint = (() => {
     }
     c.restore();
   }
-  function paint(b, dt) {
+  // On a phone the thumb can cover the destination. Project its position on
+  // the squad's actual lane and float the marker above the collision point.
+  const destinations = [];
+  function destination(b) {
+    const target = b.target;
+    let danger = false;
+    for (const a of b.threats) {
+      if (a.life <= 1.5 && Math.abs(target - a.x) < a.radius) {
+        danger = true;
+        break;
+      }
+    }
+    const index = Number(danger);
+    let stamp = destinations[index];
+    if (!stamp) {
+      stamp = destinations[index] = document.createElement('canvas');
+      stamp.width = 96;
+      stamp.height = 144;
+      const q = stamp.getContext('2d');
+      q.translate(48, 40);
+      q.lineJoin = q.lineCap = 'round';
+      const ink = danger ? '#ff7555' : '#ffe293';
+      q.beginPath();
+      q.moveTo(0, 29);
+      q.lineTo(0, 95);
+      q.strokeStyle = '#081623d9';
+      q.lineWidth = 9;
+      q.stroke();
+      q.strokeStyle = ink;
+      q.lineWidth = 4;
+      q.stroke();
+      q.beginPath();
+      q.moveTo(0, -31);
+      q.lineTo(34, danger ? 23 : 0);
+      if (!danger) q.lineTo(0, 31);
+      q.lineTo(-34, danger ? 23 : 0);
+      q.closePath();
+      q.fillStyle = danger ? '#701c18' : '#132c38';
+      q.fill();
+      q.strokeStyle = '#0a101d';
+      q.lineWidth = 12;
+      q.stroke();
+      q.strokeStyle = ink;
+      q.lineWidth = 6;
+      q.stroke();
+      q.beginPath();
+      if (danger) {
+        q.moveTo(0, -8);
+        q.lineTo(0, 2);
+        q.moveTo(0, 12);
+        q.lineTo(0, 13);
+      } else {
+        q.moveTo(-11, -4);
+        q.lineTo(0, 6);
+        q.lineTo(11, -4);
+      }
+      q.strokeStyle = '#fff9dc';
+      q.lineWidth = 7;
+      q.stroke();
+    }
+    const x = screenX(target, 0.836);
+    const y = screenY(0.836);
+    const w = World.clamp(unit * 0.57, 21, 33);
+    // Keep the leader visible over the last few pixels of a drag.
+    if (Math.abs(x - screenX(b.x, 0.836)) < w * 0.86) return;
+    c.drawImage(stamp, x - w / 2, y - w * 1.43, w, w * 1.5);
+  }
+  function paint(b, dt, steering = false) {
     // Smooth out short frame spikes, then keep the lower budget until the quality setting changes.
     if (mode === 'auto' && !economy && dt > 0) {
       if (dt > 0.029) slow++;
@@ -8859,6 +8926,7 @@ const Paint = (() => {
       c.restore();
     } else if (!castBehindGate) magic();
     if (rewards.length) drawRewards(dt, still);
+    if (steering && b.status === 'battle') destination(b);
     c.globalCompositeOperation = 'lighter';
     // Additive sparks of a common colour can share one path at each of eight
     // brightness levels. Keep their true sizes and trajectories. Reuse the linked

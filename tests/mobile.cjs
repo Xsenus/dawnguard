@@ -23,6 +23,13 @@ async function run(browser, url, width, height) {
   page.on('pageerror', (e) => errors.push(e.message));
   // Drive the game clock and inspect the same replay that the normal pause saves.
   await page.addInitScript(() => {
+    // Count only the steering pointer sprite on the real battlefield.
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    window.markers = 0;
+    CanvasRenderingContext2D.prototype.drawImage = function (src, ...args) {
+      if (this.canvas.id === 'field' && src.width === 96 && src.height === 144) window.markers++;
+      return draw.call(this, src, ...args);
+    };
     let now = 0,
       callback;
     window.requestAnimationFrame = (fn) => {
@@ -202,14 +209,29 @@ async function run(browser, url, width, height) {
   assert.equal(await page.evaluate(() => localStorage.getItem('dawn.movement.v1')), '2');
   await page.tap('[data-act=resume]');
   const y = height * 0.51;
+  const markers = () => page.evaluate(() => window.markers);
+  const old = await markers();
   await send('Start', [width * 0.15, y]);
   await send('Move', [width * 0.88, y]);
   await advance(2);
+  assert.ok((await markers()) > old, 'large mobile drag indicates the destination');
   await send('Move', [width * 0.83, y]);
   await advance(2);
   await send('End');
   await page.tap('[data-act=pause]');
   const end = await checkpoint();
+  await page.tap('#paper [data-act=settings]');
+  await page.tap('#paper [data-key=tips]');
+  await page.tap('#paper [data-act=close]');
+  await page.tap('#paper [data-act=resume]');
+  const off = await markers();
+  await send('Start', [width * 0.85, y]);
+  await send('Move', [width * 0.11, y]);
+  await advance(2);
+  await send('End');
+  assert.equal(await markers(), off, 'disabled tips keep the field clear');
+  await page.tap('[data-act=pause]');
+  assert.equal((await checkpoint()).moves.at(-1)[1], -860000);
   assert.equal(end.moves.at(-2)[1], 860000);
   assert.ok(end.moves.at(-1)[1] < 700000, 'reverse immediately from clamped edge');
   assert.equal(require('../src/replay').restore(end, require('../src/world').fresh()).status, 'battle');
