@@ -61,6 +61,7 @@ function layout(insets) {
   if (root.scrollWidth > root.clientWidth + 1)
     issues.add(name(root) + ' horizontal scroll by ' + (root.scrollWidth - root.clientWidth));
   const controls = items('button, input, select, summary, a[href]');
+  const minTarget = matchMedia('(pointer: coarse)').matches ? 40 : 32;
   const allInView =
     root !== paper || paper.matches('[data-screen=pause], [data-screen=results], [data-screen=training]');
   const check = (el) => {
@@ -69,10 +70,15 @@ function layout(insets) {
     // Circular spells place the caption outside their rim. Audit captions separately.
     if (!el.matches('#cast, #wall, #dawn') && el.scrollWidth > el.clientWidth + 2 && el.tagName === 'BUTTON')
       issues.add(label(el) + ' content too wide');
-    if (rect.height < 32 && !el.disabled && el.tagName === 'BUTTON')
-      issues.add(label(el) + ' target below 32');
+    if (
+      !el.disabled &&
+      el.matches('button, summary, select, input:not([type="checkbox"])') &&
+      (rect.height < minTarget || rect.right - rect.left < minTarget)
+    ) {
+      issues.add(name(el) + ' target below ' + minTarget);
+    }
     if (allInView) {
-      if (outside(rect)) issues.add(label(el) + ' leaves safe area');
+      if (root === paper && outside(rect)) issues.add(label(el) + ' leaves safe area');
       const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
       if (!el.contains(target)) issues.add(label(el) + ' unreachable');
     }
@@ -83,8 +89,8 @@ function layout(insets) {
       ? '#modalTitle'
       : '#coins,#stars,#battleInfo,#vitals,#bossHp,#streak,#maneuver,#hint,#loot,#squad,#cast small,#wall small,#dawn small';
   const siblings = controls.concat(items(display));
-  if (root.id === 'arena') {
-    for (const el of siblings) if (outside(bounds(el))) issues.add(name(el) + ' leaves HUD');
+  if (root !== paper) {
+    for (const el of siblings) if (outside(bounds(el))) issues.add(name(el) + ' leaves safe area');
   }
   for (const [i, a] of siblings.entries()) {
     for (const b of siblings.slice(i + 1)) {
@@ -102,9 +108,24 @@ function layout(insets) {
   return [...issues];
 }
 
+// Emulated browser insets in CSS pixels. Include both asymmetric system
+// navigation and displays with a centered cutout in portrait.
+const safeAreas = {
+  '360x640': { top: 24, bottom: 24 },
+  '375x812': { top: 44, bottom: 34 },
+  '412x915': { top: 36, bottom: 24 },
+  '640x360': { left: 24, right: 48, bottom: 16 },
+  '812x375': { left: 44, right: 44, bottom: 21 },
+  '896x414': { left: 44, right: 44, bottom: 21 },
+  '800x600': { left: 16, right: 16, bottom: 20 },
+  '820x1180': { top: 24, bottom: 20 },
+  '960x600': { left: 32, right: 16, bottom: 24 },
+  '1180x820': { top: 24, bottom: 20 },
+};
+
 async function audit(browser, origin, width, height, errors) {
   const label = width + 'x' + height;
-  const touch = width <= 1024;
+  const touch = width <= 1024 || Boolean(safeAreas[label]);
   const press = (locator) => (touch ? locator.tap() : locator.click());
   const page = await browser.newPage({
     viewport: { width, height },
@@ -114,9 +135,9 @@ async function audit(browser, origin, width, height, errors) {
   });
   page.setDefaultTimeout(15000);
   const insets = { left: 0, right: 0, top: 0, bottom: 0 };
-  if (width === 375 || width === 812) {
+  if (safeAreas[label]) {
     const session = await page.context().newCDPSession(page);
-    Object.assign(insets, width === 375 ? { top: 44, bottom: 34 } : { left: 44, right: 44, bottom: 21 });
+    Object.assign(insets, safeAreas[label]);
     await session.send('Emulation.setSafeAreaInsetsOverride', { insets });
   }
   page.on('pageerror', (err) => errors.push(label + ' ' + err.message));
@@ -314,7 +335,9 @@ async function audit(browser, origin, width, height, errors) {
     await view('recover');
     await click('login');
     await view('register');
-    await page.fill('#auth [name="name"]', 'Страж' + width);
+    // A long handle should truncate without pushing counters or settings offscreen.
+    const nickname = ('СтражСеверныхВрат' + width).slice(-20);
+    await page.fill('#auth [name="name"]', nickname);
     await page.fill('#auth [name="password"]', randomUUID());
     await page.locator('#auth').evaluate((form) => form.requestSubmit());
     await wait('#recoveryCode');
@@ -400,21 +423,29 @@ async function main() {
       executablePath:
         process.env.CHROMIUM || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
     });
-    const phones = [
+    const displays = [
       [320, 568],
       [375, 812],
       [812, 375],
       [568, 320],
-    ];
-    await Promise.all(phones.map(([w, h]) => audit(browser, origin, w, h, errors)));
-    // Separate batches avoid holding more than four games in memory.
-    const larger = [
+      [360, 640],
+      [640, 360],
+      [412, 915],
+      [896, 414],
+      [800, 600],
+      [960, 600],
+      [820, 1180],
+      [1180, 820],
       [768, 1024],
       [1024, 768],
       [1366, 768],
       [1280, 720],
     ];
-    await Promise.all(larger.map(([w, h]) => audit(browser, origin, w, h, errors)));
+    // Limit memory use to four games at a time, even when capturing all views.
+    for (let i = 0; i < displays.length; i += 4) {
+      const batch = displays.slice(i, i + 4);
+      await Promise.all(batch.map(([w, h]) => audit(browser, origin, w, h, errors)));
+    }
     assert.equal(errors.length, 0, errors.join('\n'));
   } finally {
     await browser?.close();
