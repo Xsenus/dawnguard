@@ -1455,8 +1455,8 @@ const Paint = (() => {
     // If a flank runs out of space, reinforcements form on the open side
     // rather than being clamped on top of each other at the viewport edge.
     const gap = s * 0.72;
-    const left = Math.max(0, Math.floor((x - s * 0.57) / gap));
-    const right = Math.max(0, Math.floor((W - x - s * 0.57) / gap));
+    const left = Math.max(0, Math.floor((x - s * 0.6) / gap));
+    const right = Math.max(0, Math.floor((W - x - s * 0.6) / gap));
     const cols = Math.max(1, Math.min(6, left + right));
     const leftCols = Math.min(left, Math.max(Math.ceil(cols / 2), cols - right));
     const balanced = Math.min(leftCols, cols - leftCols) * 2;
@@ -1566,7 +1566,7 @@ const Paint = (() => {
     }
     if (b.turret > 0 || b.mirror > 0) {
       const salvo = reduced.matches ? 0 : Math.max(0, 1 - (time - releases.turret) * 5);
-      const flank = x < s * 1.29 ? 1 : W - x < s * 1.29 ? -1 : 0;
+      const flank = x < s * 1.32 ? 1 : W - x < s * 1.32 ? -1 : 0;
       for (const side of [-1, 1]) {
         const px = x + s * (side === -flank ? flank * 1.61 : side * 0.89);
         if (b.turret > 0) {
