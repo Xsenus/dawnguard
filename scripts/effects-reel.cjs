@@ -90,6 +90,10 @@ async function render(out) {
           seen.add(k);
           if (k === 'shot') seen.add('boost' + Math.round(b.shotBoost));
           if (k === 'cargo') cargo = v;
+          if (k === 'death') {
+            if (v.freeze > 0) seen.add('ice');
+            if (v.dot > 0) seen.add('fire');
+          }
           Paint.fx(k, v, b, true);
           const before = voices;
           audio.battle(k, v, b);
@@ -147,8 +151,11 @@ async function render(out) {
               });
             } else {
               const first = b.units[0];
-              const health = [0.85, 0.49, 0.15, 0.68, 0.26];
-              const max = kind === 'wounds' ? 850 : kind === 'strike' ? 2400 : 10000;
+              // Wounded flanks let the same lightning chain demonstrate
+              // both the falling ice and the rising embers on defeat.
+              const health =
+                kind === 'wounds' ? [0.69, 0.17, 0.48, 0.39, 0.19] : [0.85, 0.49, 0.15, 0.68, 0.26];
+              const max = kind === 'wounds' ? 620 : kind === 'strike' ? 2400 : 10000;
               b.units = Array.from({ length: 15 }, (_, j) => ({
                 ...first,
                 id: j,
@@ -249,7 +256,7 @@ async function render(out) {
           if (t === length - 1) {
             const required = {
               bow: ['impact', 'boost1', 'boost2'],
-              wounds: ['impact', 'heard-chain', 'death'],
+              wounds: ['impact', 'heard-chain', 'fire', 'ice'],
               signal: ['heard-signal', 'bell0', 'bell1', 'heard-beacon', 'ally'],
               strike: ['arrival', 'heard-airStrike', 'death'],
               cargo: ['arrival', 'heard-cargo'],
