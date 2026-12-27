@@ -244,6 +244,7 @@ test('sound bank covers all 128 weapons, prevents overlapping bursts and stops m
   }
   const context = {
     window: { AudioContext },
+    performance,
     document: { hidden: false },
     Paint: { media: (key) => key },
     Audio: class {
@@ -264,9 +265,9 @@ test('sound bank covers all 128 weapons, prevents overlapping bursts and stops m
     context,
   );
   const save = World.fresh();
-  engine.init();
+  const decoded = engine.init();
   engine.update(save, 'army');
-  await new Promise((resolve) => setImmediate(resolve));
+  await decoded;
   assert.ok(sources[0].loop);
   for (const [i, w] of World.weapons.entries()) {
     if (i >= 16) sources[i - 15].onended();
