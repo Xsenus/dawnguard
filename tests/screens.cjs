@@ -82,6 +82,23 @@ function layout(insets) {
     }
   };
   controls.forEach(check);
+  for (const row of items('.volume')) {
+    // The label is a bare text node. A split word still fits its container
+    // and would pass a simple horizontal overflow check.
+    const range = document.createRange();
+    range.selectNodeContents(row.firstChild);
+    const text = range.getBoundingClientRect();
+    const slider = bounds(row.querySelector('input'));
+    const output = bounds(row.querySelector('output'));
+    if (
+      text.height > parseFloat(getComputedStyle(row).fontSize) * 1.6 ||
+      overlap(text, slider) ||
+      overlap(text, output) ||
+      overlap(slider, output) ||
+      slider.width < 80
+    )
+      issues.add('mixer label or slider clipped: ' + row.firstChild.textContent);
+  }
   const display =
     root === paper
       ? '#modalTitle'
@@ -156,8 +173,9 @@ async function audit(browser, origin, width, height, errors) {
   });
   page.setDefaultTimeout(15000);
   const insets = { left: 0, right: 0, top: 0, bottom: 0 };
+  const checkText = ['320x568', '360x640', '812x375', '768x1024'].includes(label);
+  const session = checkText || safeAreas[label] ? await page.context().newCDPSession(page) : null;
   if (safeAreas[label]) {
-    const session = await page.context().newCDPSession(page);
     Object.assign(insets, safeAreas[label]);
     await session.send('Emulation.setSafeAreaInsetsOverride', { insets });
   }
@@ -304,6 +322,19 @@ async function audit(browser, origin, width, height, errors) {
         );
         await press(page.locator('[data-key="shake"]'));
         await capture('settings-no-shake');
+        if (checkText) {
+          await session.send('Page.setFontSizes', { fontSizes: { standard: 22 } });
+          const ambient = page.locator('[data-volume=ambient]');
+          await ambient.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+          await inView('[data-volume=ambient]');
+          const size = await ambient.evaluate((el) => parseFloat(getComputedStyle(el.parentElement).fontSize));
+          assert.ok(size >= 20, label + ' ignored the browser font setting');
+          const volume = await ambient.inputValue();
+          await ambient.tap();
+          assert.notEqual(await ambient.inputValue(), volume, label + ' slider did not respond');
+          await capture('settings-large');
+          await session.send('Page.setFontSizes', { fontSizes: { standard: 16 } });
+        }
       }
       if (act === 'map') {
         await page
