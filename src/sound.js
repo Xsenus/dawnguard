@@ -809,7 +809,7 @@ const Sound = (() => {
   }
   // Matches Combat.damage: only reduced damage makes the armour ring.
   const penetrating = new Set(['pierce', 'stun', 'lance', 'khopesh', 'trident']);
-  function contact(key, b, u, material) {
+  function contact(key, b, u, material, boost = 1) {
     const test = !material;
     const pitch = clips[key === 'foxfire' ? 'flame' : key]?.[2] ?? 1;
     const [sound, gain, rate, bend] = contacts[material || World.material(key)];
@@ -820,7 +820,10 @@ const Sound = (() => {
       blocked = defended && u.reserve <= 0,
       armour = defended || (u.type === 1 && !penetrating.has(key)),
       targetPitch = u.boss ? bossRate(b.level) * (enraged(u) ? 0.72 : 0.82) : (troops[u.type]?.[3] ?? 1),
-      speed = rate * (0.65 + pitch * 0.35) * weight(b, t) * targetPitch,
+      // A volley may land after the next shot or a weapon change. Use the
+      // launch snapshot. A shield that absorbed it keeps its own response.
+      force = blocked ? 0 : 1 - 1 / Math.max(1, boost),
+      speed = rate * (0.65 + pitch * 0.35) * weight(b, t) * targetPitch * (1 - 0.19 * force),
       killed = u.hp <= 0;
     const played = play(
       blocked ? 'rock' : armour ? 'forge' : sound,
@@ -831,9 +834,9 @@ const Sound = (() => {
       speed * (test ? 1 : inflection('impact')),
       'fx',
       test || !!u.boss,
-      (killed ? 0.12 : 0.15) + 0.04 * t,
+      (killed ? 0.12 : 0.15) + 0.04 * t + 0.065 * force,
       test ? 0.235 : 0,
-      blocked ? -182 : armour ? -48 : -Math.abs(bend) * (0.7 + 0.17 * t),
+      blocked ? -182 : armour ? -48 : -Math.abs(bend) * (0.7 + 0.17 * t + 0.63 * force),
     );
     if (!test && played) advance('impact');
   }
@@ -931,6 +934,12 @@ const Sound = (() => {
     const target = p?.u?.x ?? start;
     const [key, gain, speed, bend, delay] = allies[origin];
     const t = tier(b);
+    // Reinforcements deepen an existing attack. Echo and turret are effects,
+    // not unit counts. Keep the audible sweep within the projectile flight.
+    const size = origin === 'echo' || origin === 'turret' ? 1 : Math.max(1, b[origin] || 1);
+    const mass = 1 - 1 / Math.sqrt(size);
+    const stagger = p?.max ? Math.min(delay, p.max * 0.22) : delay;
+    const length = Math.min(0.3 + t * 0.026, p?.max ? (p.max - stagger) / 0.74 : Infinity);
     // Two turret mounts fire simultaneously. Let the first carry the
     // salvo and share its cooldown with the second, independent of dwarves.
     play(
@@ -939,12 +948,12 @@ const Sound = (() => {
       start,
       1.3,
       origin,
-      speed * weight(b, t),
+      speed * weight(b, t) * (1 - 0.24 * mass),
       'fx',
       false,
-      0.3 + t * 0.026,
-      delay,
-      bend * (1 + t * 0.14),
+      length,
+      stagger,
+      bend * (1 + t * 0.14 + 0.8 * mass),
       target,
     );
   }
@@ -1078,7 +1087,7 @@ const Sound = (() => {
       bossHit.owner = null;
       return;
     }
-    if (bossHit.owner === b) contact(bossHit.key, b, bossHit, bossHit.material);
+    if (bossHit.owner === b) contact(bossHit.key, b, bossHit, bossHit.material, bossHit.boost);
     bossHit.owner = null;
     if (!enabled) return;
     // Use the simulation's input windows, not wall-clock timers. A paused
@@ -1598,13 +1607,14 @@ const Sound = (() => {
         if (u.boss) {
           bossHit.owner = b;
           bossHit.key = key;
+          bossHit.boost = p.boost;
           bossHit.material = hitMaterial(p, World.material(key));
           bossHit.x = u.x;
           bossHit.hp = u.hp;
           bossHit.max = u.max;
           bossHit.open = u.open;
           bossHit.reserve = u.reserve;
-        } else if (voices.size < 16) contact(key, b, u, hitMaterial(p, World.material(key)));
+        } else if (voices.size < 16) contact(key, b, u, hitMaterial(p, World.material(key)), p.boost);
         break;
       }
       case 'death': {

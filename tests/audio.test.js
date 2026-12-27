@@ -1016,3 +1016,59 @@ test('device hints override screen tips and respect mute and the battle mixer', 
   sound.cues(b, true);
   assert.equal(sources.length, 1);
 });
+test('impact follows the launched charge across gear changes and pool reuse, except for a closed shield', async () => {
+  const { sound, play, save, active } = await mixer();
+  const b = new Battle(1, save, (k, v) => {
+    if (k === 'impact') sound.battle(k, v, b);
+  });
+  const u = { type: 0, x: 0.31, y: 0.17, hp: 1000, max: 1000, incoming: 0 };
+  b.units.push(u);
+  function hit(force, origin = 'hero') {
+    const [cue] = play(() => {
+      b.shotBoost = force;
+      b.fire(u, 1, 'bow', '#fff', origin);
+      b.shotBoost = 1;
+      b.weapon = 119;
+      b.advanceShots(1);
+      const p = b.spent.at(-1);
+      assert.ok(p);
+      p.boost = 999;
+      sound.cues(b, false);
+    }, origin);
+    assert.equal(active.size, 1);
+    return cue;
+  }
+  for (const boss of [false, true]) {
+    u.boss = boss;
+    u.open = u.reserve = 100;
+    const weak = hit(1),
+      mid = hit(2),
+      strong = hit(5);
+    assert.ok(weak[1] > mid[1] && mid[1] > strong[1]);
+    assert.ok(Math.abs(strong[4]) > Math.abs(weak[4]));
+    assert.deepEqual(hit(5, 'sky'), weak);
+  }
+  u.open = u.reserve = 0;
+  assert.deepEqual(hit(1), hit(5));
+});
+test('reinforcements change the sweep without extra voices or arriving after a close hit', async () => {
+  const { sound, save, active, sources, play } = await mixer();
+  const b = new Battle(1, save, (k, v) => sound.battle(k, v, b));
+  for (const [origin, kind] of [
+    ['mage', 'chain'],
+    ['eagle', 'bounce'],
+    ['dwarf', 'blast'],
+  ]) {
+    let rate = Infinity;
+    for (const n of [1, 3, 7, 100]) {
+      b[origin] = n;
+      const [cue] = play(() => b.fire({ x: 0.11, y: 0.72, hp: 50 }, 1, kind, '#fff', origin, -0.1), origin);
+      assert.equal(active.size, 1);
+      assert.ok(cue[1] < rate);
+      rate = cue[1];
+      const shot = sources.at(-1);
+      assert.ok(shot.delay + (0.74 * cue[2]) / rate <= b.shots.at(-1).max + 1e-8);
+      assert.ok(shot.startPan < 0 && shot.pan > 0);
+    }
+  }
+});
