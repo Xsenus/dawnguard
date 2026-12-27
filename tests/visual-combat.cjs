@@ -183,6 +183,89 @@ async function main() {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     console.log('Six squad reactions, nine breaches, two ranged senders and 21 flank positions');
 
+    // Fix the hero pose and the scene, then test the event supplied by
+    // Combat.shoot. Compare the flash independently of projectile travel.
+    for (const reducedMotion of ['no-preference', 'reduce']) {
+      await page.emulateMedia({ reducedMotion });
+      const packet = await page.evaluate(async () => {
+        const { battle, pixels } = visual;
+        const b = await battle(10, 0, 0);
+        b.shots.length = 0;
+        b.spawnBoss();
+        b.boss.y = 0.41;
+        b.boss.attack = 1;
+        b.emit = (name, value) => Paint.fx(name, value, b, false);
+        const area = () => pixels(96, 555, 200, 187);
+        const images = new Set();
+        for (let rank = 0; rank < 4; rank++) {
+          b.previewTier = rank;
+          for (const volley of [0, 3]) {
+            b.volley = volley;
+            Paint.clear();
+            b.shoot();
+            b.shots.length = 0;
+            if (b.shotBoost !== (volley ? 2 : 1)) throw Error('Wrong bow multiplier');
+            Paint.paint(b, 0);
+            const frame = area();
+            Paint.paint(b, 0);
+            if (frame !== area()) throw Error('Paused bow flash changed');
+            images.add(frame);
+          }
+        }
+        const protections = new Set();
+        Paint.clear();
+        // These impacts occur on the very same frame. Even when the sparks
+        // coalesce, breaking through the second armour pool must be visible.
+        for (const [open, reserve] of [[1, 1], [0, 1], [0, 0]]) {
+          Object.assign(b.boss, { open, reserve });
+          Paint.fx('impact', { u: b.boss, p: { kind: 'bow', color: '#ffdf84' } }, b, false);
+          Paint.paint(b, 0);
+          const frame = pixels(88, 286, 220, 122);
+          protections.add(frame);
+          Paint.paint(b, 0);
+          if (pixels(88, 286, 220, 122) !== frame) throw Error('Paused barrier changed');
+        }
+        const markers = new Set();
+        b.target = -0.65;
+        for (const mode of [0, 1, 2]) {
+          b.threats = [{ x: b.target, radius: 0.21, max: 2, life: mode === 2 ? 1 : 1.8 }];
+          Paint.paint(b, 0, !!mode);
+          // Count non-transparent pixels introduced over the warning itself.
+          const withMark = pixels(49, 652, 44, 75);
+          Paint.paint(b, 0, false);
+          if (!!mode !== (withMark !== pixels(49, 652, 44, 75))) throw Error('Missing drag marker');
+          markers.add(withMark);
+        }
+        return [images.size, protections.size, markers.size];
+      });
+      assert.deepEqual(packet, [reducedMotion === 'reduce' ? 4 : 8, 3, 3]);
+    }
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.evaluate(async () => {
+      const { pixels, battle } = visual;
+      for (const count of [1, 12]) {
+        const b = await battle(1, 0, 0);
+        const [p] = b.shots;
+        b.shots = Array.from({ length: count }, (_, i) => ({ ...p, startX: i * 0.12 - 0.57 }));
+        b.status = 'won';
+        const crop = () => pixels(64, 86, 260, 440);
+        Paint.paint(b, 0);
+        const first = crop();
+        b.status = 'settled';
+        Paint.paint(b, 0.035);
+        const second = crop();
+        Paint.paint(b, 0);
+        if (second === first || second !== crop()) throw Error('Incorrect final shot movement');
+        Paint.paint(b, 0.45);
+        const end = crop();
+        if (end === second || b.shots.some((shot) => shot.life !== p.life)) throw Error('Frozen projectile');
+        b.shots = [];
+        Paint.paint(b, 0);
+        if (end !== crop()) throw Error('Stale projectile after combat');
+      }
+    });
+    console.log('Boosted volleys, simultaneous armour transitions, drag markers and finishing shots passed');
+
     const arsenal = await page.evaluate(async () => {
       const { pixels, battle, tracer } = visual;
       const heroes = new Set(),

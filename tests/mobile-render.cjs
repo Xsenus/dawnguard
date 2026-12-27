@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-const previous = execFileSync('git', ['show', 'd91dbb4:src/paint.js']);
+const previous = execFileSync('git', ['show', '903b880:src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -18,7 +18,7 @@ const server = createServer({ file: ':memory:', origin: '' });
   const reports = {};
   const menu = [];
   const errors = [];
-  console.log('Mobile Canvas 390 × 844, DPR 2, 1.32.1 (d91dbb4) and current');
+  console.log('Mobile Canvas 390 × 844, DPR 2, 1.32.2 (903b880) and current');
   for (const i of [0, 1, 1, 0, 0, 1]) {
     const p = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -82,11 +82,26 @@ const server = createServer({ file: ':memory:', origin: '' });
         'warnings',
         'hits-4',
         'hits-128',
+        'wounded',
+        'interrupt',
       ]) {
         Paint.clear();
         b.threats = [];
         if (kind === 'warnings') {
           for (let k = 0; k < 6; k++) b.warn((k - 2.5) * 0.29, 0.17, 1.3, 1, null);
+        }
+        if (kind === 'wounded') {
+          for (const [i, u] of b.units.entries()) u.hp = i + 1;
+        }
+        if (kind === 'interrupt') {
+          for (const u of b.units) u.hp = u.max;
+          b.spawnBoss();
+          b.boss.x = 0.13;
+          b.boss.y = 0.42;
+          b.boss.attack = 1;
+          b.light = 100;
+          b.warn(0.5, 0.17, 1.3, 1, b.boss);
+          if (!b.interruptWindow() || !b.canDawn()) throw Error('Missing interrupt sight');
         }
         const count = kind.startsWith('hits-') ? Number(kind.slice(5)) : 0;
         const hits = Array.from({ length: count }, (_, i) => {
@@ -107,7 +122,12 @@ const server = createServer({ file: ':memory:', origin: '' });
             length:
               kind === 'dense'
                 ? 84
-                : kind === 'idle' || kind === 'loot' || count || kind === 'warnings'
+                : kind === 'idle' ||
+                    kind === 'loot' ||
+                    count ||
+                    kind === 'warnings' ||
+                    kind === 'wounded' ||
+                    kind === 'interrupt'
                   ? 0
                   : 12,
           },
@@ -177,11 +197,16 @@ const server = createServer({ file: ':memory:', origin: '' });
       }),
     );
   console.log('Home embers, high and economy', menu);
-  assert.deepEqual(menu, [[88, 88], [43, 22]]);
+  assert.deepEqual(menu, [
+    [43, 22],
+    [43, 22],
+  ]);
   assert.deepEqual(errors, []);
   assert.ok(reports.dense.draws[1] <= reports.idle.draws[1] + 85);
   assert.ok(reports.chain.ops[1] <= reports.chain.ops[0], 'Retain batched charged spell tips');
-  assert.ok(reports.warnings.ops[1] <= reports.warnings.ops[0] - 16, 'Batch synchronized lanes and captions');
+  assert.ok(reports.warnings.ops[1] <= reports.warnings.ops[0], 'Batch synchronized lanes and captions');
+  assert.ok(reports.loot.draws[1] === reports.idle.draws[1] + 6, 'One sprite per pickup');
+  assert.ok(reports.interrupt.ops[1] <= reports.interrupt.ops[0] - 15, 'Cache both reticle states');
   assert.ok(reports['hits-128'].ops[1] <= reports['hits-128'].ops[0], 'Bound repeated impacts');
   await browser.close();
   server.close();
