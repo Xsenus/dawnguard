@@ -4273,3 +4273,42 @@ body.low #modal {
     line-height: 1.35;
   }
 }
+
+/* Match roster columns to the user's reading size and the actual space
+   inside the scrollable list, including any inset or scrollbar. */
+@media (max-width: 940px), (pointer: coarse) {
+  #paper .collection:is(.heroes, .weapons):not(.latest) {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 5.55rem), 1fr));
+  }
+  #paper .collection:is(.heroes, .weapons, .runes) button b {
+    font-size: max(.8125rem, 13px);
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  #paper .collection:is(.heroes, .weapons, .runes) button small,
+  #paper .heart-list button small {
+    font-size: max(.75rem, 12px);
+    text-wrap: balance;
+  }
+  #paper :is(.guidetext, .lessons) p,
+  #paper:has(.heroes, .weapons, .runes) .details p {
+    font-size: max(.9375rem, 15px);
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+  #paper .details .compare {
+    font-size: max(.875rem, 14px);
+    text-wrap: balance;
+  }
+  #paper .enchant {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  #paper .enchant .action {
+    flex: 1 1 5.55rem;
+    font-size: max(.8125rem, 13px);
+  }
+  #paper .filter-kit button {
+    font-size: max(.8125rem, 13px);
+  }
+}

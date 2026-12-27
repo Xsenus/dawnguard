@@ -352,6 +352,22 @@ async function audit(browser, origin, width, height, errors) {
         await view('board', 'leaderboard', '.sort .selected');
       }
       if (act === 'forge') await view('treasury');
+      if (checkText && act === 'weapons') {
+        const list = page.locator('#paper .collection.weapons');
+        const columns = () =>
+          list.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+        const original = await columns();
+        await session.send('Page.setFontSizes', { fontSizes: { standard: 22 } });
+        const enlarged = await columns();
+        assert.ok(enlarged >= 2 && enlarged <= original, label + ' unexpected column count ' + enlarged);
+        const last = list.locator('button').last();
+        await last.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await inView('#paper .collection.weapons button:last-child');
+        const size = await last.locator('b').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+        assert.ok(size >= 17, label + ' equipment name ignored the browser font setting');
+        await capture('weapons-large');
+        await session.send('Page.setFontSizes', { fontSizes: { standard: 16 } });
+      }
       if (act === 'heroes' || act === 'weapons') {
         await press(page.locator('.collection button').last());
         await capture(act + '-last');
