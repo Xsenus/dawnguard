@@ -4312,3 +4312,109 @@ body.low #modal {
     font-size: max(.8125rem, 13px);
   }
 }
+
+/* Keep the campaign controls next to the selected part of a 100-battle map.
+   Use the panel width after insets and leave space for five-digit levels. */
+@media (max-width: 940px), (pointer: coarse) {
+  #paper[data-screen='map'] {
+    container: campaign / inline-size;
+    padding-bottom: 12px;
+  }
+  #paper .mapgrid {
+    position: relative;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    max-height: clamp(110px, 42vh, 500px);
+    max-height: clamp(110px, 100dvh - var(--safe-top) - var(--safe-bottom) - 388px, 500px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 5px 3px;
+    scroll-padding: 5px;
+    border-block: 1px solid #aa925459;
+    background: #05131b55;
+    gap: 4px;
+  }
+  #paper .mapgrid button {
+    font-size: max(.875rem, 14px);
+    white-space: nowrap;
+    line-height: 1.2;
+  }
+  #paper .mapgrid button small {
+    font-size: max(.75rem, 12px);
+    letter-spacing: 0;
+  }
+  #paper .maphead {
+    margin-bottom: 0;
+  }
+  #paper .maphead + p,
+  #paper .mapgrid + p,
+  #paper .maphead .hint {
+    text-wrap: pretty;
+    font-size: max(.875rem, 14px);
+    line-height: 1.36;
+    margin: 8px 0;
+  }
+  #paper[data-screen='map'] .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 8px;
+  }
+  #paper[data-screen='map'] .actions button {
+    min-width: 0;
+    font-size: max(.875rem, 14px);
+    padding: 5px;
+    text-wrap: balance;
+  }
+}
+@container campaign (width < 16.25rem) {
+  #paper .mapgrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container campaign (width < 13rem) {
+  #paper .mapgrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container campaign (width >= 32.5rem) {
+  #paper .mapgrid {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+}
+@media (max-height: 550px) and (min-width: 460px) and (orientation: landscape) {
+  #paper[data-screen='map'] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
+    align-items: start;
+  }
+  #paper[data-screen='map'] :is(.close, #modalTitle) {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  #paper[data-screen='map'] .close {
+    justify-self: end;
+    margin: 0;
+  }
+  #paper .mapgrid {
+    /* Keep multiples of five aligned on the right where they fit. */
+    grid-area: 2 / 1 / 6;
+    grid-template-columns: repeat(auto-fit, minmax(max(44px, 2.92rem, 17%), 1fr));
+    margin-top: 12px;
+    max-height: max(105px, 100dvh - max(10px, var(--safe-top)) - max(10px, var(--safe-bottom)) - 86px);
+    position: sticky;
+    top: 72px;
+  }
+  #paper .maphead {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
+  #paper .maphead > div {
+    display: contents;
+  }
+  #paper .maphead select {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  #paper .maphead + p {
+    margin-bottom: 0;
+  }
+}

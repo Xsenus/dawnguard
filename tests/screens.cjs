@@ -18,7 +18,7 @@ function layout(insets) {
   const measure = (el) => {
     // A scrollable collection clips rows outside its own window, including rows
     // whose unscrolled coordinates would put them behind the action buttons.
-    if (el.parentElement.matches('.collection')) {
+    if (el.parentElement.matches('.collection, .mapgrid')) {
       const row = el.getBoundingClientRect();
       const clip = el.parentElement.getBoundingClientRect();
       return {
@@ -53,7 +53,7 @@ function layout(insets) {
     rect.right > innerWidth - insets.right + 1 ||
     rect.bottom > innerHeight - insets.bottom + 1;
   if (root === paper && outside(box)) issues.add(name(root) + ' leaves safe area');
-  for (const list of items('.collection')) {
+  for (const list of items('.collection, .mapgrid')) {
     if (list.scrollWidth > list.clientWidth + 1) issues.add(name(list) + ' horizontal scroll');
   }
   if (box.left < -1 || box.right > innerWidth + 1 || box.top < -1 || box.bottom > innerHeight + 1)
@@ -174,7 +174,9 @@ async function audit(browser, origin, width, height, errors) {
   page.setDefaultTimeout(15000);
   const insets = { left: 0, right: 0, top: 0, bottom: 0 };
   const checkText = ['320x568', '360x640', '812x375', '768x1024'].includes(label);
-  const session = checkText || safeAreas[label] ? await page.context().newCDPSession(page) : null;
+  const checkSwipe = label === '640x240';
+  const session =
+    checkText || checkSwipe || safeAreas[label] ? await page.context().newCDPSession(page) : null;
   if (safeAreas[label]) {
     Object.assign(insets, safeAreas[label]);
     await session.send('Emulation.setSafeAreaInsetsOverride', { insets });
@@ -345,6 +347,31 @@ async function audit(browser, origin, width, height, errors) {
         await inView('#paper [data-act="start"]');
         await view('pickLevel', 'selected-level', null, 1);
         await inView('#paper [data-act="start"]');
+        if (checkText || checkSwipe) await inView('.mapgrid [aria-current="true"]');
+        if (checkSwipe) {
+          // A short landscape phone has two scroll axes running side by side.
+          // Swipe up in the grid, then down on the right to reveal chapter navigation.
+          const grid = await page.locator('.mapgrid').boundingBox();
+          const swipe = async (x, y, distance) => {
+            const touch = (type, dy) =>
+              session.send('Input.dispatchTouchEvent', {
+                type,
+                touchPoints: type === 'touchEnd' ? [] : [{ x, y: y + dy }],
+              });
+            await touch('touchStart', 0);
+            for (let i = 1; i <= 5; i++) await touch('touchMove', (distance * i) / 5);
+            await touch('touchEnd', 0);
+          };
+          await swipe(grid.x + grid.width / 2, grid.y + grid.height - 15, -90);
+          await page.waitForFunction(() => document.querySelector('.mapgrid').scrollTop > 30);
+          await swipe(width * 0.75, grid.y + 10, 112);
+          await page.waitForFunction(() => document.querySelector('#paper').scrollTop < 50);
+          await inView('[data-act=nextChapter]');
+          await click('nextChapter');
+          assert.equal(await page.inputValue('#regionJump'), '1');
+          await click('prev');
+          assert.equal(await page.inputValue('#regionJump'), '0');
+        }
       }
       if (act === 'ranks') {
         await press(page.locator('#paper summary'));
@@ -566,6 +593,25 @@ async function audit(browser, origin, width, height, errors) {
       await click('close');
     }
     await view('map', 'late-map');
+    if (checkText || checkSwipe) {
+      const current = '.mapgrid [aria-current="true"]';
+      await inView(current);
+      assert.equal(await page.getAttribute(current, 'data-id'), String(World.limit));
+      const grid = page.locator('.mapgrid');
+      const top = await grid.evaluate((el) => el.scrollTop);
+      await click('pickLevel', World.limit - 1);
+      assert.equal(await page.getAttribute(current, 'data-id'), String(World.limit - 1));
+      assert.equal(await grid.evaluate((el) => el.scrollTop), top, label + ' lost map position');
+      await inView(current);
+      if (checkText) {
+        await session.send('Page.setFontSizes', { fontSizes: { standard: 22 } });
+        await click('front');
+        await inView(current);
+        await inView('#paper [data-act=start]');
+        await capture('late-map-large');
+        await session.send('Page.setFontSizes', { fontSizes: { standard: 16 } });
+      } else await click('front');
+    }
     await click('close');
     await click('start');
     await wait('#arena:not([hidden])');
