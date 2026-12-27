@@ -1,0 +1,30 @@
+'use strict';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const World = require('../src/world.js');
+const Battle = require('../src/battle.js');
+
+test('volley strength travels with each shot and pooled shots reset after a weapon gate', () => {
+  const b = new Battle(10, { ...World.fresh(), next: 10 });
+  b.spawnBoss();
+  b.boss.y = 0.41;
+  b.followers = 0;
+  b.volley = 3;
+  b.shoot();
+  const first = b.shots[0];
+  assert.equal(first.boost, 2);
+  b.shoot();
+  assert.equal(b.shots.at(-1).boost, 1);
+  assert.equal(first.boost, 2);
+  b.collect({ kind: 'weapon', v: 5 });
+  assert.equal(b.weapon, 5);
+  assert.equal(first.kind, 'bow');
+  assert.equal(first.boost, 2);
+  b.advanceShots(1);
+  assert.equal(b.shots.length, 0);
+  assert.ok(b.spent.includes(first));
+  b.shotBoost = 5;
+  for (const origin of ['mage', 'sky']) b.fire(b.boss, 2, 'ice', '#84ebff', origin);
+  assert.ok(b.shots.includes(first));
+  for (const p of b.shots) assert.equal(p.boost, 1);
+});

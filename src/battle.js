@@ -2547,6 +2547,9 @@ const Battle = (({
       shot.shrapnel = kind === 'cannon' && this.volley % 3 === 0;
       shot.color = color;
       shot.origin = origin;
+      // Pooled projectiles outlive the firing animation and weapon changes.
+      // Do not leak a previous hero's charge into a companion or sky shot.
+      shot.boost = origin === 'hero' ? this.shotBoost || 1 : 1;
       shot.life = shot.max = duration;
       u.incoming = (u.incoming || 0) + d;
       this.shots.push(shot);
@@ -2854,6 +2857,9 @@ const Battle = (({
         (fury ? 1.65 : 1) *
         (this.rage > 0 ? 1.55 : 1) *
         (k === 'bow' && this.volley % 4 === 3 ? 2 : 1);
+      // Presentation follows the outgoing volley, before target-specific
+      // bonuses. Never feed this derived multiplier back into combat.
+      this.shotBoost = damage / (strength * weaponScale);
       this.charge();
       this.volley++;
       for (let j = 0; j < total; j++) {
@@ -2875,9 +2881,6 @@ const Battle = (({
           s * 0.52,
         );
       }
-      // Presentation follows the outgoing volley, before target-specific
-      // bonuses. Never feed this derived multiplier back into combat.
-      this.shotBoost = damage / (strength * weaponScale);
       this.emit('shot', k);
       this.shot +=
         1 /
