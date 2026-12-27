@@ -84,6 +84,8 @@ const server = createServer({ file: ':memory:', origin: '' });
         'warnings',
         'hits-4',
         'hits-128',
+        'mortar',
+        'cannon',
         'wounded',
         'interrupt',
       ]) {
@@ -118,11 +120,13 @@ const server = createServer({ file: ':memory:', origin: '' });
                 kind,
               }))
             : [];
-        b.weapon = kind === 'chain' ? 5 : kind.startsWith('bow') ? 0 : 14;
+        const artillery = kind === 'mortar' || kind === 'cannon';
+        b.weapon = artillery ? (kind === 'mortar' ? 18 : 28) :
+          kind === 'chain' ? 5 : kind.startsWith('bow') ? 0 : 14;
         b.shots = Array.from(
           {
             length:
-              (kind === 'dense' || kind === 'bow-dense')
+              (artillery || kind === 'dense' || kind === 'bow-dense')
                 ? 84
                 : kind === 'idle' ||
                     kind === 'loot' ||
@@ -134,7 +138,7 @@ const server = createServer({ file: ':memory:', origin: '' });
                   : 12,
           },
           (_, i) => ({
-            life: (kind === 'dense' || kind === 'bow-dense') ? ((i % 7) + 1) * 0.074 : 0.49,
+            life: (artillery || kind === 'dense' || kind === 'bow-dense') ? ((i % 7) + 1) * 0.074 : 0.49,
             max: 1,
             startX: ((i % 12) - 5.5) * 0.05,
             startY: 0.8,
@@ -211,6 +215,10 @@ const server = createServer({ file: ':memory:', origin: '' });
   assert.ok(reports.loot.draws[1] === reports.idle.draws[1] + 6, 'One sprite per pickup');
   assert.equal(reports.wounded.ops[1] - reports.idle.ops[1], 88, 'Two pixel-aligned fills per injured foe');
   assert.equal(reports.wounded.ops[0] - reports.idle.ops[0], 88, 'Two fills per foe in 1.32.4');
+  for (const name of ['mortar', 'cannon']) {
+    const [before, now] = reports[name].ops;
+    assert.equal(before - now, 168, 'Combine casing, glow and fuse for all 84 ' + name + ' shots');
+  }
   assert.ok(reports.interrupt.ops[1] <= reports.interrupt.ops[0], 'Reuse both reticle states');
   for (const name of ['bow', 'bow-boost', 'bow-dense']) {
     const [before, now] = reports[name].ops;

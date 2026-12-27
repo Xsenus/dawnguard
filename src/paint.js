@@ -2877,6 +2877,54 @@ const Paint = (() => {
     spellTips.set(key, lastTip);
     return art;
   }
+  // Cannonballs and mortar shells used to share two circles over an additive glow.
+  // Bake the light, casing and rank into one tip. Rotate the trail and
+  // keep the glowing fuse on the trailing side of the shot.
+  const shells = [];
+  function shellTip(kind, tier) {
+    const cannon = kind === 'cannon';
+    const id = (cannon ? 4 : 0) + tier;
+    if (shells[id]) return shells[id];
+    const art = document.createElement('canvas');
+    art.width = art.height = 80;
+    const q = art.getContext('2d');
+    q.drawImage(haloTexture(cannon ? '#ff6732' : '#faae35'), 0, 0, 80, 80);
+    q.translate(40, 40);
+    q.fillStyle = '#451828';
+    q.lineJoin = 'round';
+    q.lineWidth = 2.8;
+    q.strokeStyle = cannon ? '#ffcc73' : '#ffe19f';
+    q.beginPath();
+    if (cannon) q.arc(0, 0, 11, 0, Math.PI * 2);
+    else {
+      q.moveTo(-14, 0);
+      q.lineTo(-5, -10);
+      q.lineTo(10, -9);
+      q.lineTo(10, 9);
+      q.lineTo(-5, 10);
+      q.closePath();
+    }
+    q.fill();
+    q.stroke();
+    q.fillStyle = '#fff6cb';
+    if (cannon) {
+      q.beginPath();
+      q.arc(-3, -3, 4, 0, Math.PI * 2);
+      q.fill();
+    } else q.fillRect(-3, -8, 4, 16);
+    for (let side = -1; side <= 1; side += 2) {
+      q.fillStyle = '#ff992d';
+      q.beginPath();
+      q.moveTo(6, side * 8);
+      q.lineTo(21 + tier * 4, side * (11 + tier * 2));
+      q.lineTo(12, side * 2);
+      q.fill();
+      q.fillStyle = '#fff6ce';
+      for (let i = 0; i < tier; i++) q.fillRect(6 + i * 7, side * (14 + i * 3) - 2, 4, 4);
+    }
+    shells[id] = art;
+    return art;
+  }
   function projectile(p, time, x, y, dx, dy, dense, tier) {
     const size = unit * 0.44;
     const special = specials[p.kind];
@@ -2936,9 +2984,12 @@ const Paint = (() => {
       light(0, 0, size * 0.65, p.color, 0.66);
       c.restore();
     } else if (p.kind === 'mortar' || p.kind === 'cannon') {
-      light(x, y, size * 0.8, '#ff6c26');
-      oval(x, y, size * 0.21, size * 0.21, '#441e16');
-      oval(x + 2, y - 2, size * 0.12, size * 0.12, '#ffc177');
+      const r = Math.max(10, size * (0.8 + tier * 0.045));
+      c.save();
+      c.translate(x, y);
+      c.rotate(Math.atan2(dy, dx));
+      c.drawImage(shellTip(p.kind, tier), -r, -r, r * 2, r * 2);
+      c.restore();
     } else if (p.kind === 'thorn') {
       c.save();
       c.translate(x, y);

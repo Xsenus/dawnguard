@@ -333,6 +333,15 @@ async function main() {
         Paint.paint(b, 0);
         emblems.add(pixels(50, 350, 290, 135));
       }
+      const shells = new Set();
+      for (const kind of ['mortar', 'cannon']) {
+        for (const p of b.shots) p.kind = kind;
+        for (let tier = 0; tier < 4; tier++) {
+          b.previewTier = tier;
+          Paint.paint(b, 0);
+          shells.add(pixels(50, 350, 290, 135));
+        }
+      }
       b.shots = [];
       for (const source of [null, { boss: true }, { type: 2 }, { type: 3 }]) {
         if (source) Object.assign(source, { x: 0, y: 0 });
@@ -343,10 +352,10 @@ async function main() {
         Paint.paint(b, 0);
         if (pixels() !== frame) throw Error('Paused warning changed');
       }
-      return [ranks.size, emblems.size, warnings.size];
+      return [ranks.size, emblems.size, warnings.size, shells.size];
     });
-    assert.deepEqual(cues, [4, 5, 4]);
-    console.log('Dense volley ranks, spell heads and warning sources', cues);
+    assert.deepEqual(cues, [4, 5, 4, 8]);
+    console.log('Dense volley ranks, spell heads, warning sources and artillery', cues);
 
     // Exclude the launch flare and the impact mark. The in-flight sprite
     // must remember the original boost when the next volley has already fired.
