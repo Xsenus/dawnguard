@@ -396,7 +396,7 @@ test('weapon effects, vulnerable targets and armour change one contact in place'
   ];
   assert.equal(new Set(surfaces.map((v) => hit(0, v))).size, surfaces.length);
   const normal = cue('shot', 'bow');
-  b.volley = 4;
+  b.shotBoost = 2;
   assert.notEqual(cue('shot', 'bow'), normal);
 });
 test('paired gates, drops, weapon gates and the hundredfold multiplier have separate feedback', async () => {
@@ -640,4 +640,36 @@ test('each relic recalls its regional lord and each seal and banner has an inspe
     }
     assert.equal(ranks.size, row[3]);
   }
+});
+test('boss armour, rage, interruption and dodging track the observed combat state', async () => {
+  const { sound, play, active, sources } = await mixer();
+  const b = new Battle(100, World.fresh(), (k, v) => sound.battle(k, v, b));
+  b.spawnBoss();
+  const u = b.boss;
+  b.x = 0.56;
+  u.x = -0.69;
+  const fire = () => {
+    const [voice] = play(() => b.strike({ u, kind: 'bow', origin: 'hero', d: 1 }), 'strike');
+    assert.equal(active.size, 1);
+    return String(voice);
+  };
+  const phases = new Set([fire()]);
+  u.open = 0;
+  phases.add(fire());
+  u.reserve = 0;
+  phases.add(fire());
+  u.hp = 0.47 * u.max;
+  phases.add(fire());
+  assert.equal(phases.size, 4);
+  b.dawnX = u.x;
+  b.warn(0.6, 0.2, 0.9, 10, u);
+  play(() => b.interruptBoss(), 'interrupt');
+  assert.equal(active.size, 2);
+  assert.ok(sources.at(-2).pan < 0);
+  assert.ok(sources.at(-1).startPan < 0 && sources.at(-1).pan > 0);
+  b.moving = 1;
+  b.warn(0.31, 0.2, 1, 7, null);
+  play(() => b.resolveThreats(1), 'near miss');
+  assert.equal(b.dodges, 1);
+  assert.ok(sources.at(-2).startPan < sources.at(-2).pan);
 });

@@ -54,6 +54,45 @@ async function main() {
         ])
           for (const id of items.keys())
             samples.push({ name: action + '-' + id, fire: () => sound.ui(action, id) });
+        for (const [action, items] of [
+          ['relic', World.relics],
+          ['inspectSeal', World.engravings],
+          ['engraving', World.engravings],
+          ['inspectBanner', World.bannerGoals],
+          ['setBanner', World.bannerGoals],
+        ]) {
+          for (const id of items.keys())
+            samples.push({ name: action + '-' + id, fire: () => sound.ui(action, id) });
+        }
+        for (const [id, row] of World.upgrades.entries()) {
+          for (const rank of [1, row[3]])
+            samples.push({
+              name: 'buy-' + id + '-' + rank,
+              fire: () => {
+                save.levels[id] = rank;
+                sound.ui('buy', id);
+                save.levels[id] = 0;
+              },
+            });
+        }
+        for (const shotBoost of [1, 1.4, 2, 3, 4, 5, 16]) {
+          samples.push({
+            name: 'power-' + shotBoost,
+            fire: () => sound.battle('shot', 'starwheel', { ...b, shotBoost }),
+          });
+        }
+        for (const [hp, open, reserve] of [
+          [100, 1, 1],
+          [90, 0, 1],
+          [70, 0, 0],
+          [47, 0, 0],
+        ]) {
+          const u = { boss: true, x: 0, max: 100, hp, open, reserve };
+          samples.push({
+            name: 'armour-' + hp,
+            fire: () => sound.battle('impact', { u, p: { kind: 'bow' } }, b),
+          });
+        }
         for (const origin of ['mage', 'eagle', 'echo', 'dwarf', 'turret']) {
           const shots = [{ startX: -0.9, u: { x: 0.9 } }];
           samples.push({ name: 'ally-' + origin, fire: () => sound.battle('ally', origin, { ...b, shots }) });
@@ -206,6 +245,11 @@ async function main() {
     const [muted, left, right] = results.splice(-3);
     assert.equal(muted.peak, 0);
     assert.ok(left.l > left.r * 2 && right.r > right.l * 2);
+    for (const prefix of ['relic-', 'inspectSeal-', 'engraving-', 'power-', 'armour-']) {
+      const voices = results.filter(({ name }) => name.startsWith(prefix));
+      assert.ok(voices.length > 1);
+      assert.equal(new Set(voices.map(({ l }) => l)).size, voices.length, prefix);
+    }
     const handLeft = results.find((s) => s.name === 'hand-1');
     const handRight = results.find((s) => s.name === 'hand-0');
     assert.ok(handLeft.l > handLeft.r * 2 && handRight.r > handRight.l * 2);

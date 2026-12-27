@@ -760,11 +760,14 @@ const Sound = (() => {
     if (!test && (voices.size >= 16 || ctx.currentTime - (recent.get('shot') ?? -10) < interval)) return;
     const t = tier(b),
       bend = contacts[World.material(key)][3],
-      charged = (key === 'bow' || b.rune === 2) && b.volley % 4 === 0,
-      rate = weight(b, t) * (test ? 1 : inflection('shot')) * (charged ? 0.88 : 1);
+      // Combat has resolved the weapon's condition, counters, runes and
+      // active spells. Saturate the effect so stacked bonuses stay audible.
+      boost = Math.max(1, b.shotBoost || 1),
+      charge = 1 - 1 / boost,
+      rate = weight(b, t) * (test ? 1 : inflection('shot')) * (1 - 0.24 * charge);
     const played = play(
       key,
-      gain * (test ? 1.65 : charged ? 1.14 : 1),
+      gain * (test ? 1.65 : 1 + 0.22 * charge),
       b.x,
       interval,
       test ? 'test' : 'shot',
@@ -773,7 +776,7 @@ const Sound = (() => {
       test,
       (heavy ? 0.48 : 0.31) + t * 0.065,
       0,
-      bend * (1 + t * 0.23) * (charged ? 1.45 : 1),
+      bend * (1 + t * 0.23) * (1 + 0.9 * charge),
     );
     if (!test && played) advance('shot');
     return played;
@@ -801,13 +804,17 @@ const Sound = (() => {
     const pitch = clips[key === 'foxfire' ? 'flame' : key]?.[2] ?? 1;
     const [sound, gain, rate, bend] = contacts[test ? material : hitMaterial(p, material)];
     const t = tier(b),
-      armour = u.type === 1 && !penetrating.has(key),
-      targetPitch = u.boss ? bossRate(b.level) * 0.82 : (troops[u.type]?.[3] ?? 1),
+      // A boss absorbs overflow once the open damage budget is gone.
+      // Let the player hear the difference from a full-strength impact.
+      defended = u.boss && u.hp > 0 && u.open <= 0,
+      blocked = defended && u.reserve <= 0,
+      armour = defended || (u.type === 1 && !penetrating.has(key)),
+      targetPitch = u.boss ? bossRate(b.level) * (enraged(u) ? 0.72 : 0.82) : (troops[u.type]?.[3] ?? 1),
       speed = rate * (0.65 + pitch * 0.35) * weight(b, t) * targetPitch,
       killed = u.hp <= 0;
     const played = play(
-      armour ? 'forge' : sound,
-      (armour ? 0.14 : gain) * (test ? 1.65 : killed ? 0.74 : 1),
+      blocked ? 'rock' : armour ? 'forge' : sound,
+      (blocked ? 0.1 : armour ? 0.14 : gain) * (test ? 1.65 : killed ? 0.74 : 1),
       u.x,
       test ? 0 : impactInterval,
       test ? 'testTail' : 'impact',
@@ -816,7 +823,7 @@ const Sound = (() => {
       test,
       (killed ? 0.12 : 0.15) + 0.04 * t,
       test ? 0.235 : 0,
-      armour ? -48 : -Math.abs(bend) * (0.7 + 0.17 * t),
+      blocked ? -182 : armour ? -48 : -Math.abs(bend) * (0.7 + 0.17 * t),
     );
     if (!test && played) advance('impact');
   }
@@ -999,6 +1006,9 @@ const Sound = (() => {
     if (level.tier === 1) return guards[level.n % 3];
     if (level.tier === 2) return chiefs[level.bossSprite - 12];
     return regionCue(level.chapter);
+  }
+  function enraged(boss) {
+    return boss.hp < boss.max * 0.48;
   }
   function bossRate(level) {
     // Differentiate the three ranks even when two chapters share a portrait.
@@ -1252,8 +1262,8 @@ const Sound = (() => {
         play('daystar', 0.22, v, 0.68, 'dawnlight', 1.54);
         break;
       case 'interrupt':
-        play('break', 0.46, x, 0.42, 'interrupt', 0.79);
-        play('halo', 0.33, x, 0.42, 'chime', 1.33);
+        play('break', 0.41, v.x, 0.42, 'interrupt', bossRate(b.level), 'fx', true, 0.64, 0, -250);
+        play('halo', 0.29, v.x, 0.42, 'shatter', 1.33, 'fx', false, 0.36, 0.08, 180, x);
         break;
       case 'crystal':
         play('halo', 0.22, v, 0.32, 'crystal', 1.4);
@@ -1308,7 +1318,7 @@ const Sound = (() => {
         play('tempest', 0.23, v.x, 0.45, 'bolt', 1.08);
         break;
       case 'dodge':
-        play('equip', 0.3, x, 0.75, 'counter', 1.45);
+        play('equip', 0.3, v.x, 0.75, 'counter', 1.45, 'fx', false, 0.27, 0, 144, x);
         break;
       case 'rune':
         play(runes[v], v === 5 ? 0.3 : 0.17, x, 0.48, 'rune', 1.4, 'fx', v === 5, 0.46);
@@ -1391,11 +1401,11 @@ const Sound = (() => {
           const rate = boss ? bossRate(b.level) : archer ? 1.37 : a.source ? 1.1 : 0.94;
           // The boss shortens its recovery time below 48% HP. A rising cue
           // warns of that transition using the same single warning source.
-          const enraged = boss && a.source.hp < a.source.max * 0.48;
+          const angry = boss && enraged(a.source);
           // Only the caster's wind-up moves. Keep boss and terrain warnings
           // stationary on the unsafe lane, never on a distant boss sprite.
           const caster = !boss && a.source;
-          const windup = caster ? (archer ? -155 : 221) : enraged ? 340 : 0;
+          const windup = caster ? (archer ? -155 : 221) : angry ? 340 : 0;
           play('warning', 0.16, caster?.x ?? a.x, 0.53, 'danger', rate, 'fx', true, 0.51, 0, windup, a.x);
         }
         break;
@@ -1406,7 +1416,7 @@ const Sound = (() => {
         let key, speed;
         if (boss) {
           key = bossCue(b.level);
-          speed = 1.18 * bossRate(b.level);
+          speed = (enraged(v.source) ? 0.99 : 1.18) * bossRate(b.level);
         } else if (v.source) {
           key = archer ? 'pierce' : 'rift';
           speed = archer ? 1.31 : 0.92;
