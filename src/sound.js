@@ -1094,7 +1094,16 @@ const Sound = (() => {
     // run keeps its latches, a new practice battle gets its own set.
     let marks = reminders.get(b);
     if (!marks) {
-      marks = { drum: -1, tide: -1, parry: null, target: false, next: 0 };
+      marks = {
+        drum: -1,
+        tide: -1,
+        parry: null,
+        target: false,
+        next: 0,
+        beacon: null,
+        ship: -1,
+        fieldNext: 0,
+      };
       reminders.set(b, marks);
     }
     let urgent = false,
@@ -1129,10 +1138,30 @@ const Sound = (() => {
         marks.next = b.time + 0.28;
     } else if (!urgent && b.drumLife > 0 && b.inTime() && marks.drum !== b.gateIndex) {
       marks.drum = b.gateIndex;
+      marks.fieldNext = b.time + 0.3;
       play('impact', 0.29, 0, 0, 'drumNow', 1.35, 'fx', true, 0.18, 0, 110);
     } else if (!urgent && b.tideLife > 0.15 && b.fullTide() && marks.tide !== b.gateIndex) {
       marks.tide = b.gateIndex;
+      marks.fieldNext = b.time + 0.35;
       play('tide', 0.26, 0, 0, 'tideNow', 1.42, 'fx', true, 0.32, 0, 234);
+    } else if (!urgent && b.time >= marks.fieldNext) {
+      // Only announce actionable windows. Flight numbers are scheduled in
+      // game time. A second crossing during the same sortie stays silent.
+      // An incoming warning can still pre-empt either hint on the next tick.
+      if (
+        b.airLife > 0.18 &&
+        b.boss?.hp > 0 &&
+        marks.ship !== b.nextFlight &&
+        Math.abs(b.airX - b.boss.x) <= b.airRadius
+      ) {
+        marks.ship = b.nextFlight;
+        marks.fieldNext = b.time + 0.38;
+        play('moorhook', 0.27, b.airX, 0, 'shipNow', 1.86, 'fx', true, 0.23, 0, 298, b.boss.x);
+      } else if (b.beacon && marks.beacon !== b.beacon && b.beacon.life <= 2.4 && b.beacon.life >= 0.4) {
+        marks.beacon = b.beacon;
+        marks.fieldNext = b.time + 0.35;
+        play('bell', 0.21, b.beacon.x, 0, 'beaconNow', 0.89, 'fx', true, 0.27, 0, 221);
+      }
     }
   }
   // The six final sets of heroes each have four signature weapons.
@@ -1204,24 +1233,54 @@ const Sound = (() => {
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
         break;
       case 'arrival':
-        play('halo', 0.31, b.airX ?? x, 0.1, 'arrival', 1.25);
-        break;
-      case 'airStrike':
-        play('airgun', 0.48, b.airX ?? x, 0.18, 'ship', 0.62);
         play(
-          'trident',
+          'halo',
+          0.31,
+          b.airX ?? x,
+          0.1,
+          'arrival',
+          1.25,
+          'fx',
+          true,
+          0.34,
+          0,
+          166,
+          (b.airX ?? x) + (b.airDirection || 0) * 0.1,
+        );
+        break;
+      case 'airStrike': {
+        // Use the event's hit count even if the ship has already left the
+        // field. The command carries its result when the tail is culled.
+        const hits = Number.isFinite(v) ? v : b.airHits || 0;
+        const weight = Math.min(10, hits);
+        play(
+          'airgun',
+          0.43,
+          b.airX ?? x,
+          0.18,
+          'ship',
+          hits ? 0.72 - weight * 0.018 : 0.92,
+          'fx',
+          true,
+          0.66,
+          0,
+          hits ? -96 - 11 * weight : 85,
+        );
+        play(
+          hits ? 'trident' : 'rift',
           0.33,
           b.airX ?? x,
           0.13,
           'skyFire',
-          1.07 - Math.min(10, b.airHits || 0) * 0.032,
+          1.07 - weight * 0.032,
           'fx',
           false,
           0.52,
           0.055,
-          -168,
+          hits ? -168 : 192,
         );
         break;
+      }
       case 'cargo':
         play(
           'moorhook',
@@ -1231,10 +1290,11 @@ const Sound = (() => {
           'cargo',
           1.45 - (Number.isFinite(v) ? v * 0.045 : 0),
           'fx',
-          false,
+          true,
           0.48,
           0,
           -115,
+          b.airDirection ? x : (b.airX ?? x),
         );
         break;
 
@@ -1505,10 +1565,25 @@ const Sound = (() => {
         play('eagle', 0.45, x, 0.95, 'firebird', 0.84);
         break;
       case 'signal':
-        play('tick', 0.17, v, 1, 'signal', 0.75);
+        // The lower bell previews the next reward, the stronger call
+        // follows only when the hero actually crossed the collection lane.
+        play('bell', 0.19, v, 1, 'signal', b.beacons % 2 ? 0.77 : 0.62, 'fx', true, 0.31, 0, -138);
         break;
       case 'beacon':
-        play(v % 2 ? 'eagle' : 'chain', 0.23, b.beacon?.x ?? x, 1, 'beacon', 1.22, 'fx', false, 0.48, 0, 124);
+        play(
+          v % 2 ? 'eagle' : 'chain',
+          0.25,
+          b.beacon?.x ?? x,
+          1,
+          'beacon',
+          1.22,
+          'fx',
+          true,
+          0.48,
+          0,
+          124,
+          x,
+        );
         break;
       case 'thunder':
         play('chain', 0.31, x, 0.24, 'thunder', 0.72);

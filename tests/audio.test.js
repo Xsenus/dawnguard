@@ -1072,3 +1072,99 @@ test('reinforcements change the sweep without extra voices or arriving after a c
     }
   }
 });
+test('signal, collection window and alternating rewards track real edges, threats and pause', async () => {
+  const { sound, save, sources, clock } = await mixer();
+  const b = new Battle(24, save, (k, v) => sound.battle(k, v, b));
+  const signals = [],
+    rewards = [];
+  for (const [index, side] of [-1, 1].entries()) {
+    const n = sources.length;
+    b.x = 0;
+    b.signal(0.94);
+    sound.cues(b, true);
+    assert.equal(sources.length, n + 1);
+    signals.push(String(sources.at(-1).signature));
+    assert.equal(sources.at(-1).pan, side * 0.73 * 0.62);
+    b.signal(0.08);
+    sound.cues(b, false);
+    b.warn(-side * 0.65, 0.1, 1, 1, null);
+    sound.cues(b, true);
+    assert.equal(sources.length, n + 1);
+    b.threats.length = 0;
+    sound.cues(b, true);
+    assert.equal(sources.length, n + 2);
+    assert.equal(sources.at(-1).pan, side * 0.73 * 0.62);
+    sound.update(save, 'pause');
+    sound.update(save, 'army');
+    b.time += 1;
+    sound.cues(b, true);
+    assert.equal(sources.length, n + 2);
+    b.x = side * 0.6;
+    b.signal(0.2);
+    sound.cues(b, true);
+    assert.equal(b.beacon, null);
+    assert.equal(sources.length, n + 3);
+    const prize = sources.at(-1);
+    assert.equal(prize.startPan, side * 0.73 * 0.62);
+    assert.equal(prize.pan, b.x * 0.62);
+    rewards.push(String(prize.signature));
+    clock.currentTime += 11;
+    b.time += 11;
+  }
+  assert.notEqual(signals[0], signals[1]);
+  assert.notEqual(rewards[0], rewards[1]);
+  // Moving to the edge during telegraph grants the reward immediately.
+  b.x = -0.73;
+  b.signal(1.05);
+  sound.cues(b, true);
+  assert.equal(sources.length, 8);
+});
+test('a broadside opportunity is announced once per real pass and cargo travels to the hero', async () => {
+  const { sound, save, sources, active, clock } = await mixer('boss');
+  const b = new Battle(100, save, (k, v) => sound.battle(k, v, b));
+  b.startDrill();
+  b.x = 0.59;
+  b.boss.x = 0;
+  b.flight(0);
+  assert.ok(sources.at(-1).startPan > sources.at(-1).pan && sources.at(-1).pan > 0);
+  const n = sources.length;
+  b.flight(1);
+  sound.cues(b, true);
+  b.flight(0.32);
+  sound.cues(b, false);
+  assert.equal(sources.length, n);
+  sound.cues(b, true);
+  assert.equal(sources.length, n + 1);
+  assert.ok(sources.at(-1).startPan > 0 && sources.at(-1).pan === 0);
+  sound.update(save, 'pause');
+  sound.update(save, 'boss');
+  b.time += 1;
+  sound.cues(b, true);
+  assert.equal(sources.length, n + 1);
+  b.flight(3);
+  assert.equal(sources.length, n + 2);
+  assert.ok(sources.at(-1).startPan < 0 && sources.at(-1).pan > 0);
+  b.time = clock.currentTime = 24;
+  b.flight(0);
+  b.flight(1.52);
+  sound.cues(b, true);
+  assert.equal(sources.length, n + 4);
+  assert.ok(sources.at(-1).startPan < 0 && sources.at(-1).pan === 0);
+  assert.ok(b.bombard());
+  assert.equal(b.airHits, 1);
+  assert.ok(active.size > 0);
+});
+test('broadside keeps hit feedback even when the decorative tail is dropped', async () => {
+  const { sound, play, active } = await mixer();
+  const b = { x: 0, airX: 0.21, airHits: 99 };
+  const shots = new Set();
+  for (const hits of [0, 1, 10]) {
+    const cues = play(() => {
+      for (let i = 0; i < 16; i++) sound.play('tick');
+      sound.battle('airStrike', hits, b);
+    }, 'crowded');
+    assert.equal(active.size, 17);
+    shots.add(String(cues.at(-1)));
+  }
+  assert.equal(shots.size, 3);
+});
