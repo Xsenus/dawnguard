@@ -2553,7 +2553,9 @@ const Battle = (({
       shot.life = shot.max = duration;
       u.incoming = (u.incoming || 0) + d;
       this.shots.push(shot);
-      if (origin !== 'hero' && origin !== 'sky') this.emit('ally', origin);
+      if (origin === 'sky') {
+        if (kind === 'foxfire' || kind === 'bounce') this.emit('ally', kind);
+      } else if (origin !== 'hero') this.emit('ally', origin);
     }
     foxFire(side, strength) {
       const u = this.choose(side * 0.71);
@@ -2901,46 +2903,48 @@ const Battle = (({
         u = this.choose();
         if (!u) return;
       }
-      const k = p.kind,
-        d =
-          p.d *
-          ((k === 'hoarfrost' && u.freeze > 0) || (k === 'umbra' && u.hp < u.max * 0.5)
-            ? 3
-            : (k === 'asp' || k === 'cinder') && u.dot > 0
+      // Resolve the target multiplier before this hit consumes a crystal
+      // or applies frost. Rendering and sound share this exact result.
+      const k = p.kind;
+      const weakness =
+        (k === 'hoarfrost' && u.freeze > 0) || (k === 'umbra' && u.hp < u.max * 0.5)
+          ? 3
+          : (k === 'asp' || k === 'cinder') && u.dot > 0
+            ? 2
+            : k === 'reef' && u.frost > 0
               ? 2
-              : k === 'reef' && u.frost > 0
-                ? 2
-                : k === 'iceaxe' && u.frost > 0
-                  ? 3
-                  : k === 'kitsune' && u.dot > 0
+              : k === 'iceaxe' && u.frost > 0
+                ? 3
+                : k === 'kitsune' && u.dot > 0
+                  ? 2
+                  : k === 'chrono' && u.freeze > 0
                     ? 2
-                    : k === 'chrono' && u.freeze > 0
-                      ? 2
-                      : k === 'magma' && u.dot > 0
-                        ? 3
-                        : k === 'brine' && u.frost > 0
-                          ? 2
-                          : k === 'raven' && u.hp < u.max * 0.5
+                    : k === 'magma' && u.dot > 0
+                      ? 3
+                      : k === 'brine' && u.frost > 0
+                        ? 2
+                        : k === 'raven' && u.hp < u.max * 0.5
+                          ? 3
+                          : k === 'ember' && u.type === 1
                             ? 3
-                            : k === 'ember' && u.type === 1
-                              ? 3
-                              : k === 'luna' && u.frost > 0
+                            : k === 'luna' && u.frost > 0
+                              ? 2
+                              : k === 'anchor' && u.type === 1
                                 ? 2
-                                : k === 'anchor' && u.type === 1
-                                  ? 2
-                                  : k === 'wing' && (u.type === 2 || u.type === 3)
+                                : k === 'wing' && (u.type === 2 || u.type === 3)
+                                  ? 3
+                                  : k === 'prism' && u.crystal
                                     ? 3
-                                    : k === 'prism' && u.crystal
+                                    : k === 'glacier' && u.frost > 0
                                       ? 3
-                                      : k === 'glacier' && u.frost > 0
-                                        ? 3
-                                        : k === 'fan' && u.dot > 0
-                                          ? 2
-                                          : k === 'reaper' && u.hp <= u.max * 0.35
-                                            ? 4
-                                            : k === 'cleaver' && u.hp <= u.max * 0.5
-                                              ? 3
-                                              : 1);
+                                      : k === 'fan' && u.dot > 0
+                                        ? 2
+                                        : k === 'reaper' && u.hp <= u.max * 0.35
+                                          ? 4
+                                          : k === 'cleaver' && u.hp <= u.max * 0.5
+                                            ? 3
+                                            : 1;
+      const d = p.d * weakness;
       if (k === 'foxfire' || k === 'iceaxe' || p.toll) this.solsticeHit(u, p, d);
       if (k === 'shamshir' || p.whirl) this.celestialHit(u, p, d);
       if (p.flood && !u.boss) {
@@ -2995,19 +2999,10 @@ const Battle = (({
       if (p.blossom || p.crush || k === 'dragonfire') this.dragonHit(u, p, d);
       if (k === 'nova') u.marks = ((u.marks || 0) + 1) % 3;
       if (k === 'madrepore' && !u.boss) u.x *= 0.8;
-      this.damage(
-        u,
-        d *
-          (k === 'madrepore' && abs(u.x) <= 0.3
-            ? 2
-            : k === 'fang' && u.hp < u.max * 0.4
-              ? 2
-              : k === 'nova' && !u.marks
-                ? 2.5
-                : 1),
-        k,
-      );
-      if (this.emit !== silent) this.emit('impact', { u, p });
+      const finishing = (k === 'madrepore' && abs(u.x) <= 0.3) || (k === 'fang' && u.hp < u.max * 0.4)
+        ? 2 : k === 'nova' && !u.marks ? 2.5 : 1;
+      this.damage(u, d * finishing, k);
+      if (this.emit !== silent) this.emit('impact', { u, p, bonus: weakness * finishing });
       if (k === 'venom' || k === 'flame' || k === 'sun') {
         u.dot += d * 0.42;
         u.burn = 2.15;
