@@ -2202,6 +2202,7 @@
     el.modal.hidden = true;
     el.home.inert = el.arena.inert = false;
     screen = match ? 'battle' : 'home';
+    scheduleFrame();
     back = null;
   }
   function modal(key, title, html, small = false, close = true) {
@@ -2710,6 +2711,7 @@
       save.quality = e.target.value;
       store();
       Paint.quality(save.quality);
+      redrawPaused();
       Sound.ui('toggle');
     }
   });
@@ -4759,9 +4761,28 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && screen === 'battle') pause();
     if (document.hidden) portal?.flush();
+    else scheduleFrame();
     syncMusic();
   });
+  // Static dialogs should let the display sleep. All paths back to the field
+  // or lobby go through hideModal(). Never queue two simultaneous game clocks.
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let framePending = false;
+  function scheduleFrame() {
+    if (framePending || document.hidden) return;
+    if (screen !== 'battle' && screen !== 'ending' && (screen !== 'home' || reducedMotion.matches)) return;
+    framePending = true;
+    requestAnimationFrame(loop);
+  }
+  function redrawPaused() {
+    // Resizing a canvas erases the entire action layer, including the paused army.
+    if (paused && match && !pending && !document.hidden) Paint.paint(match, 0);
+  }
+  window.addEventListener('resize', redrawPaused);
+  reducedMotion.addEventListener('change', scheduleFrame);
   function loop(now) {
+    framePending = false;
+    if (document.hidden) return;
     const elapsed = Math.min(0.09, Math.max(0, (now - frameTime) * 0.001));
     frameTime = now;
     if (screen === 'ending') {
@@ -4777,7 +4798,7 @@
       // frame instead of redrawing the same army on every 120/144 Hz callback.
       paintElapsed += elapsed;
       if (acc < dt && match.status === 'battle') {
-        requestAnimationFrame(loop);
+        scheduleFrame();
         return;
       }
       while (acc >= dt && match.status === 'battle') {
@@ -4850,7 +4871,7 @@
         syncMusic();
       }
     } else if (screen === 'home') Paint.idle(now * 0.001);
-    requestAnimationFrame(loop);
+    scheduleFrame();
   }
   Paint.quality(save.quality);
   refresh();
@@ -4864,5 +4885,5 @@
     if (hidden && screen === 'battle') pause();
     syncMusic();
   });
-  requestAnimationFrame(loop);
+  scheduleFrame();
 })();
