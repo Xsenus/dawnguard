@@ -62,6 +62,7 @@
     tide: $('#tide'),
     wall: $('#wall'),
   };
+  let touch = navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
   let save = World.fresh(),
     level = 1,
     match = null,
@@ -2788,11 +2789,11 @@
   }
   function showLoot(t, ms = 1200) {
     clearTimeout(lootId);
-    $('#loot').textContent = t;
-    $('#loot').classList.toggle('live', !!t);
+    panel.loot.textContent = t;
+    panel.loot.classList.toggle('live', !!t);
     lootId = setTimeout(() => {
-      $('#loot').textContent = '';
-      $('#loot').classList.remove('live');
+      panel.loot.textContent = '';
+      panel.loot.classList.remove('live');
     }, ms);
   }
   function event(k, v) {
@@ -2800,6 +2801,8 @@
     // Bolt segments have no separate HUD or audio event. The volley owns its sound.
     if (k === 'chain') return;
     Sound.battle(k, v, match);
+    // Hits, deaths and individual projectiles never produce a text notification.
+    if (k === 'impact' || k === 'shot' || k === 'death' || k === 'ally') return;
     if (k === 'gem')
       showLoot(
         [
@@ -2877,7 +2880,8 @@
     if (k === 'rebirth') showLoot('Возрождение · щит на 3 с', 1150);
     if (k === 'copy') showLoot('Двойная печать', 880);
     if (k === 'wall') showLoot('Рубеж · щит на 2,5 с', 950);
-    if (k === 'wallReady' && save.tips && level < 31) showLoot('Рубеж готов · Q или кнопка со щитом');
+    if (k === 'wallReady' && save.tips && level < 31)
+      showLoot(touch ? 'Рубеж готов · нажмите на щит' : 'Рубеж готов · Q или кнопка со щитом');
     if (k === 'precision') showLoot(v % 2 ? 'Точный проход · 1 из 2' : 'Щит на 3 с и 18 стрел', 950);
     if (k === 'rally') showLoot('Манёвр · урон +25% на 5 с', 1100);
     if (k === 'engrave') showLoot('Бастион · щит на 2 с', 900);
@@ -3133,9 +3137,11 @@
     el.cast.disabled = false;
     delete el.dawn.dataset.charge;
     delete el.wall.dataset.cells;
-    $('#arena').classList.remove('duel');
+    el.arena.classList.remove('duel');
     $('#vitals').innerHTML =
       combatFace(match.hero) + '<div><b id="hp"></b><div class="bar"><i id="life"></i></div></div>';
+    panel.hp = $('#hp');
+    panel.life = $('#life');
     el.cast.querySelector('i').outerHTML = combatSprite(h[6]);
     el.cast.querySelector('small').textContent = h[3];
     el.cast.title = h[4];
@@ -3143,8 +3149,10 @@
     $('#titleLevel').textContent = practice
       ? 'Тренировка'
       : (match.away ? 'Экспедиция ' : 'Уровень ') + level;
-    $('#bossHp').hidden = true;
-    $('#loot').textContent = '';
+    panel.bossHp.hidden = true;
+    clearTimeout(lootId);
+    panel.loot.textContent = '';
+    panel.loot.classList.remove('live');
     syncMusic();
     frameTime = performance.now();
     paintElapsed = 0;
@@ -3154,21 +3162,23 @@
     Paint.paint(match, 0);
     if (document.hidden) pause();
   }
+  // These nodes survive updates. Only hp and life are recreated at battle start.
+  const panel = Object.fromEntries([...el.arena.querySelectorAll('[id]')].map((node) => [node.id, node]));
+  function write(id, value) {
+    const node = panel[id];
+    if (node.textContent !== value) node.textContent = value;
+  }
+  function width(id, v) {
+    const style = panel[id].style,
+      value = Math.round(v * 100) + '%';
+    if (style.width !== value) style.width = value;
+  }
   function hud() {
     // When a gate crosses the message band, lift the caption above its rewards.
     const clearGate = !!match.gate && match.gate.y > 0.2 && match.gate.y < 0.56;
     el.arena.classList.toggle('gate-message', clearGate);
     const b = match,
       l = b.level;
-    const write = (id, value) => {
-      const node = document.getElementById(id);
-      if (node.textContent !== value) node.textContent = value;
-    };
-    const width = (id, v) => {
-      const s = document.getElementById(id).style,
-        n = Math.round(v * 100) + '%';
-      if (s.width !== n) s.width = n;
-    };
     const hp = Math.ceil(b.hp);
     write('hp', hp + ' / ' + b.maxHP);
     width('life', b.hp / b.maxHP);
@@ -3182,8 +3192,8 @@
           : World.modes[l.mode] + ' · ' + b.next + ' / ' + l.count,
     );
     if (b.boss) {
-      if ($('#bossHp').hidden !== b.boss.hp <= 0) $('#bossHp').hidden = b.boss.hp <= 0;
-      $('#arena').classList.toggle('duel', b.boss.hp > 0);
+      if (panel.bossHp.hidden !== b.boss.hp <= 0) panel.bossHp.hidden = b.boss.hp <= 0;
+      el.arena.classList.toggle('duel', b.boss.hp > 0);
       write('bossTitle', ['', 'Босс', 'Вождь', 'Супербосс'][l.tier] + ' · ' + l.boss);
       width('bossBar', Math.max(0, b.boss.hp / b.boss.max));
     }
@@ -3197,7 +3207,7 @@
       Math.ceil(b.shield),
       b.rainCount,
     ];
-    const squad = document.getElementById('squad');
+    const squad = panel.squad;
     if (!prevCounter) {
       squad.innerHTML =
         '<span></span>' +
@@ -3225,7 +3235,7 @@
     for (let i = 1; i < totals.length; i++)
       if (!prevCounter || totals[i] !== prevCounter[i]) {
         const cell = squad.children[i];
-        cell.hidden = !totals[i];
+        if (cell.hidden !== !totals[i]) cell.hidden = !totals[i];
         if (totals[i]) {
           const full = amount(totals[i]);
           const compact = i === 1 && totals[i] >= 1000000;
@@ -3262,8 +3272,10 @@
     let hint = '';
     if (save.tips && level <= 3) {
       if (b.time < 3.6) hint = '←  Выберите ворота  →';
-      else if (b.time < 7.8) hint = 'Ведите отряд мышью, пальцем или стрелками';
-      else if (b.time < 12 && b.skill <= 0) hint = 'Умение героя · Пробел или кнопка справа';
+      else if (b.time < 7.8)
+        hint = touch ? 'Ведите отряд пальцем влево и вправо' : 'Ведите отряд мышью, пальцем или стрелками';
+      else if (b.time < 12 && b.skill <= 0)
+        hint = touch ? 'Нажмите на умение героя справа' : 'Умение героя · Пробел или кнопка справа';
       if (b.threats.length) hint = 'Выйдите из красной зоны!';
     }
     if (
@@ -3275,9 +3287,13 @@
       !practice &&
       b.time < 18
     )
-      hint = b.canWall() ? 'Рубеж готов · Q или кнопка со щитом' : 'Три прохода через ворота заряжают Рубеж';
+      hint = b.canWall()
+        ? touch
+          ? 'Рубеж готов · нажмите на щит'
+          : 'Рубеж готов · Q или кнопка со щитом'
+        : 'Три прохода через ворота заряжают Рубеж';
     if (save.tips && b.canDawn() && !b.dawns && !b.threats.length && ((level >= 3 && level <= 5) || practice))
-      hint = 'Залп вперёд · E или кнопка со стрелой';
+      hint = touch ? 'Для залпа нажмите на стрелу' : 'Залп вперёд · E или кнопка со стрелой';
     if (save.tips && b.beacon && !b.threats.length && (level < 31 || practice))
       hint = (b.beacon.x < 0 ? '← ' : '') + 'Коснитесь сигнального огня' + (b.beacon.x > 0 ? ' →' : '');
     if (b.thunder > 0 && b.arcs && !b.threats.length && save.tips)
@@ -3309,11 +3325,14 @@
               : 'Доберитесь до края';
       if (b.echoLife > 0 && b.canDawn())
         hint = twin
-          ? 'Двойной залп · E или стрела'
+          ? touch
+            ? 'Двойной залп · нажмите на стрелу'
+            : 'Двойной залп · E или стрела'
           : b.echoX > 0
             ? '← Отойдите от метки'
             : 'Отойдите от метки →';
-      else if (practice?.twin && !b.twins) hint = 'Поставьте метку · Q или щит';
+      else if (practice?.twin && !b.twins)
+        hint = touch ? 'Поставьте метку кнопкой щита' : 'Поставьте метку · Q или щит';
       else if (!practice && level >= 30 && level < 34 && b.canWall() && b.canDawn() && !b.twins)
         hint = 'Двойной залп · сначала щит';
     }
@@ -3542,11 +3561,11 @@
     }
     const parry = b.parryWindow();
     wall.classList.toggle('parry', parry);
-    if (parry && save.tips) hint = 'Парируйте · Q или щит';
+    if (parry && save.tips) hint = touch ? 'Парируйте · нажмите на щит' : 'Парируйте · Q или щит';
     else if (practice?.parry && !b.parries && save.tips) hint = 'Дождитесь золотого щита';
-    const cue = $('#maneuver');
+    const cue = panel.maneuver;
     const on = b.lastGate !== -1 && !b.boss && (b.gate || b.rally > 0);
-    cue.hidden = !on;
+    if (cue.hidden !== !on) cue.hidden = !on;
     if (on) {
       const power = b.rally > 0;
       cue.classList.toggle('boost', power);
@@ -3562,14 +3581,14 @@
     }
     if (b.seals && level <= 15 && save.tips && b.gate && b.gateIndex < 2)
       hint = 'Попадите в золотой ромб дважды для щита и стрел';
-    const touch = innerWidth < 600 || navigator.maxTouchPoints > 0;
     const tide = el.tide,
       drum = b.canDrum(),
       available = drum || b.canTide();
     if (available) tide.classList.toggle('drum', drum);
     if (tide.hidden === available) tide.hidden = !available;
-    const guide =
-      (save.tips || practice?.tidal) && !parry && !interrupt && !b.threats.some((q) => q.life < 1.1);
+    // A telegraph takes priority over all optional mechanic prompts.
+    const safeToGuide = !parry && !interrupt && !b.threats.some((q) => q.life < 1.1);
+    const guide = (save.tips || practice?.tidal) && safeToGuide;
     if (drum) {
       const on = b.inTime(),
         time = b.drumLife;
@@ -3579,7 +3598,7 @@
       tide.style.setProperty('--remaining', Math.round(time * 50) + '%');
       const action = on ? 'Удар в такт · маги и щит' : 'Удар в барабан · 12 стрел';
       if (tide.title !== action) tide.title = action;
-      if ((save.tips || practice?.drum) && !parry && !interrupt && !b.threats.some((q) => q.life < 1.1))
+      if ((save.tips || practice?.drum) && safeToGuide)
         hint = on
           ? touch
             ? 'Нажмите на барабан!'
@@ -3599,10 +3618,16 @@
       const action = full ? 'Урон и замедление' : 'Отбросить орков';
       if (tide.title !== action) tide.title = action;
       if (guide && (practice?.tidal || !b.surges))
-        hint = full ? 'R · Ударьте волной!' : 'R · Отброс или ждите прилив';
+        hint = touch
+          ? full
+            ? 'Ударьте волной!'
+            : 'Отбросьте врагов или ждите прилив'
+          : full
+            ? 'R · Ударьте волной!'
+            : 'R · Отброс или ждите прилив';
     } else if (guide && b.gate?.tidal && (practice?.tidal || (level === 9 && !b.surges)))
-      hint = 'После ворот нажмите волну или R';
-    if ((save.tips || practice?.thread) && !parry && !interrupt && !b.threats.some((q) => q.life < 1.1)) {
+      hint = touch ? 'После ворот нажмите на волну' : 'После ворот нажмите волну или R';
+    if ((save.tips || practice?.thread) && safeToGuide) {
       if (b.thread) {
         const t = b.thread,
           dir = t.stretched ? t.x - b.x : t.x > 0 ? -1 : 1;
@@ -3614,7 +3639,7 @@
           ' с';
       } else if (b.gate?.thread && (practice?.thread || !b.loops)) hint = 'После ворот отойдите и вернитесь';
     }
-    if ((save.tips || practice?.pact) && !parry && !interrupt && !b.threats.some((q) => q.life < 1.1)) {
+    if ((save.tips || practice?.pact) && safeToGuide) {
       if (b.pact) {
         const t = b.pact;
         hint = t.side
@@ -3622,36 +3647,21 @@
           : '← Орлы и стрелы    Щит и лечение →';
       } else if (b.gate?.pact && (practice?.pact || !(b.assaults + b.refuges))) hint = '← Натиск    Защита →';
     }
-    if (
-      !available &&
-      b.gate?.drum &&
-      (practice?.drum || (save.tips && !b.beats)) &&
-      !parry &&
-      !interrupt &&
-      !b.threats.some((q) => q.life < 1.1)
-    )
+    if (!available && b.gate?.drum && (practice?.drum || (save.tips && !b.beats)) && safeToGuide)
       hint = touch ? 'После ворот нажмите на барабан' : 'После ворот · барабан или R';
     if (practice?.trace && b.threats.length)
       hint = b.threats.some((q) => Math.abs(q.x - b.x) < q.radius)
         ? 'Уйдите из красной зоны'
         : 'Дождитесь золотого знака';
-    if (
-      b.traceLife > 0 &&
-      (practice?.trace || save.tips) &&
-      !parry &&
-      !interrupt &&
-      !b.threats.some((q) => q.life < 1.1)
-    )
+    if (b.traceLife > 0 && (practice?.trace || save.tips) && safeToGuide)
       hint = b.x < b.traceX ? 'На золотой знак →' : '← На золотой знак';
     if (practice?.bells && !b.chimeLife && !b.chimeFlash)
-      hint = b.canWall() ? 'Поднимите Рубеж · Q или щит' : 'Рубеж скоро зарядится';
-    if (
-      b.chimeLife > 0 &&
-      (practice?.bells || save.tips) &&
-      !parry &&
-      !interrupt &&
-      !b.threats.some((q) => q.life < 1.1)
-    )
+      hint = b.canWall()
+        ? touch
+          ? 'Поднимите Рубеж кнопкой щита'
+          : 'Поднимите Рубеж · Q или щит'
+        : 'Рубеж скоро зарядится';
+    if (b.chimeLife > 0 && (practice?.bells || save.tips) && safeToGuide)
       hint =
         (b.chimeMask === 1
           ? 'Второй колокол →'
@@ -3662,14 +3672,12 @@
         b.chimeLife.toFixed(1).replace('.', ',') +
         ' с';
     if (practice?.sundial && !b.sunLife)
-      hint = b.canDawn() ? 'Залп рассвета · E или кнопка луча' : 'Залп скоро зарядится';
-    if (
-      b.sunLife > 0 &&
-      (practice?.sundial || save.tips) &&
-      !parry &&
-      !interrupt &&
-      !b.threats.some((q) => q.life < 1.1)
-    )
+      hint = b.canDawn()
+        ? touch
+          ? 'Нажмите на стрелу залпа'
+          : 'Залп рассвета · E или кнопка луча'
+        : 'Залп скоро зарядится';
+    if (b.sunLife > 0 && (practice?.sundial || save.tips) && safeToGuide)
       hint =
         (b.sunFocus > 0 ? 'Луч · ' + Math.ceil((b.sunFocus / b.sunHold) * 100) + '%' : 'Вернитесь в круг') +
         ' · ' +
@@ -3679,14 +3687,12 @@
         ' с';
     if (practice?.glass && !b.facetLife)
       hint =
-        b.skill <= 0 ? 'Грани света · умение героя или пробел' : 'До умения · ' + Math.ceil(b.skill) + ' с';
-    if (
-      b.facetLife > 0 &&
-      (practice?.glass || save.tips) &&
-      !parry &&
-      !interrupt &&
-      !b.threats.some((q) => q.life < 1.1)
-    )
+        b.skill <= 0
+          ? touch
+            ? 'Грани света · нажмите на умение героя'
+            : 'Грани света · умение героя или пробел'
+          : 'До умения · ' + Math.ceil(b.skill) + ' с';
+    if (b.facetLife > 0 && (practice?.glass || save.tips) && safeToGuide)
       hint =
         'Грани · ' +
         b.facetCount() +
@@ -3695,7 +3701,7 @@
         ' · ' +
         b.facetLife.toFixed(1).replace('.', ',') +
         ' с';
-    if ((practice?.wind || save.tips) && !parry && !interrupt && !b.threats.some((q) => q.life < 1.1)) {
+    if ((practice?.wind || save.tips) && safeToGuide) {
       if (b.gustLife > 0)
         hint =
           (b.gustDir > 0 ? 'За ветром →' : '← За ветром') +
@@ -3710,7 +3716,7 @@
             ? 'Попутный ветер · темп +50% · ' + Math.ceil(b.tailwind) + ' с'
             : 'До потока · ' + Math.ceil(b.nextGust - b.time) + ' с';
     }
-    if ((practice?.plume || save.tips) && !parry && !interrupt && !b.threats.some((q) => q.life < 1.1)) {
+    if ((practice?.plume || save.tips) && safeToGuide) {
       if (b.carry > 0) hint = 'Центр · щит / Край · огонь · ' + b.carry.toFixed(1).replace('.', ',') + ' с';
       else if (b.plumeLife > 0)
         hint =
@@ -3728,7 +3734,7 @@
           Math.ceil(b.nextPlume - b.time) +
           ' с';
     }
-    if ((practice?.seed || save.tips) && !parry && !interrupt && !b.threats.some((q) => q.life < 1.1)) {
+    if ((practice?.seed || save.tips) && safeToGuide) {
       if (b.seedLife > 0)
         hint =
           (b.planted
@@ -3740,7 +3746,7 @@
       else if (practice?.seed)
         hint = 'Корни · ' + b.awakenings + '  До ростка · ' + Math.ceil(b.nextSeed - b.time) + ' с';
     }
-    if ((practice?.crane || save.tips) && !parry && !interrupt && !b.threats.some((q) => q.life < 1.1)) {
+    if ((practice?.crane || save.tips) && safeToGuide) {
       if (b.craneLife > 0)
         hint =
           'Журавль ' +
@@ -3769,7 +3775,7 @@
       if (el.air.style.getPropertyValue('--flight') !== progress)
         el.air.style.setProperty('--flight', progress);
     }
-    if ((practice?.air || save.tips) && !parry && !interrupt && !b.threats.some((q) => q.life < 1.1)) {
+    if ((practice?.air || save.tips) && safeToGuide) {
       if (air) hint = touch ? 'Жмите «Залп» или ждите броню' : 'F · Залп или ждите броню';
       else if (practice?.air)
         hint =
@@ -3781,7 +3787,7 @@
           Math.ceil(b.nextFlight - b.time) +
           ' с';
     }
-    const streak = $('#streak');
+    const streak = panel.streak;
     const milestones = Math.floor(b.streak / 10);
     if (b.streak >= 10) {
       const label = 'Серия ×' + b.streak;
@@ -4545,6 +4551,7 @@
     if (screen !== 'battle') return;
     if (isTouch(e)) {
       if (e.pointerId !== steering) return;
+      touch = true;
       lastTouch = performance.now();
     } else if (steering !== null || performance.now() - lastTouch < 350) return;
     match.move(Paint.aim(e.clientX));
@@ -4644,6 +4651,7 @@
       )
     ) {
       e.preventDefault();
+      touch = false;
       pressed.add(e.code);
       if (e.code === 'KeyF' && !e.repeat && match.canBombard()) airNext = true;
       if (e.code === 'KeyR' && !e.repeat && (match.canTide() || match.canDrum())) tideNext = true;
