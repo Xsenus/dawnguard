@@ -3301,7 +3301,7 @@ const Battle = (({
           continue;
         if (plain) {
           if (chain) {
-            if (this.emit !== silent) this.emit('chain', { from, to: v, color: p.color });
+            if (this.emit !== silent) this.emit('chain', { from, to: v, color: p.color, kind: p.kind });
             from = v;
           }
           this.damage(v, plainDamage, k);
@@ -3356,7 +3356,7 @@ const Battle = (({
         if (k === 'stun' && !v.boss) v.freeze = 0.65;
         if (k === 'rift' && !v.boss) v.x += (u.x - v.x) * 0.5;
         if (chain) {
-          if (this.emit !== silent) this.emit('chain', { from, to: v, color: p.color });
+          if (this.emit !== silent) this.emit('chain', { from, to: v, color: p.color, kind: p.kind });
           from = v;
         }
         this.damage(
