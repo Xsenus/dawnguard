@@ -1049,16 +1049,41 @@ const Sound = (() => {
         break;
       case 'airStrike':
         play('airgun', 0.48, b.airX ?? x, 0.18, 'ship', 0.62);
-        play('trident', 0.33, b.airX ?? x, 0.13, 'skyFire', 0.88);
+        play(
+          'trident',
+          0.33,
+          b.airX ?? x,
+          0.13,
+          'skyFire',
+          1.07 - Math.min(10, b.airHits || 0) * 0.032,
+          'fx',
+          false,
+          0.52,
+          0.055,
+          -168,
+        );
         break;
       case 'cargo':
-        play('moorhook', 0.31, b.airX ?? x, 0.1, 'cargo', 1.36);
+        play(
+          'moorhook',
+          0.31,
+          b.airX ?? x,
+          0.1,
+          'cargo',
+          1.45 - (Number.isFinite(v) ? v * 0.045 : 0),
+          'fx',
+          false,
+          0.48,
+          0,
+          -115,
+        );
         break;
       case 'skyCast':
         play(['airgun', 'moorhook', 'arcprong', 'starwheel'][v - 116], 0.35, x, 0.2, 'spell', 1.12);
         break;
       case 'paper':
-        play('halo', 0.34, x, 0.08, 'paper', 1 + v * 0.18);
+        // Combat has moved the next crane. Lead the player towards it.
+        play('silkfan', 0.32, x, 0.08, 'paper', 0.94 + v * 0.19, 'fx', false, 0.41, 0, 172, b.craneX ?? x);
         break;
       case 'flock':
         play('kingsbow', 0.42, x, 0.12, 'flock', 0.82);
@@ -1068,17 +1093,17 @@ const Sound = (() => {
         play(['silkfan', 'bamboolance', 'lunaring', 'kingsbow'][v - 112], 0.35, x, 0.2, 'spell', 1.06);
         break;
       case 'sprout':
-        play('halo', 0.31, x, 0.1, 'sprout', 1.25);
+        play('gardenbow', 0.33, b.seedX ?? x, 0.1, 'sprout', 1.08, 'fx', false, 0.35, 0, 160);
         break;
       case 'awaken':
-        play('icefang', 0.42, x, 0.12, 'wood', 0.82);
-        play('halo', 0.31, x, 0.1, 'sprout', 1.48);
+        play('oakstaff', 0.38, b.seedX ?? x, 0.12, 'wood', 0.82, 'fx', false, 0.59, 0, -184);
+        play('halo', 0.27, b.seedX ?? x, 0.1, 'roots', 1.48, 'fx', false, 0.3, 0.075, 115, x);
         break;
       case 'bloomCast':
         play(['amberaxe', 'gardenbow', 'icefang', 'oakstaff'][v - 108], 0.35, x, 0.2, 'spell', 1.07);
         break;
       case 'plumeCatch':
-        play('halo', 0.31, x, 0.1, 'quill', 1.45);
+        play('wing', 0.29, b.plumeX ?? x, 0.1, 'quill', 1.27, 'fx', false, 0.37, 0, 183, 0);
         break;
       case 'plumeGuard':
         play('starstaff', 0.55, x, 0.14, 'quill', 0.85);
@@ -1102,7 +1127,19 @@ const Sound = (() => {
         play(['seaedge', 'forgeaxe', 'moonrod', 'skyarc'][v - 100], 0.35, x, 0.2, 'spell', 1.08);
         break;
       case 'facet':
-        play('halo', 0.4, x, 0.07, 'glass', 0.95 + v * 0.23);
+        play(
+          v < 0 ? 'forge' : v > 0 ? 'arrows' : 'halo',
+          0.28,
+          0.64 * v,
+          0.07,
+          'glass',
+          1.12 + v * 0.17,
+          'fx',
+          false,
+          0.33,
+          0,
+          155,
+        );
         break;
       case 'spectrum':
         play('daybreak', 0.49, x, 0.1, 'sol', 1.23);
@@ -1212,17 +1249,42 @@ const Sound = (() => {
         play('cutlass', 0.46, x, 0.12, 'ebb', 0.68);
         break;
       case 'perch':
-        play('pick', 0.3, x, 0.25, 'perch', 1.33);
+        play('falcon', 0.26, x, 0.25, 'perch', 1.33, 'fx', false, 0.46, 0, 118, 0);
         break;
       case 'soar':
-        play('falcon', 0.42, x, 0.12, 'soar', 0.86);
+        play('eagle', 0.25, 0, 0.12, 'soar', 0.98, 'fx', false, 0.7, 0, 120);
         play('halo', 0.34, x, 0.1, 'wings', 1.22);
         break;
       case 'lantern':
-        play(v < 0 ? 'pick' : 'halo', 0.34, x, 0.1, 'lantern', v < 0 ? 0.93 : 1.24);
+        play(
+          v < 0 ? 'stun' : v > 0 ? 'halo' : 'sun',
+          0.27,
+          0.56 * lane,
+          0.1,
+          'lantern',
+          v < 0 ? 0.93 : 1.24,
+          'fx',
+          false,
+          0.44,
+          0,
+          v === 0 ? 240 : 95,
+        );
         break;
       case 'pearl':
-        play('pick', 0.36, x, 0, 'pearl', v === 2 ? 1.52 : 1.12);
+        play(
+          v === 2 ? 'brine' : 'nacre',
+          0.34,
+          b.pearlX ?? x,
+          0,
+          'pearl',
+          v === 2 ? 1.34 : 1.09,
+          'fx',
+          false,
+          0.43,
+          0,
+          168,
+          v === 1 ? (b.pearl?.x ?? x) : (b.pearlX ?? x),
+        );
         break;
       case 'starCatch':
         play('bell', 0.43, v, 0.5, 'catch', 1.42);
@@ -1282,7 +1344,7 @@ const Sound = (() => {
         play('luna', 0.2, x, 0.6, 'hunt', 1.32);
         break;
       case 'bloom':
-        play('pick', 0.13, x, 0.95, 'bloom', 1.52);
+        play('lotus', 0.18, b.flowerX ?? x, 0.95, 'bloom', 1.32, 'fx', false, 0.4, 0, 142);
         break;
       case 'rebirth':
         play('eagle', 0.45, x, 0.95, 'firebird', 0.84);
@@ -1291,7 +1353,7 @@ const Sound = (() => {
         play('tick', 0.17, v, 1, 'signal', 0.75);
         break;
       case 'beacon':
-        play('pick', 0.34, x, 1, 'beacon', 1.3);
+        play(v % 2 ? 'eagle' : 'chain', 0.23, b.beacon?.x ?? x, 1, 'beacon', 1.22, 'fx', false, 0.48, 0, 124);
         break;
       case 'thunder':
         play('chain', 0.31, x, 0.24, 'thunder', 0.72);

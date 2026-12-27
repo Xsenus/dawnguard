@@ -122,6 +122,36 @@ async function main() {
         ]) {
           samples.push({ name: k + '-' + samples.length, fire: () => sound.battle(k, 1, { ...b, ...attr }) });
         }
+        for (const [key, stages] of [
+          ['airStrike', [0, 1, 10]],
+          ['cargo', [3, 6, 9]],
+          ['paper', [1, 2]],
+          ['sprout', [1]],
+          ['awaken', [1]],
+          ['plumeCatch', [1]],
+          ['facet', [-1, 0, 1]],
+          ['perch', [1]],
+          ['soar', [1]],
+          ['lantern', [-1, 0, 1]],
+          ['pearl', [1, 2]],
+          ['bloom', [1]],
+          ['beacon', [1, 2]],
+        ]) {
+          for (const v of stages)
+            samples.push({
+              name: 'field-' + key + '-' + v,
+              fire: () =>
+                sound.battle(key, v, {
+                  ...b,
+                  airHits: v,
+                  craneX: 0.6,
+                  plumeX: -0.6,
+                  seedX: -0.62,
+                  pearlX: -0.62,
+                  pearl: { x: 0.62 },
+                }),
+            });
+        }
         for (const [type, [name]] of World.troops.entries()) {
           const u = { type, x: 0, hp: 100 };
           samples.push({ name, fire: () => sound.battle('death', u, b) });

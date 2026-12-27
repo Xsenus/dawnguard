@@ -673,3 +673,75 @@ test('boss armour, rage, interruption and dodging track the observed combat stat
   assert.equal(b.dodges, 1);
   assert.ok(sources.at(-2).startPan < sources.at(-2).pan);
 });
+test('field cues guide crane, pearl, plume and seed movement and identify bonus rewards', async () => {
+  const { sound, play, active, sources } = await mixer();
+  const b = new Battle(1, World.fresh(), (k, v) => sound.battle(k, v, b));
+  b.x = 0.6;
+  play(() => b.guideCrane(0.01), 'crane');
+  assert.ok(sources.at(-1).startPan > 0 && sources.at(-1).pan === 0);
+  b.x = 0;
+  play(() => b.guideCrane(0.01), 'crane');
+  assert.ok(sources.at(-1).startPan === 0 && sources.at(-1).pan < 0);
+  b.x = -0.62;
+  play(() => b.followPearl(0.01), 'first pearl');
+  assert.ok(sources.at(-1).startPan < 0 && sources.at(-1).pan > 0);
+  b.x = 0.62;
+  play(() => b.followPearl(0.01), 'second pearl');
+  assert.equal(sources.at(-1).startPan, sources.at(-1).pan);
+  b.plumeLife = 1;
+  b.plumeX = b.x;
+  play(() => b.flyPlume(0.01), 'plume');
+  assert.ok(sources.at(-1).startPan > 0 && sources.at(-1).pan === 0);
+  b.units.length = 0; // Isolate root detonation from enemy deaths.
+  play(() => b.growSeed(b.seedHold), 'seed');
+  b.x = -0.5;
+  play(() => b.growSeed(0.01), 'roots');
+  assert.equal(active.size, 2);
+  assert.ok(sources.at(-2).pan > 0);
+  assert.ok(sources.at(-1).startPan > 0 && sources.at(-1).pan < 0);
+  for (const [k, states] of [
+    ['lantern', [-1, 0, 1]],
+    ['facet', [-1, 0, 1]],
+    ['beacon', [1, 2]],
+    ['cargo', [3, 6, 9]],
+    ['airStrike', [0, 1, 10]],
+  ]) {
+    const cues = new Set();
+    for (const v of states) {
+      b.airHits = v;
+      cues.add(String(play(() => sound.battle(k, v, b), k)));
+      assert.equal(active.size, k === 'airStrike' ? 2 : 1);
+    }
+    assert.equal(cues.size, states.length, k);
+  }
+});
+test('combat volley strength drives every launcher, from counters to the fivefold orbit burst', async () => {
+  const { sound, play, active } = await mixer();
+  const b = new Battle(1, World.fresh(), (k, v) => {
+    if (k === 'shot') sound.battle(k, v, b);
+  });
+  b.spawnBoss();
+  function fire(volley = 0, counter = 0) {
+    b.volley = volley;
+    b.counter = counter;
+    const [voice] = play(() => b.shoot(), 'weapon ' + b.weapon);
+    assert.equal(active.size, 1);
+    return voice;
+  }
+  for (const id of World.weapons.keys()) {
+    b.weapon = id;
+    const plain = fire();
+    const boost = b.shotBoost;
+    const counter = fire(0, 1);
+    assert.ok(b.shotBoost > boost);
+    assert.equal(plain[0], counter[0]);
+    assert.ok(plain[1] > counter[1]);
+  }
+  b.weapon = World.weapons.findIndex((w) => w[6] === 'starwheel');
+  const basic = fire();
+  const third = fire(2);
+  b.orbitShots = 1;
+  const max = fire();
+  assert.ok(basic[1] > third[1] && third[1] > max[1]);
+  assert.ok(Math.abs(b.shotBoost - 5) < 1e-8);
+});
