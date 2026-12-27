@@ -2484,40 +2484,45 @@ const Paint = (() => {
     if (ratio === 1) c.drawImage(blade, tx, ty);
     else c.drawImage(blade, tx / ratio, ty / ratio, edge, edge);
   }
+  // Aim at the same height as the impact sprite. The old fixed offset
+  // aimed at a boss's feet and could flip a nearby arrow as it landed.
+  function hitY(u) {
+    return screenY(u.y) - unit * scale(u.y) * (u.boss ? 1.24 : 0.46);
+  }
+  function charge(p) {
+    return p.boost > 1 ? 1 - 1 / p.boost : 0;
+  }
   function volley(b, tier, still, after) {
-    // At nine or more overlapping shots the fine feathering is lost and
-    // obscures the target. Use the single-stroke path for every family.
-    const dense = b.shots.length > 8;
     const time = still ? 0 : b.time + after;
-    if (dense && ++shotStamp > 65535) {
-      shotCells.fill(0);
-      shotStamp = 1;
-    }
-    const cellSize = dense ? Math.max(8, unit * (economy ? 0.42 : 0.23), W / 127, H / 127) : 0;
-    // Dense ranks share a trail colour. Submit one stroke per contiguous
-    // colour run, then draw the icons above the trails. Reuse the projected
-    // coordinates for both passes so the grid and the two layers stay aligned.
-    if (!dense) {
+    if (b.shots.length <= 8) {
       for (const p of b.shots) if (p.life > after) shot(p, time, tier, after);
       return;
     }
-    let n = 0,
-      ink = null;
+    if (++shotStamp > 65535) {
+      shotCells.fill(0);
+      shotStamp = 1;
+    }
+    const cellSize = Math.max(8, unit * (economy ? 0.42 : 0.23), W / 127, H / 127);
+    // Submit shafts in colour runs, then paint arrowheads in batches.
+    // Quantise only the drawing grid. Collision and damage still use every shot.
+    let n = 0, ink = null;
     const length = unit * (0.44 + tier * 0.025);
+    c.lineWidth = Math.max(2, unit * 0.053);
     for (const p of b.shots) {
       if (p.life <= after) continue;
-      const f = 1 - (p.life - after) / p.max,
-        py = p.startY + (p.u.y - p.startY) * f;
-      const x = screenX(p.startX + (p.u.x - p.startX) * f, py),
-        y = screenY(py) - unit * scale(py) * 0.48;
+      const f = 1 - (p.life - after) / p.max;
+      const py = p.startY + (p.u.y - p.startY) * f;
+      const x = screenX(p.startX + (p.u.x - p.startX) * f, py);
+      const targetY = hitY(p.u);
+      const dy = (screenY(p.startY) - unit * scale(p.startY) * 0.48 - targetY) * (1 - f);
+      const y = targetY + dy;
       const cell = ((y / cellSize) | 0) * 128 + ((x / cellSize) | 0);
       if (shotCells[cell] === shotStamp) continue;
       shotCells[cell] = shotStamp;
-      const dx = x - screenX(p.u.x, p.u.y),
-        dy = y - (screenY(p.u.y) - unit * 0.38);
-      const k = length / (Math.sqrt(dx * dx + dy * dy) || 1);
-      const point = (trails[n] ??= {});
-      n++;
+      const dx = x - screenX(p.u.x, p.u.y);
+      const boost = charge(p);
+      const k = (length * (1 + boost * 0.66)) / (Math.sqrt(dx * dx + dy * dy) || 1);
+      const point = (trails[n++] ??= {});
       point.p = p;
       point.x = x;
       point.y = y;
@@ -2527,24 +2532,51 @@ const Paint = (() => {
         if (ink) c.stroke();
         ink = p.color;
         c.strokeStyle = ink;
-        c.lineWidth = Math.max(2, unit * 0.053);
         c.beginPath();
       }
       c.moveTo(x, y);
       c.lineTo(x + point.dx, y + point.dy);
+      if (boost) {
+        const tx = point.dx, ty = point.dy;
+        c.moveTo(x + tx * 0.39 + ty * 0.16, y + ty * 0.39 - tx * 0.16);
+        c.lineTo(x + tx * 0.77, y + ty * 0.77);
+        c.lineTo(x + tx * 0.39 - ty * 0.16, y + ty * 0.39 + tx * 0.16);
+      }
     }
     if (ink) c.stroke();
+    let tips = null;
+    const width = 1 / (unit * 0.44);
     for (let i = 0; i < n; i++) {
-      const v = trails[i];
-      projectile(v.p, time, v.x, v.y, v.dx, v.dy, true, tier);
+      const v = trails[i], p = v.p;
       v.p = null;
+      if (p.kind === 'bow' || p.kind === 'pierce' || p.kind === 'venom') {
+        const tint = p.kind === 'venom' ? '#adff4c' : '#fffad1';
+        if (tips !== tint) {
+          if (tips) c.fill();
+          c.fillStyle = tips = tint;
+          c.beginPath();
+        }
+        const k = (p.kind === 'pierce' ? 4 : 2.6) * width;
+        const x = v.x, y = v.y, tx = v.dx * k, ty = v.dy * k;
+        c.moveTo(x - 2 * tx, y - 2 * ty);
+        c.lineTo(x + tx + ty, y + ty - tx);
+        c.lineTo(x + 0.42 * tx, y + 0.42 * ty);
+        c.lineTo(x + tx - ty, y + ty + tx);
+      } else {
+        if (tips) {
+          c.fill();
+          tips = null;
+        }
+        projectile(p, time, v.x, v.y, v.dx, v.dy, true, tier);
+      }
     }
+    if (tips) c.fill();
   }
   const trails = [];
   // Rasterise each weapon's tracer on demand. A short cache covers weapons
   // still in flight after switching at a gate and bounds memory across trials.
-  const wakes = new Map();
-  function tracer(p, tier) {
+  const wakes = new Map(), chargedWakes = new Map();
+  function tracer(p, tier, powered) {
     const kind = p.kind;
     const arrow = kind === 'bow' || kind === 'pierce' || kind === 'venom';
     const spell = kind === 'chain' || kind === 'ice' || kind === 'blast' || kind === 'rift' || kind === 'sun';
@@ -2578,6 +2610,38 @@ const Paint = (() => {
       q.quadraticCurveTo(30, side * (28 + i * 5), 92 + i * 9, side * 4);
       q.stroke();
       q.fillRect(53 + i * 11, side * 22, 4, 4);
+    }
+    if (powered) {
+      // A paired wake stays visible after the launch flash is over. Match
+      // the weapon's material even when an old shot crosses a weapon gate.
+      const material = World.material(kind);
+      const jagged = material === 'chain' || material === 'ice';
+      const feather = material === 'impact' || material === 'pierce' || material === 'venom';
+      q.strokeStyle = '#fff5cb';
+      q.lineWidth = 3;
+      for (const side of [-1, 1]) {
+        q.save();
+        q.scale(1, side);
+        q.beginPath();
+        q.moveTo(-13, 3);
+        if (jagged) {
+          q.lineTo(24, 28);
+          q.lineTo(24, 13);
+          q.lineTo(68, 34);
+          q.lineTo(122, 7);
+        } else if (feather) {
+          q.lineTo(28, 27);
+          q.lineTo(21, 17);
+          q.lineTo(57, 27);
+          q.lineTo(44, 13);
+        } else {
+          q.bezierCurveTo(8, 41, 65, 36, 112, 6);
+          q.bezierCurveTo(45, 28, 16, 11, 12, 4);
+        }
+        q.fill();
+        q.stroke();
+        q.restore();
+      }
     }
     if (arrow) {
       q.fillStyle = kind === 'venom' ? '#bfff58' : '#fffad1';
@@ -2636,15 +2700,18 @@ const Paint = (() => {
         }
       }
     }
-    const entry = { stamp, complete: arrow || spell, tier };
-    if (wakes.size >= 8 && !wakes.has(kind)) wakes.delete(wakes.keys().next().value);
-    wakes.set(kind, entry);
+    const entry = { stamp, complete: arrow || spell, tier, color: p.color };
+    const cache = powered ? chargedWakes : wakes;
+    if (cache.size >= 8 && !cache.has(kind)) cache.delete(cache.keys().next().value);
+    cache.set(kind, entry);
     return entry;
   }
   function wake(p, x, y, dx, dy, tier, f) {
-    let art = wakes.get(p.kind);
-    if (art?.tier !== tier) art = tracer(p, tier);
-    const size = unit * (0.63 + 0.044 * tier);
+    const boost = charge(p);
+    let art = (boost ? chargedWakes : wakes).get(p.kind);
+    if (art?.tier !== tier || art.color !== p.color) art = tracer(p, tier, boost);
+    const swell = reduced.matches ? 0 : 4 * f * (1 - f);
+    const size = unit * (0.63 + 0.044 * tier + boost * (0.18 + swell * 0.27));
     c.save();
     c.translate(x, y);
     c.rotate(Math.atan2(dy, dx));
@@ -2657,11 +2724,12 @@ const Paint = (() => {
     const f = 1 - (p.life - after) / p.max;
     const px = p.startX + (p.u.x - p.startX) * f,
       py = p.startY + (p.u.y - p.startY) * f;
-    const x = screenX(px, py),
-      y = screenY(py) - unit * scale(py) * 0.48;
-    const dx = x - screenX(p.u.x, p.u.y),
-      dy = y - (screenY(p.u.y) - unit * 0.38);
-    if (p.origin === 'hero' && !economy) {
+    const x = screenX(px, py);
+    const targetY = hitY(p.u);
+    const dx = x - screenX(p.u.x, p.u.y);
+    const dy = (screenY(p.startY) - unit * scale(p.startY) * 0.48 - targetY) * (1 - f);
+    const y = targetY + dy;
+    if (p.origin === 'hero' && (!economy || p.boost > 1)) {
       if (wake(p, x, y, dx, dy, tier, f)) return;
     } else {
       const k = (unit * 0.44) / (Math.sqrt(dx * dx + dy * dy) || 1);
@@ -2804,20 +2872,6 @@ const Paint = (() => {
     } else if (p.kind === 'bow' || p.kind === 'pierce' || p.kind === 'venom') {
       const steel = p.kind === 'pierce',
         w = steel ? 4 : 2.6;
-      if (dense) {
-        // The dense pass already knows the shaft vector. Use it for the
-        // arrowhead without another angle, rotate, two strokes and restore.
-        const k = w / size,
-          tx = dx * k,
-          ty = dy * k;
-        c.fillStyle = p.kind === 'venom' ? '#adff4c' : '#fffad1';
-        c.beginPath();
-        c.moveTo(x - 2 * tx, y - 2 * ty);
-        c.lineTo(x + tx + ty, y + ty - tx);
-        c.lineTo(x + tx - ty, y + ty + tx);
-        c.fill();
-        return;
-      }
       c.save();
       c.translate(x, y);
       c.rotate(Math.atan2(dy, dx));
@@ -3300,7 +3354,7 @@ const Paint = (() => {
     hit.y = u.y;
     hit.age = 0;
     hit.life = (hit.art.heavy ? 0.2 : 0.16) + tier * 0.02;
-    hit.size = (u.boss ? 0.78 : hit.art.heavy ? 0.57 : 0.46) + tier * 0.085;
+    hit.size = (u.boss ? 0.78 : hit.art.heavy ? 0.57 : 0.46) + tier * 0.085 + charge(p) * 0.36;
     hit.height = u.boss ? 1.24 : 0.46;
   }
   function drawContacts(dt, still) {
