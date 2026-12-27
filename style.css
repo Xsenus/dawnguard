@@ -3250,3 +3250,31 @@ body.low #modal {
   box-shadow: none;
   border-radius: 50%;
 }
+#air {
+  position: absolute;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: clamp(110px, 22vh, 185px);
+  z-index: 4;
+  width: clamp(74px, 9.5vh, 98px);
+  aspect-ratio: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  color: #ffdf96;
+  font: 600 clamp(12px, 1.65vh, 16px)/1.08 system-ui, sans-serif;
+  border: 1px solid #ffdc7f;
+  border-radius: 50%;
+  background: radial-gradient(circle, #773424 2%, #361225 62%, transparent 64%),
+    conic-gradient(currentColor var(--flight), #281622 0);
+  text-shadow: 0 1px 3px #24111b;
+  box-shadow: 0 3px 14px #000b, 0 0 18px #ffa72b55;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+#air svg { width: 48%; }
+#air span { font-size: .9em; font-variant-numeric: tabular-nums; }
+#air:active { transform: scale(.96); }
+#air[hidden] { display: none; }
+@media (max-height: 520px), (max-width: 600px) {
+  #air { bottom: 86px; width: 65px; font-size: 11px; }
+}

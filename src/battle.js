@@ -3516,7 +3516,7 @@ const Battle = (({
           this.airHits++;
           this.damage(u, damage, 'skill');
         }
-      this.emit('broadside', this.airHits);
+      this.emit('airStrike', this.airHits);
       return true;
     }
     flight(dt) {

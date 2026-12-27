@@ -237,7 +237,8 @@ test('upcoming server quotes skip flat milestones, respect partner credit and ne
   shop.demoConfirm(id, order.ref);
   assert.equal(shop.options(id).upcoming.ads.price, 30);
   assert.throws(() => shop.checkout(p, 'arms'), { code: 'changed' });
-  assert.equal(shop.options(create(3548)).upcoming.guild.free, 'heroes');
+  assert.equal(shop.options(create(3548)).upcoming.guild.price, 29);
+  assert.equal(shop.options(create(4500)).upcoming.guild.free, 'heroes');
   assert.equal(shop.options(create(5748)).upcoming.arms.free, 'arms');
   assert.equal(shop.options(create(59)).upcoming.banners.free, 'banners');
 });

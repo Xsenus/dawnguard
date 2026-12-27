@@ -97,6 +97,10 @@ const Sound = (() => {
     bamboolance: [13.31, 0.45],
     lunaring: [15.377, 0.59],
     kingsbow: [16.11, 0.67],
+    airgun: [9.948, 0.48],
+    moorhook: [13.31, 0.45],
+    arcprong: [15.377, 0.59],
+    starwheel: [16.11, 0.67],
     sunlance: [16.11, 0.67],
     ghostedge: [15.377, 0.59],
     skyfoil: [12.59, 0.48],
@@ -269,6 +273,10 @@ const Sound = (() => {
     'bamboolance',
     'lunaring',
     'kingsbow',
+    'airgun',
+    'moorhook',
+    'arcprong',
+    'starwheel',
   ];
   const voices = new Set(),
     recent = new Map(),
@@ -525,6 +533,10 @@ const Sound = (() => {
         bamboolance: 0.87,
         lunaring: 1.14,
         kingsbow: 1.28,
+        airgun: 0.78,
+        moorhook: 0.71,
+        arcprong: 1.46,
+        starwheel: 0.92,
         caldera: 0.84,
         daybreak: 1.31,
         volta: 0.96,
@@ -687,6 +699,10 @@ const Sound = (() => {
     bamboolance: 0.17,
     lunaring: 0.2,
     kingsbow: 0.16,
+    airgun: 0.18,
+    moorhook: 0.18,
+    arcprong: 0.16,
+    starwheel: 0.17,
     caldera: 0.18,
     daybreak: 0.15,
     volta: 0.17,
@@ -754,6 +770,19 @@ const Sound = (() => {
         break;
       case 'starlight':
         play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+        break;
+      case 'arrival':
+        play('halo', 0.31, x, 0.1, 'ship', 1.25);
+        break;
+      case 'airStrike':
+        play('airgun', 0.48, x, 0.18, 'ship', 0.62);
+        play('trident', 0.33, x, 0.13, 'skyFire', 0.88);
+        break;
+      case 'cargo':
+        play('moorhook', 0.31, x, 0.1, 'cargo', 1.36);
+        break;
+      case 'skyCast':
+        play(['airgun', 'moorhook', 'arcprong', 'starwheel'][v - 116], 0.35, x, 0.2, 'spell', 1.12);
         break;
       case 'paper':
         play('halo', 0.34, x, 0.08, 'paper', 1 + v * 0.18);

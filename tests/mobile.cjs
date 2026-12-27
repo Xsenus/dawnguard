@@ -7,6 +7,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { createServer } = require('../server');
 const channel = process.argv[2];
+if (channel && !['xsenplay', 'rustore'].includes(channel)) throw Error('Use xsenplay or rustore');
 async function run(browser, url, width, height) {
   const page = await browser.newPage({
     viewport: { width, height },
@@ -43,7 +44,8 @@ async function run(browser, url, width, height) {
   const advance = (n) => page.evaluate((count) => window.advance(count), n);
   const blur = () => page.evaluate(() => window.dispatchEvent(new Event('blur')));
   const checkpoint = async () => {
-    const data = await page.evaluate(() => localStorage.getItem('dawn.guards.save.v1.run'));
+    const key = (channel === 'rustore' ? 'dawn:rustore:local:' : '') + 'dawn.guards.save.v1.run';
+    const data = await page.evaluate((name) => localStorage.getItem(name), key);
     return JSON.parse(data);
   };
   if (channel) {

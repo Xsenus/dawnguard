@@ -61,12 +61,13 @@ const Paint = (() => {
     'plume',
     'bloom',
     'talisman',
+    'airship',
   ];
   const heroSheet = (id) => editions[id >> 2];
   const heroCell = (id) => (id >= 8 ? 4 + (id % 4) : id >= 4 ? id - 4 : id + 12);
   const weaponSheet = (id) => (id >= 12 ? editions[(id - 8) >> 2] : 'relics');
   // Match the exact loan, hero and gate rolls for this battle, including older checkpoints.
-  function sheets(level, save = {}, version = 28, practice = false) {
+  function sheets(level, save = {}, version = 29, practice = false) {
     const l = World.stage(level);
     const weapon = level > save.next ? World.expedition(level, version).weapon : save.weapon;
     const requested = new Set([
@@ -116,7 +117,7 @@ const Paint = (() => {
       auras.clear();
     }
   }
-  async function prepare(level, save = {}, version = 28, practice = false) {
+  async function prepare(level, save = {}, version = 29, practice = false) {
     const mini =
       !window.embedded &&
       (mode === 'low' || (mode === 'auto' && Math.min(W, H) <= 600 && unit * ratio <= 108));
@@ -353,6 +354,10 @@ const Paint = (() => {
             '#93ffad',
             '#e6acff',
             '#ffdb63',
+            '#ffb04e',
+            '#8effd8',
+            '#acaaff',
+            '#ffdf9a',
           ][ch - 10]
         : ch === 4
           ? '#e1faff'
@@ -362,14 +367,15 @@ const Paint = (() => {
 
     const starlight = [
       45, 46, 48, 49, 53, 58, 60, 61, 62, 65, 67, 68, 73, 77, 80, 81, 82, 85, 87, 88, 90, 92, 95, 96, 99, 101,
-      103, 105, 108, 109, 112, 113, 115, 117, 121,
+      103, 105, 108, 109, 112, 113, 115, 117, 121, 122, 125,
     ].includes(ch);
     const falling = [
       1, 4, 11, 15, 17, 19, 22, 24, 27, 28, 29, 31, 33, 34, 35, 37, 40, 41, 43, 45, 47, 48, 51, 52, 54, 56,
       58, 59, 64, 65, 66, 69, 70, 71, 75, 78, 79, 83, 84, 86, 89, 91, 93, 94, 97, 98, 100, 102, 104, 106, 107,
-      110, 111, 114, 116, 118, 119, 120,
+      110, 111, 114, 116, 118, 119, 120, 123, 124,
     ].includes(ch);
     const diamond =
+      ch === 125 ||
       ch === 119 ||
       ch === 116 ||
       ch === 112 ||
@@ -548,6 +554,7 @@ const Paint = (() => {
     plume: 448,
     bloom: 464,
     talisman: 480,
+    airship: 496,
   };
   // Most soldiers occupy a small number of physical pixels. Cache one
   // antialiased raster per size band and draw it at native scale on the hot path.
@@ -1043,6 +1050,7 @@ const Paint = (() => {
   }
   function bossSheet(l) {
     if (l.tier !== 3 || l.chapter === 9) return 'horde';
+    if (l.chapter >= 122) return 'airship';
     if (l.chapter >= 118) return 'talisman';
     if (l.chapter >= 114) return 'bloom';
     if (l.chapter >= 110) return 'plume';
@@ -1218,6 +1226,10 @@ const Paint = (() => {
               '#15ff9e',
               '#bc55ff',
               '#ffa914',
+              '#ff704e',
+              '#39ffa9',
+              '#a76dff',
+              '#ffe189',
             ][l.chapter - 14] || '#ff7300';
       light(x, y - s * 0.48, s * 0.78, aura, 0.52);
     }
@@ -1601,6 +1613,10 @@ const Paint = (() => {
     bamboolance: 113,
     lunaring: 114,
     kingsbow: 115,
+    airgun: 116,
+    moorhook: 117,
+    arcprong: 118,
+    starwheel: 119,
   };
   const spins = new Uint8Array(editions.length * 4);
   for (const kind of [
@@ -1645,6 +1661,8 @@ const Paint = (() => {
     'silkfan',
     'bamboolance',
     'lunaring',
+    'moorhook',
+    'starwheel',
   ])
     spins[specials[kind]] = 1;
   // Hide duplicate icons only when a volley converges. Keep individual trails on
@@ -3905,6 +3923,209 @@ const Paint = (() => {
           cx = screenX(j * 0.32, cy / H);
         light(cx, cy, 0.82 * u, '#ffae22', 0.74);
         crane(cx, cy, 0.45 * u, j < 0 ? -1 : 1, t + j);
+      }
+    }
+    c.restore();
+  }
+  // Paint the envelope and rigging once. The hull, targeting lane and
+  // impact share one simulation coordinate, even after a resume or resize.
+  let dirigible;
+  function balloon() {
+    if (dirigible) return dirigible;
+    const a = (dirigible = document.createElement('canvas'));
+    a.width = 312;
+    a.height = 182;
+    const q = a.getContext('2d');
+    q.translate(151, 70);
+    const gradient = q.createLinearGradient(0, -58, 0, 58);
+    for (const [p, col] of [
+      [0, '#ffec9a'],
+      [0.22, '#ff7140'],
+      [0.52, '#ba3025'],
+      [0.8, '#741626'],
+      [1, '#231834'],
+    ])
+      gradient.addColorStop(p, col);
+    q.lineJoin = 'round';
+    const ink = (path, fill, stroke = '#ffda79', w = 3) => {
+      const shape = new Path2D(path);
+      if (fill) {
+        q.fillStyle = fill;
+        q.fill(shape);
+      }
+      q.strokeStyle = stroke;
+      q.lineWidth = w;
+      q.stroke(shape);
+    };
+    q.shadowColor = '#220a13';
+    q.shadowBlur = 6;
+    ink('M-80 -14L-142 -62L-125 -12L-149 2L-125 9L-138 50L-76 21Z', '#41203b');
+    for (const x of [-84, -39, 36, 81]) ink('M' + x + ' 21L' + x * 0.62 + ' 77', null, '#e1b065', 4);
+    ink('M-113 0C-84 -76 86 -87 146 -1C98 68 -64 82 -113 0Z', gradient);
+    q.shadowBlur = 0;
+    for (const x of [-65, -18, 32, 79]) {
+      const h = 57 - Math.abs(x - 12) * 0.18;
+      ink('M' + x + ' ' + -h + 'q-28 ' + h + ' 0 ' + h * 1.86, null, '#faca61', 4);
+    }
+    ink('M-112 0Q15 -30 144 -1Q20 21 -112 0Z', '#293854');
+    ink('M15 -36L26 -19L47 -8L24 2L15 25L4 2L-19 -9L3 -19Z', '#ffe693');
+    ink('M15 -23L28 -9L15 8L2 -9Z', '#7fe5e6');
+    ink('M-86 63Q-45 78 90 59L59 94L-42 97L-71 85Z', '#462738');
+    ink('M-62 78L68 76', null, '#b97542', 5);
+    for (let i = -38; i <= 52; i += 18) {
+      q.fillStyle = '#ffec91';
+      q.fillRect(i, 81, 8, 7);
+    }
+    return a;
+  }
+  function airshipField(b) {
+    const u = unit,
+      x = b.airX,
+      r = b.airRadius,
+      low = economy || reduced.matches;
+    const flying = b.airLife > 0,
+      f = b.airFlash / 0.7;
+    const y = 0.32,
+      shipX = screenX(x, y),
+      shipY = H * y - (low ? 0 : Math.sin(b.time * 3) * u * 0.046);
+    c.save();
+    if (flying || b.airFired) {
+      const zone = new Path2D();
+      for (const [dx, z] of [
+        [-r, 0.19],
+        [r, 0.19],
+        [r, 0.78],
+        [-r, 0.78],
+      ])
+        zone.lineTo(screenX(World.clamp(x + dx, -1, 1), z), H * z);
+      zone.closePath();
+      c.globalAlpha = flying ? 1 : f;
+      c.fillStyle = flying ? '#ffc75924' : '#ff92249a';
+      c.fill(zone);
+      c.lineWidth = Math.max(1.3, u * 0.03);
+      c.strokeStyle = flying ? '#ffde87c2' : '#ffdb72';
+      if (flying) c.setLineDash([u * 0.14, u * 0.1]);
+      c.stroke(zone);
+      c.setLineDash([]);
+      if (!flying) {
+        for (let i = 0; i < (low ? 3 : 7); i++) {
+          const z = 0.38 + i * (low ? 0.16 : 0.058),
+            px = screenX(x + Math.sin(i * 4) * r * 0.58, z),
+            py = H * z;
+          line(shipX, shipY, px, py, '#ffdb72af', u * f * 0.07);
+          light(px, py, u * (0.95 - f * 0.42), '#ff8624', f);
+          oval(px, py, u * (0.53 - f * 0.4), u * (0.21 - f * 0.15), '#fff4c2', true);
+        }
+      }
+    } else {
+      const px = screenX(b.x, 0.807),
+        py = H * 0.807 - (0.2 + f * 0.9) * u;
+      c.globalAlpha = f;
+      light(px, py, u, '#7beeff', 0.6);
+      c.lineWidth = u * 0.04;
+      for (let j = 0; j < 3; j++) {
+        oval(px, py - j * u * 0.09, u * 0.38, u * 0.12, '#163c55');
+        oval(px, py - j * u * 0.09, u * 0.38, u * 0.12, '#adffff', true);
+      }
+    }
+    if (flying) {
+      c.translate(shipX, shipY);
+      c.scale(b.airDirection, 1);
+      const size = u * 1.45;
+      light(-size * 0.37, 0, u * 0.43, '#ff8420');
+      c.drawImage(balloon(), -size * 0.5, -size * 0.29, size, size * 0.583);
+    }
+    c.restore();
+  }
+  function archipelagoField(b) {
+    if (!b.spellLife && !b.spellFlash) return;
+    const u = unit,
+      h = b.hero,
+      col = World.heroes[h][7],
+      low = economy || reduced.matches;
+    const phase = low ? 0 : b.time,
+      f = b.spellFlash / 0.62;
+    c.save();
+    c.lineCap = 'round';
+    c.globalAlpha = Math.min(1, Math.max(b.spellLife, b.spellFlash) * 4);
+    if (h === 116) {
+      const cross = b.sigilWidth * b.sigilX < 0;
+      for (const dx of cross ? [b.sigilX, b.sigilWidth] : [b.sigilX]) {
+        const py = H * 0.52,
+          px = screenX(dx, 0.52);
+        for (let j = 0; j < 3; j++) {
+          const rad = u * (0.4 + (1 - f) * 0.52 + j * 0.12);
+          c.beginPath();
+          const a = phase * 4 + j * 2;
+          c.arc(px, py, rad, a, a + 3.3);
+          c.strokeStyle = j % 2 ? col : '#ffdc74';
+          c.lineWidth = u * (0.018 + f * 0.045);
+          c.stroke();
+          light(px + Math.cos(a) * rad, py + Math.sin(a) * rad, u * 0.39, '#ff6428');
+        }
+        if (f > 0.05) light(px, py, u * 0.96, '#ff9636', f);
+      }
+    } else if (h === 117) {
+      const y = H * 0.59,
+        a = screenX(b.sigilX, 0.59),
+        z = screenX(b.x, 0.59);
+      c.setLineDash([0.1 * u, 0.065 * u]);
+      line(a, y, z, y, '#bfffee', 0.068 * u);
+      c.setLineDash([]);
+      for (const px of [a, z]) {
+        light(px, y, u * 0.9, col, 0.54);
+        tile('airship', 9, px, y + 0.38 * u, u * 0.87);
+        for (let j = 0; j < 2; j++) {
+          c.lineWidth = u * 0.035;
+          oval(
+            px,
+            y + u * 0.36,
+            u * (0.5 + f * 0.45 + j * 0.24),
+            u * (0.16 + f * 0.13 + j * 0.07),
+            '#8affec',
+            true,
+          );
+        }
+      }
+    } else if (h === 118) {
+      const base = b.spellHits ? b.sigilX : b.x;
+      for (let j = -1; j <= 1; j++) {
+        const bolt = new Path2D();
+        for (let i = 0; i <= 12; i++) {
+          const z = 0.18 + i * 0.043,
+            dx = j * z * 0.44 + Math.sin(i * 33 + Math.floor(phase * 12) * 7 + j * 3) * 0.07;
+          bolt.lineTo(screenX(base + dx, z), z * H);
+        }
+        c.strokeStyle = '#a152ffab';
+        c.lineWidth = u * (0.036 + f * 0.064);
+        c.stroke(bolt);
+        c.strokeStyle = '#fff3ff';
+        c.lineWidth = u * 0.025;
+        c.stroke(bolt);
+      }
+      if (b.sigilWidth >= 6)
+        for (let j = -1; j <= 1; j++) light(screenX(j * 0.62, 0.58), H * 0.58, u, col, f);
+    } else {
+      const next = b.spellLife ? b.orbitX() : b.sigilWidth;
+      for (const side of [-1, 1]) {
+        const x = screenX(next * side, 0.61),
+          y = 0.61 * H;
+        c.lineWidth = u * 0.024;
+        oval(x, y, u * 0.61, u * 0.25, '#ffc252b3', true);
+        line(x, y, screenX(next * side, 0.82), H * 0.82, '#ffdd8899', u * 0.04);
+        oval(screenX(next * side, 0.82), H * 0.82, half(0.82) * 0.23, 0.09 * u, '#ffe79d', true);
+        light(x, y, u * (0.64 + 0.43 * f), col);
+        c.save();
+        c.translate(x, y);
+        c.rotate(phase * side * 1.7);
+        c.beginPath();
+        for (let i = 0; i < 16; i++) {
+          const rad = u * (i % 2 ? 0.13 : i % 4 ? 0.29 : 0.48);
+          c.lineTo(Math.cos((i * Math.PI) / 8) * rad, Math.sin((i * Math.PI) / 8) * rad);
+        }
+        c.fillStyle = '#fffbd6';
+        c.fill();
+        c.restore();
       }
     }
     c.restore();
@@ -7286,7 +7507,8 @@ const Paint = (() => {
     background(b);
     if (b.iceTime > 0) frostTrail(b);
     if (b.eddy > 0 || b.reflection > 0 || b.thunder > 0) currents(b);
-    if (b.hero >= 112) paperField(b);
+    if (b.hero >= 116) archipelagoField(b);
+    else if (b.hero >= 112) paperField(b);
     else if (b.hero >= 108) bloomField(b);
     else if (b.hero >= 104) desertField(b);
     else if (b.hero >= 100) skyField(b);
@@ -7373,6 +7595,7 @@ const Paint = (() => {
     if (b.plumeLife > 0 || b.carry > 0 || b.plumeFlash > 0) plumeField(b);
     if (b.seedLife > 0 || b.seedFlash > 0) seedField(b);
     if (b.craneLife > 0 || b.craneFlash > 0) craneField(b);
+    if (b.airLife > 0 || b.airFlash > 0) airshipField(b);
     if (b.level.chapter >= 114 && b.threats.length > 1) openLane(b);
     if (b.beacon) signal(b);
     if (b.crystal) heartDrop(b);
