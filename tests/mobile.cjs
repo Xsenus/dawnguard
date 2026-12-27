@@ -176,6 +176,65 @@ async function run(browser, url, width, height) {
   await send('End');
   await advance(2);
   assert.equal(await page.isVisible('#modal'), false, 'moving across pause should not activate it');
+  // A real multi-touch sequence produces pointer events but generally no click.
+  // Keep the first contact on the field. Check that release on the button is
+  // required, and that a browser-generated follow-up click cannot fire twice.
+  const secondFinger = async (control) => {
+    const point = await center(control);
+    const begin = async () => {
+      await send('Start', left);
+      await send('Start', left, [...point, 2]);
+    };
+    const muted = () => page.getAttribute('.battleSound', 'aria-label');
+    const before = await muted();
+    const unchanged = async () => {
+      assert.equal(await page.isVisible('#modal'), false, control + ' unexpected pause');
+      assert.equal(await muted(), before, control + ' unexpected sound toggle');
+    };
+    await begin();
+    await unchanged();
+    await send('Cancel');
+    await unchanged();
+    await begin();
+    await send('Move', left, [...right, 2]);
+    await send('Move', left, [...point, 2]);
+    await send('End');
+    await unchanged();
+    await send('Start', left);
+    await send('Start', left, [...right, 2]);
+    await send('Move', left, [...point, 2]);
+    await send('End');
+    await unchanged();
+    await begin();
+    await send('End');
+    const pause = control === '[data-act=pause]';
+    const followUp = page.locator(pause ? '#paper [data-act=home]' : control);
+    assert.equal(
+      await followUp.evaluate((el) =>
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })),
+      ),
+      false,
+      control + ' compatibility click was not suppressed',
+    );
+    if (pause) {
+      assert.ok(await page.isVisible('#paper [data-act=resume]'), 'second finger pauses while steering');
+      await page.tap('#paper [data-act=resume]');
+    } else {
+      assert.notEqual(await muted(), before, 'second finger toggles sound while steering');
+      await page.tap(control);
+      await unchanged();
+    }
+  };
+  if (await page.isVisible('.battleSound')) {
+    await secondFinger('.battleSound');
+    const sound = page.locator('.battleSound');
+    const original = await sound.getAttribute('aria-label');
+    await sound.press('Enter');
+    assert.notEqual(await sound.getAttribute('aria-label'), original, 'keyboard sound toggle');
+    await sound.click();
+    assert.equal(await sound.getAttribute('aria-label'), original, 'mouse sound toggle');
+  }
+  await secondFinger('[data-act=pause]');
   await page.tap('[data-act=pause]');
   await page.tap('#paper [data-act=home]');
   assert.ok(await page.isVisible('#home'));
@@ -269,7 +328,7 @@ async function run(browser, url, width, height) {
     channel || 'web',
     width,
     height,
-    'touch, pause, two fingers, cancel, resume, relative drag and regrip passed',
+    'touch, two-finger pause and audio, cancel, resume, relative drag and regrip passed',
   );
   await page.close();
 }

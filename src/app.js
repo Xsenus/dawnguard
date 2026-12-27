@@ -123,6 +123,7 @@
     lootId,
     prevCounter = '',
     steering = null,
+    hudPress = null,
     lastTouch = -Infinity,
     skillButton = el.cast.querySelector('b');
   // Only short-lived success messages from the menu can be superseded by a
@@ -2315,6 +2316,7 @@
     match = null;
     paused = false;
     steering = null;
+    hudPress = null;
     pressed.clear();
     el.arena.hidden = true;
     el.home.hidden = false;
@@ -3424,6 +3426,7 @@
     }
     match.early = !World.ranked(save);
     steering = null;
+    hudPress = null;
     pressed.clear();
     paused = false;
     prevCounter = '';
@@ -4114,6 +4117,7 @@
     airNext = tideNext = dawnNext = wallNext = castNext = false;
     paused = true;
     steering = null;
+    hudPress = null;
     pressed.clear();
     modal(
       'pause',
@@ -4937,11 +4941,20 @@
   el.arena.addEventListener('pointerdown', (e) => {
     if (isTouch(e) && instant.has(e.target.closest('button:disabled'))) beginSteering(e, true);
   }, true);
+  // A second finger can tap pause or sound while the first is steering.
+  // Implicit touch capture keeps e.target on the original button even
+  // outside its bounds. A slide off or cancellation must abandon the tap.
+  const overButton = (e, button) => button.contains(document.elementFromPoint(e.clientX, e.clientY));
   el.arena.addEventListener('pointermove', (e) => {
     if (e.target === el.field || e.pointerId === steering) pointer(e);
+    if (e.pointerId === hudPress?.id && !overButton(e, hudPress.button)) hudPress = null;
   }, true);
   const release = (e) => {
     if (e.pointerId === steering) steering = null;
+    if (e.pointerId !== hudPress?.id) return;
+    const { button } = hudPress;
+    hudPress = null;
+    if (e.type === 'pointerup' && screen === 'battle' && overButton(e, button)) button.click();
   };
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
     el.arena.addEventListener(name, release, true);
@@ -4949,12 +4962,22 @@
   // A mobile browser can synthesize a click on the pause dialog after the
   // field has become inert, even if it delivered pointerup to the canvas.
   // Stop compatibility mouse events at their source. Keep scrolling and
-  // native clicks everywhere else, including the pause and sound buttons.
+  // native clicks for single-finger taps on the pause and sound buttons.
   const preventTap = (e) => {
     if (e.cancelable) e.preventDefault();
   };
   el.field.addEventListener('touchstart', preventTap, { passive: false });
   el.field.addEventListener('contextmenu', preventTap);
+  const hudButtons = new Set(el.arena.querySelectorAll('[data-act=pause], [data-act=sound]'));
+  for (const button of hudButtons) {
+    button.addEventListener(
+      'touchstart',
+      (e) => {
+        if (hudPress?.button === button) preventTap(e);
+      },
+      { passive: false },
+    );
+  }
   for (const button of instant) {
     button.addEventListener('touchstart', preventTap, { passive: false });
     button.addEventListener('pointerdown', (e) => {
@@ -4969,6 +4992,12 @@
     'pointerdown',
     (e) => {
       arenaPress = isTouch(e) && el.arena.contains(e.target) ? e.target.closest('button') || el.field : null;
+      if (steering !== null && screen === 'battle' && hudButtons.has(arenaPress)) {
+        hudPress = { id: e.pointerId, button: arenaPress };
+        // The release handler owns this tap. As for field drags, never let
+        // a follow-up compatibility click toggle sound or enter a dialog.
+        arenaPress = el.field;
+      }
     },
     true,
   );
