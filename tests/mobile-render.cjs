@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-const previous = execFileSync('git', ['show', '903b880:src/paint.js']);
+const previous = execFileSync('git', ['show', '80cf38c:src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -18,7 +18,7 @@ const server = createServer({ file: ':memory:', origin: '' });
   const reports = {};
   const menu = [];
   const errors = [];
-  console.log('Mobile Canvas 390 × 844, DPR 2, 1.32.2 (903b880) and current');
+  console.log('Mobile Canvas 390 × 844, DPR 2, 1.32.3 (80cf38c) and current');
   for (const i of [0, 1, 1, 0, 0, 1]) {
     const p = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -77,6 +77,8 @@ const server = createServer({ file: ':memory:', origin: '' });
         'loot',
         'chain',
         'bow',
+        'bow-boost',
+        'bow-dense',
         'halo',
         'dense',
         'warnings',
@@ -116,11 +118,11 @@ const server = createServer({ file: ':memory:', origin: '' });
                 kind,
               }))
             : [];
-        b.weapon = kind === 'chain' ? 5 : kind === 'bow' ? 0 : 14;
+        b.weapon = kind === 'chain' ? 5 : kind.startsWith('bow') ? 0 : 14;
         b.shots = Array.from(
           {
             length:
-              kind === 'dense'
+              (kind === 'dense' || kind === 'bow-dense')
                 ? 84
                 : kind === 'idle' ||
                     kind === 'loot' ||
@@ -132,11 +134,12 @@ const server = createServer({ file: ':memory:', origin: '' });
                   : 12,
           },
           (_, i) => ({
-            life: kind === 'dense' ? ((i % 7) + 1) * 0.074 : 0.49,
+            life: (kind === 'dense' || kind === 'bow-dense') ? ((i % 7) + 1) * 0.074 : 0.49,
             max: 1,
             startX: ((i % 12) - 5.5) * 0.05,
             startY: 0.8,
             origin: 'hero',
+            boost: kind === 'bow-boost' ? 2 : 1,
             u: { x: ((i % 12) - 5.5) * 0.15, y: 0.26 },
             kind: World.weapons[b.weapon][6],
             color: World.weapons[b.weapon][5],
@@ -206,7 +209,14 @@ const server = createServer({ file: ':memory:', origin: '' });
   assert.ok(reports.chain.ops[1] <= reports.chain.ops[0], 'Retain batched charged spell tips');
   assert.ok(reports.warnings.ops[1] <= reports.warnings.ops[0], 'Batch synchronized lanes and captions');
   assert.ok(reports.loot.draws[1] === reports.idle.draws[1] + 6, 'One sprite per pickup');
-  assert.ok(reports.interrupt.ops[1] <= reports.interrupt.ops[0] - 15, 'Cache both reticle states');
+  assert.ok(reports.interrupt.ops[1] <= reports.interrupt.ops[0], 'Reuse both reticle states');
+  for (const name of ['bow', 'bow-boost', 'bow-dense']) {
+    const [before, now] = reports[name].ops;
+    assert.ok(now < before, 'Batch ' + name + ' arrowheads');
+    const flash = reports[name].draws[1] - reports.idle.draws[1];
+    assert.equal(flash, 1, 'One muzzle flash for ' + name);
+    assert.equal(now, reports.idle.ops[1] + flash + 2, 'One shaft stroke and one head fill for ' + name);
+  }
   assert.ok(reports['hits-128'].ops[1] <= reports['hits-128'].ops[0], 'Bound repeated impacts');
   await browser.close();
   server.close();
