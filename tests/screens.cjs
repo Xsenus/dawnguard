@@ -612,16 +612,28 @@ async function audit(browser, origin, width, height, errors) {
       await click('close');
     }
     await view('map', 'late-map');
-    if (checkText || checkSwipe) {
+    const shortWindow = !touch && width >= 460 && height <= 550 && width > height;
+    if (checkText || checkSwipe || shortWindow) {
       const current = '.mapgrid [aria-current="true"]';
       await inView(current);
       assert.equal(await page.getAttribute(current, 'data-id'), String(World.limit));
       const grid = page.locator('.mapgrid');
+      assert.equal(await grid.evaluate((el) => getComputedStyle(el).overflowY), 'auto', label);
       const top = await grid.evaluate((el) => el.scrollTop);
       await click('pickLevel', World.limit - 1);
       assert.equal(await page.getAttribute(current, 'data-id'), String(World.limit - 1));
       assert.equal(await grid.evaluate((el) => el.scrollTop), top, label + ' lost map position');
       await inView(current);
+      if (label === '768x1024') {
+        // A 10-column grid can fit the whole chapter in portrait only.
+        const turn = async (width, height) => {
+          await page.setViewportSize({ width, height });
+          await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+          await inView(current);
+        };
+        await turn(height, width);
+        await turn(width, height);
+      }
       if (checkText) {
         await session.send('Page.setFontSizes', { fontSizes: { standard: 22 } });
         await click('front');
@@ -686,6 +698,7 @@ async function main() {
       [1024, 768],
       [1366, 768],
       [1280, 720],
+      [1120, 480],
     ];
     // Limit memory use to four games at a time, even when capturing all views.
     for (let i = 0; i < displays.length; i += 4) {

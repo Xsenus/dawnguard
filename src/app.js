@@ -105,6 +105,10 @@
   window.addEventListener('resize', () => {
     touch = prefersTouch();
     previousFingerX = null;
+    if (screen === 'map' && followMapChoice) {
+      const grid = el.paper.querySelector('.mapgrid');
+      if (grid) revealMapChoice(grid, grid.querySelector('.chosen'), grid.scrollTop);
+    }
   });
   let save = World.fresh(),
     level = 1,
@@ -2424,15 +2428,22 @@
     );
     const grid = el.paper.querySelector('.mapgrid');
     const chosen = grid.querySelector('.chosen');
-    if (chosen && grid.scrollHeight > grid.clientHeight) {
-      // Preserve the row under the thumb. Recenter only for a new chapter,
-      // a partially visible choice or the return to campaign progress.
-      const offset = previous ?? -1;
-      const top = chosen.offsetTop, h = chosen.offsetHeight;
-      grid.scrollTop = offset >= 0 && top >= offset && top + h <= offset + grid.clientHeight
-        ? offset : top - (grid.clientHeight - h) / 2;
-    }
+    followMapChoice = true;
+    revealMapChoice(grid, chosen, previous);
+    // Keep an on-screen selection visible when the grid changes shape, but
+    // do not pull players back after they scrolled to browse another row.
+    if (chosen) grid.addEventListener('scroll', () => {
+      followMapChoice = chosen.offsetTop + chosen.offsetHeight > grid.scrollTop &&
+        chosen.offsetTop < grid.scrollTop + grid.clientHeight;
+    });
     if (restoreFocus) chosen?.focus({ preventScroll: true });
+  }
+  let followMapChoice = true;
+  function revealMapChoice(grid, chosen, previous) {
+    if (!chosen || grid.scrollHeight <= grid.clientHeight) return;
+    const top = chosen.offsetTop, h = chosen.offsetHeight;
+    grid.scrollTop = previous != null && top >= previous && top + h <= previous + grid.clientHeight
+      ? previous : top - (grid.clientHeight - h) / 2;
   }
   let collectionFilter = 0;
   // Only for the collection and its isolated trials. Never persist an override in a save or replay.

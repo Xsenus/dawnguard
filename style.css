@@ -3740,7 +3740,7 @@ body.low #modal {
 }
 /* Separate rows for temporary actions and permanent spells. The labels under
    the rings need space too, including when a hero has a long skill name. */
-@media (max-width: 940px), (pointer: coarse) {
+@media (max-width: 940px), (pointer: coarse), (max-height: 550px) {
   #arena {
     --hud-top: max(12px, var(--safe-top));
     --hud-edge: max(12px, var(--safe-side));
@@ -4315,7 +4315,8 @@ body.low #modal {
 
 /* Keep the campaign controls next to the selected part of a 100-battle map.
    Use the panel width after insets and leave space for five-digit levels. */
-@media (max-width: 940px), (pointer: coarse) {
+@media (max-width: 940px), (pointer: coarse),
+  (max-height: 550px) and (min-width: 460px) and (orientation: landscape) {
   #paper[data-screen='map'] {
     container: campaign / inline-size;
     padding-bottom: 12px;
@@ -4388,10 +4389,18 @@ body.low #modal {
     column-gap: 12px;
     align-items: start;
   }
+  /* The desktop divider otherwise occupies the first cell on the right
+     and pushes the action buttons underneath the sticky map. */
+  #paper[data-screen='map'] > .rule {
+    display: none;
+  }
   #paper[data-screen='map'] :is(.close, #modalTitle) {
     grid-area: 1 / 1 / 2 / -1;
   }
   #paper[data-screen='map'] .close {
+    position: sticky;
+    top: 3px;
+    right: auto;
     justify-self: end;
     margin: 0;
   }
@@ -4404,7 +4413,8 @@ body.low #modal {
     position: sticky;
     top: 72px;
   }
-  #paper .maphead {
+  #paper[data-screen='map'] .maphead {
+    margin-top: 12px;
     display: grid;
     grid-template-columns: 44px minmax(0, 1fr) 44px;
   }
