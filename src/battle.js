@@ -32,6 +32,12 @@ const Battle = (({
       life: life.slice(),
     };
   }
+  const skyPaths = [
+    [0, 1, 0, -1, 0],
+    [-1, 1, -1, 0, 1],
+    [1, 1, -1, 0, 1],
+    [-1, 0, 1, -1, 0],
+  ];
   const paperPaths = [
     [-1, 0, 1, 0, -1],
     [1, -1, 1, -1, 0],
@@ -64,7 +70,7 @@ const Battle = (({
     drain: 'Потери',
     rain: 'Стрелы',
   };
-  function gates(l, version = 28) {
+  function gates(l, version = 29) {
     // At 60 Hz one gate is visible at a time. Never start the next gate in the past.
     // Older input logs retain the original absolute timings and choice sequence.
     const interval = version >= 13 ? Math.max(2.15, 4.35 - l.n * 0.00058) : 4.35 - l.n * 0.00058;
@@ -163,7 +169,7 @@ const Battle = (({
     }
   }
   class Combat {
-    constructor(n, save, emit = silent, version = 28) {
+    constructor(n, save, emit = silent, version = 29) {
       const l = (this.level = stage(n));
       this.away = n > save.next;
       this.version = version;
@@ -251,55 +257,57 @@ const Battle = (({
           this.range,
           0.8 -
             l.speed *
-              (n > 11800
-                ? 3.56
-                : n > 11400
-                  ? 3.49
-                  : n > 11000
-                    ? 3.42
-                    : n > 10600
-                      ? 3.35
-                      : n > 10200
-                        ? 3.28
-                        : n > 9800
-                          ? 3.21
-                          : n > 9400
-                            ? 3.14
-                            : n > 9000
-                              ? 3.07
-                              : n > 8600
-                                ? 3
-                                : n > 8200
-                                  ? 2.93
-                                  : n > 7800
-                                    ? 2.86
-                                    : n > 7400
-                                      ? 2.8
-                                      : n > 7000
-                                        ? 2.72
-                                        : n > 6600
-                                          ? 2.65
-                                          : n > 6200
-                                            ? 2.6
-                                            : n > 5800
-                                              ? 2.54
-                                              : n > 5400
-                                                ? 2.48
-                                                : n > 5000
-                                                  ? 2.36
-                                                  : n > 4600
-                                                    ? 2.23
-                                                    : n > 4200
-                                                      ? 2.08
-                                                      : save.weapon < 16
-                                                        ? 2.12
-                                                        : n > 3800
-                                                          ? 1.94
-                                                          : n > 3400
-                                                            ? 1.77
-                                                            : n > 3000
-                                                              ? 1.57
-                                                              : 1.41),
+              (n > 12200
+                ? 3.63
+                : n > 11800
+                  ? 3.56
+                  : n > 11400
+                    ? 3.49
+                    : n > 11000
+                      ? 3.42
+                      : n > 10600
+                        ? 3.35
+                        : n > 10200
+                          ? 3.28
+                          : n > 9800
+                            ? 3.21
+                            : n > 9400
+                              ? 3.14
+                              : n > 9000
+                                ? 3.07
+                                : n > 8600
+                                  ? 3
+                                  : n > 8200
+                                    ? 2.93
+                                    : n > 7800
+                                      ? 2.86
+                                      : n > 7400
+                                        ? 2.8
+                                        : n > 7000
+                                          ? 2.72
+                                          : n > 6600
+                                            ? 2.65
+                                            : n > 6200
+                                              ? 2.6
+                                              : n > 5800
+                                                ? 2.54
+                                                : n > 5400
+                                                  ? 2.48
+                                                  : n > 5000
+                                                    ? 2.36
+                                                    : n > 4600
+                                                      ? 2.23
+                                                      : n > 4200
+                                                        ? 2.08
+                                                        : save.weapon < 16
+                                                          ? 2.12
+                                                          : n > 3800
+                                                            ? 1.94
+                                                            : n > 3400
+                                                              ? 1.77
+                                                              : n > 3000
+                                                                ? 1.57
+                                                                : 1.41),
         );
       this.x = this.target = 0;
       this.units = [];
@@ -374,6 +382,13 @@ const Battle = (({
       this.drumLife = this.drumFlash = this.beats = this.perfectBeats = 0;
       this.beatWindow = this.engraving === 37 ? 0.4 : 0.2;
       this.onBeat = false;
+      // A ship follows a fixed flight plan. The decision and even the
+      // fallback supply drop must be reproducible without a wall clock.
+      this.nextFlight = version >= 29 && n >= 40 ? 14 : Infinity;
+      this.airX = this.airDirection = this.airLife = this.airFlash = this.airHits = 0;
+      this.airRadius = this.engraving === 55 ? 0.5 : 1 / 3;
+      this.airShots = this.cargo = this.orbitShots = 0;
+      this.airFired = false;
       // Paper cranes use the replay clock and level parity, never the combat RNG.
       this.nextCrane = version >= 28 && n >= 38 ? 10 : Infinity;
       this.craneDuration = this.engraving === 53 ? 6 : 4;
@@ -459,6 +474,10 @@ const Battle = (({
       this.status = 'battle';
       this.boss = null;
       switch (this.relic) {
+        case 122:
+          this.eagle += 7;
+          this.mage += 4;
+          break;
         case 118:
           this.eagle += 6;
           this.plates += 4;
@@ -664,7 +683,7 @@ const Battle = (({
       if (n > 7000)
         this.shield = Math.max(
           this.shield,
-          n > 11800 ? 3.35 : n > 11400 ? 3.15 : n > 11000 ? 2.95 : n > 10600 ? 2.7 : 2.2,
+          n > 12200 ? 3.55 : n > 11800 ? 3.35 : n > 11400 ? 3.15 : n > 11000 ? 2.95 : n > 10600 ? 2.7 : 2.2,
         );
       this.spawn();
       this.activateGate();
@@ -1152,7 +1171,7 @@ const Battle = (({
           1.42, 1.46, 1.55, 1.38, 1.44, 1.4, 1.36, 1.46, 1.35, 1.41, 1.46, 1.44, 1.42, 1.47, 1.41, 1.49, 1.51,
           1.39, 1.47, 1.49, 1.35, 1.55, 1.41, 1.42, 1.39, 1.53, 1.45, 1.49, 1.42, 1.48, 1.54, 1.5, 1.48, 1.53,
           1.5, 1.47, 1.51, 1.54, 1.49, 1.48, 1.52, 1.55, 1.49, 1.51, 1.52, 1.48, 1.55, 1.53, 1.51, 1.54, 1.49,
-          1.55, 1.52, 1.55, 1.51, 1.54, 1.52, 1.5, 1.55, 1.54, 1.52, 1.55, 1.51, 1.54,
+          1.55, 1.52, 1.55, 1.51, 1.54, 1.52, 1.5, 1.55, 1.54, 1.52, 1.55, 1.51, 1.54, 1.53, 1.56, 1.52, 1.55,
         ][h];
       if (this.engraving === 4) this.resonance = Math.max(5, this.resonance);
       if (this.relic === 36) this.hp = Math.min(this.maxHP, this.hp + this.maxHP * 0.12);
@@ -1210,7 +1229,12 @@ const Battle = (({
         this.facetFlash = this.facetMask = 0;
       }
       if (this.relic === 109) this.tailwind = Math.max(this.tailwind, 5);
-      if (h >= 112) {
+      if (h >= 116) {
+        this.sigilX = this.x;
+        this.sigilBonus = this.spellHits = this.spellFlash = this.sigilWidth = 0;
+        this.spellLife = 6;
+        this.spellTick = h === 117 ? 2 : 1;
+      } else if (h >= 112) {
         this.sigilX = this.x;
         this.sigilBonus = this.spellHits = this.spellFlash = this.bambooMask = this.sigilWidth = 0;
         this.spellLife = 6;
@@ -1666,6 +1690,22 @@ const Battle = (({
         this.warn(x + 0.52, r, t, ch - 3, source);
       }
     }
+    // A wide pulse alternates with split strikes. On the final bridge
+    // the player must pass through a moving gap on all five beats.
+    skyWave(ch, side, delay, source) {
+      const path = skyPaths[ch - 122],
+        r = 0.374 + 0.005 * (ch - 122);
+      for (let i = 0; i < (source ? 5 : 4); i++) {
+        const x = (side * path[i]) / 3,
+          t = delay + i * (0.83 - 0.012 * (ch - 122));
+        if ((i === 1 && ch === 123) || (i === 2 && ch === 124)) {
+          this.warn(-x, 0.51, t, ch - 3, source);
+        } else {
+          this.warn(x - 0.52, r, t, ch - 3, source);
+          this.warn(x + 0.52, r, t, ch - 3, source);
+        }
+      }
+    }
     // Matching approach and duel teach the same path. Even the widest
     // pair leaves a 0.26 corridor and the outer centres fit inside ±0.86.
     branchWave(ch, side, delay, source) {
@@ -1832,6 +1872,12 @@ const Battle = (({
             mark(-this.x, 0.47, 0.8, 49);
             mark(this.x * 0.56, 0.36, 1.6, 50);
             mark(-this.x * 0.56, 0.44, 2.4, 50);
+            break;
+          case 122:
+          case 123:
+          case 124:
+          case 125:
+            this.skyWave(l.chapter, 1, delay, u);
             break;
           case 118:
           case 119:
@@ -2530,6 +2576,22 @@ const Battle = (({
           const u = this.choose(side * 0.71);
           if (u) this.fire(u, strength * 0.58, k, w[5], 'sky', side * 0.88 - this.x);
         }
+      let shipScale = 1;
+      if (k === 'airgun' && proc % 2 === 0) {
+        shipScale = 3;
+        if (abs(this.x) >= 0.5) this.rainCount += 4;
+      } else if (k === 'moorhook' && proc % 3 === 0) {
+        shipScale = 3;
+        if (this.moving === 0 && this.plates < 8) this.plates++;
+      } else if (k === 'arcprong' && proc % 4 === 0) {
+        shipScale = 4;
+        if (this.moving > 0) this.skill = Math.max(0, this.skill - 1);
+      } else if (k === 'starwheel') {
+        if (this.orbitShots > 0) {
+          shipScale = 5;
+          this.orbitShots--;
+        } else if (proc % 3 === 0) shipScale = 3;
+      }
       let paperScale = 1;
       if (k === 'silkfan' && proc % 2 === 0) {
         paperScale = 2;
@@ -2757,6 +2819,7 @@ const Battle = (({
         ((k === 'corona' || k === 'sabre') && proc % 5 === 0 ? 2 : 1) *
         (this.sunGate > 0 && abs(this.x - this.sunX) <= 0.34 ? 1.5 : 1) *
         ((k === 'anvil' && proc % 4 === 0) || (k === 'dragonfire' && proc % 5 === 0) ? 3 : 1) *
+        shipScale *
         paperScale *
         bloomScale *
         plumeScale *
@@ -2979,208 +3042,216 @@ const Battle = (({
       const plume = k === 'sandblade' || k === 'oasis' || k === 'starstaff' || k === 'sunwing';
       const bloom = k === 'amberaxe' || k === 'gardenbow' || k === 'icefang' || k === 'oakstaff';
       const paper = k === 'silkfan' || k === 'bamboolance' || k === 'lunaring' || k === 'kingsbow';
-      let left = paper
-        ? 33
-        : bloom
-          ? 32
-          : plume
-            ? 31
-            : sky
-              ? 30
-              : glass
-                ? 29
-                : corona
-                  ? 28
-                  : carillon
-                    ? 27
-                    : k === 'skyfoil' || k === 'maple' || k === 'mothlight' || k === 'timehammer'
-                      ? 26
-                      : k === 'crescent'
-                        ? 25
-                        : k === 'nacre' || k === 'sunfire' || k === 'oakbow'
-                          ? 24
-                          : k === 'volta'
+      const ship = k === 'airgun' || k === 'moorhook' || k === 'arcprong' || k === 'starwheel';
+      let left = ship
+        ? 34
+        : paper
+          ? 33
+          : bloom
+            ? 32
+            : plume
+              ? 31
+              : sky
+                ? 30
+                : glass
+                  ? 29
+                  : corona
+                    ? 28
+                    : carillon
+                      ? 27
+                      : k === 'skyfoil' || k === 'maple' || k === 'mothlight' || k === 'timehammer'
+                        ? 26
+                        : k === 'crescent'
+                          ? 25
+                          : k === 'nacre' || k === 'sunfire' || k === 'oakbow'
                             ? 24
-                            : k === 'zephyr' || k === 'caldera' || k === 'daybreak'
-                              ? 23
-                              : k === 'dreamblade'
+                            : k === 'volta'
+                              ? 24
+                              : k === 'zephyr' || k === 'caldera' || k === 'daybreak'
                                 ? 23
-                                : k === 'lotus' || k === 'cog' || k === 'wingbow'
-                                  ? 22
-                                  : k === 'moonwake'
+                                : k === 'dreamblade'
+                                  ? 23
+                                  : k === 'lotus' || k === 'cog' || k === 'wingbow'
                                     ? 22
-                                    : k === 'cutlass' || k === 'brass' || k === 'madrepore'
-                                      ? 21
-                                      : k === 'orrery'
+                                    : k === 'moonwake'
+                                      ? 22
+                                      : k === 'cutlass' || k === 'brass' || k === 'madrepore'
                                         ? 21
-                                        : k === 'icefall' || k === 'falcon' || k === 'cinder'
-                                          ? 20
-                                          : k === 'wyrm'
+                                        : k === 'orrery'
+                                          ? 21
+                                          : k === 'icefall' || k === 'falcon' || k === 'cinder'
                                             ? 20
-                                            : k === 'crane' || k === 'ankh' || k === 'moth'
-                                              ? 19
-                                              : k === 'fulgur'
+                                            : k === 'wyrm'
+                                              ? 20
+                                              : k === 'crane' || k === 'ankh' || k === 'moth'
                                                 ? 19
-                                                : k === 'surftip' || k === 'sprig' || k === 'kiln'
-                                                  ? 18
-                                                  : k === 'asp'
+                                                : k === 'fulgur'
+                                                  ? 19
+                                                  : k === 'surftip' || k === 'sprig' || k === 'kiln'
                                                     ? 18
-                                                    : k === 'hoarfrost' || k === 'sundial' || k === 'umbra'
-                                                      ? 17
-                                                      : k === 'squall'
+                                                    : k === 'asp'
+                                                      ? 18
+                                                      : k === 'hoarfrost' || k === 'sundial' || k === 'umbra'
                                                         ? 17
-                                                        : k === 'wisteria' ||
-                                                            k === 'anvil' ||
-                                                            k === 'dragonfire'
-                                                          ? 16
-                                                          : k === 'orbit'
+                                                        : k === 'squall'
+                                                          ? 17
+                                                          : k === 'wisteria' ||
+                                                              k === 'anvil' ||
+                                                              k === 'dragonfire'
                                                             ? 16
-                                                            : k === 'chakram'
-                                                              ? 15
-                                                              : k === 'reef' || k === 'shamshir'
-                                                                ? 14
-                                                                : k === 'daystar'
+                                                            : k === 'orbit'
+                                                              ? 16
+                                                              : k === 'chakram'
+                                                                ? 15
+                                                                : k === 'reef' || k === 'shamshir'
                                                                   ? 14
-                                                                  : k === 'bell' ||
-                                                                      k === 'iceaxe' ||
-                                                                      k === 'kitsune'
-                                                                    ? 13
-                                                                    : k === 'comet'
+                                                                  : k === 'daystar'
+                                                                    ? 14
+                                                                    : k === 'bell' ||
+                                                                        k === 'iceaxe' ||
+                                                                        k === 'kitsune'
                                                                       ? 13
-                                                                      : k === 'raven' || p.flood || p.honey
-                                                                        ? 12
-                                                                        : k === 'folio'
-                                                                          ? 10
-                                                                          : p.lunar || p.scorch
-                                                                            ? 12
-                                                                            : p.arc
+                                                                      : k === 'comet'
+                                                                        ? 13
+                                                                        : k === 'raven' || p.flood || p.honey
+                                                                          ? 12
+                                                                          : k === 'folio'
+                                                                            ? 10
+                                                                            : p.lunar || p.scorch
                                                                               ? 12
-                                                                              : p.shrapnel
-                                                                                ? 14
-                                                                                : k === 'briar'
-                                                                                  ? 9
-                                                                                  : k === 'sabre'
-                                                                                    ? 11
-                                                                                    : k === 'tempest'
-                                                                                      ? 8
-                                                                                      : k === 'cleaver'
-                                                                                        ? 11
-                                                                                        : k === 'corona'
-                                                                                          ? 10
-                                                                                          : k === 'mortar'
-                                                                                            ? 12
-                                                                                            : k === 'halo'
-                                                                                              ? 5
-                                                                                              : k === 'chain'
-                                                                                                ? this.level
-                                                                                                    .n > 3800
-                                                                                                  ? 8
-                                                                                                  : 4
+                                                                              : p.arc
+                                                                                ? 12
+                                                                                : p.shrapnel
+                                                                                  ? 14
+                                                                                  : k === 'briar'
+                                                                                    ? 9
+                                                                                    : k === 'sabre'
+                                                                                      ? 11
+                                                                                      : k === 'tempest'
+                                                                                        ? 8
+                                                                                        : k === 'cleaver'
+                                                                                          ? 11
+                                                                                          : k === 'corona'
+                                                                                            ? 10
+                                                                                            : k === 'mortar'
+                                                                                              ? 12
+                                                                                              : k === 'halo'
+                                                                                                ? 5
                                                                                                 : k ===
-                                                                                                    'pierce'
-                                                                                                  ? 6
-                                                                                                  : chain
-                                                                                                    ? this
-                                                                                                        .level
-                                                                                                        .n >
-                                                                                                      1400
-                                                                                                      ? 5
-                                                                                                      : 2
-                                                                                                    : 8;
+                                                                                                    'chain'
+                                                                                                  ? this.level
+                                                                                                      .n >
+                                                                                                    3800
+                                                                                                    ? 8
+                                                                                                    : 4
+                                                                                                  : k ===
+                                                                                                      'pierce'
+                                                                                                    ? 6
+                                                                                                    : chain
+                                                                                                      ? this
+                                                                                                          .level
+                                                                                                          .n >
+                                                                                                        1400
+                                                                                                        ? 5
+                                                                                                        : 2
+                                                                                                      : 8;
       const support = this.weapon < this.supportBefore;
       if (support) left = Math.max(this.supportTargets, left);
       const radius2 =
-        (this.level.n > 11800
-          ? 1.18
-          : this.level.n > 11400 || paper
-            ? 1.15
-            : this.level.n > 11000 || bloom
-              ? 1.12
-              : this.level.n > 10600 || plume
-                ? 1.09
-                : this.level.n > 10200 || sky
-                  ? 1.06
-                  : this.level.n > 9800 || glass
-                    ? 1.03
-                    : this.level.n > 9400 || corona
-                      ? 1
-                      : this.level.n > 9000 || carillon
-                        ? 0.97
-                        : this.level.n > 8600 ||
-                            k === 'skyfoil' ||
-                            k === 'maple' ||
-                            k === 'mothlight' ||
-                            k === 'timehammer'
-                          ? 0.94
-                          : this.level.n > 8200 ||
-                              k === 'crescent' ||
-                              k === 'nacre' ||
-                              k === 'sunfire' ||
-                              k === 'oakbow'
-                            ? 0.91
-                            : this.level.n > 7800 ||
-                                k === 'volta' ||
-                                k === 'zephyr' ||
-                                k === 'caldera' ||
-                                k === 'daybreak'
-                              ? 0.88
-                              : this.level.n > 7400 ||
-                                  k === 'dreamblade' ||
-                                  k === 'wingbow' ||
-                                  k === 'lotus' ||
-                                  k === 'cog'
-                                ? 0.85
-                                : this.level.n > 7000 ||
-                                    k === 'moonwake' ||
-                                    k === 'cutlass' ||
-                                    k === 'brass' ||
-                                    k === 'madrepore'
-                                  ? 0.82
-                                  : this.level.n > 6600 ||
-                                      k === 'orrery' ||
-                                      k === 'icefall' ||
-                                      k === 'falcon' ||
-                                      k === 'cinder'
-                                    ? 0.79
-                                    : this.level.n > 6200 ||
-                                        k === 'wyrm' ||
-                                        k === 'ankh' ||
-                                        k === 'crane' ||
-                                        k === 'moth'
-                                      ? 0.76
-                                      : this.level.n > 5800 ||
-                                          k === 'surftip' ||
-                                          k === 'sprig' ||
-                                          k === 'kiln' ||
-                                          k === 'fulgur'
-                                        ? 0.73
-                                        : this.level.n > 5400 ||
-                                            k === 'asp' ||
-                                            k === 'umbra' ||
-                                            k === 'sundial' ||
-                                            k === 'hoarfrost'
-                                          ? 0.7
-                                          : k === 'wisteria' || k === 'anvil' || k === 'dragonfire'
-                                            ? 0.66
-                                            : k === 'reef' || k === 'shamshir'
-                                              ? 0.64
-                                              : k === 'iceaxe' || k === 'kitsune'
-                                                ? 0.62
-                                                : support
-                                                  ? 0.69
-                                                  : chain
-                                                    ? 0.65
-                                                    : p.shrapnel
-                                                      ? 0.61
-                                                      : k === 'mortar'
-                                                        ? 0.54
-                                                        : k === 'rift'
-                                                          ? 0.55
-                                                          : 0.39) ** 2;
+        (this.level.n > 12200
+          ? 1.21
+          : this.level.n > 11800 || ship
+            ? 1.18
+            : this.level.n > 11400 || paper
+              ? 1.15
+              : this.level.n > 11000 || bloom
+                ? 1.12
+                : this.level.n > 10600 || plume
+                  ? 1.09
+                  : this.level.n > 10200 || sky
+                    ? 1.06
+                    : this.level.n > 9800 || glass
+                      ? 1.03
+                      : this.level.n > 9400 || corona
+                        ? 1
+                        : this.level.n > 9000 || carillon
+                          ? 0.97
+                          : this.level.n > 8600 ||
+                              k === 'skyfoil' ||
+                              k === 'maple' ||
+                              k === 'mothlight' ||
+                              k === 'timehammer'
+                            ? 0.94
+                            : this.level.n > 8200 ||
+                                k === 'crescent' ||
+                                k === 'nacre' ||
+                                k === 'sunfire' ||
+                                k === 'oakbow'
+                              ? 0.91
+                              : this.level.n > 7800 ||
+                                  k === 'volta' ||
+                                  k === 'zephyr' ||
+                                  k === 'caldera' ||
+                                  k === 'daybreak'
+                                ? 0.88
+                                : this.level.n > 7400 ||
+                                    k === 'dreamblade' ||
+                                    k === 'wingbow' ||
+                                    k === 'lotus' ||
+                                    k === 'cog'
+                                  ? 0.85
+                                  : this.level.n > 7000 ||
+                                      k === 'moonwake' ||
+                                      k === 'cutlass' ||
+                                      k === 'brass' ||
+                                      k === 'madrepore'
+                                    ? 0.82
+                                    : this.level.n > 6600 ||
+                                        k === 'orrery' ||
+                                        k === 'icefall' ||
+                                        k === 'falcon' ||
+                                        k === 'cinder'
+                                      ? 0.79
+                                      : this.level.n > 6200 ||
+                                          k === 'wyrm' ||
+                                          k === 'ankh' ||
+                                          k === 'crane' ||
+                                          k === 'moth'
+                                        ? 0.76
+                                        : this.level.n > 5800 ||
+                                            k === 'surftip' ||
+                                            k === 'sprig' ||
+                                            k === 'kiln' ||
+                                            k === 'fulgur'
+                                          ? 0.73
+                                          : this.level.n > 5400 ||
+                                              k === 'asp' ||
+                                              k === 'umbra' ||
+                                              k === 'sundial' ||
+                                              k === 'hoarfrost'
+                                            ? 0.7
+                                            : k === 'wisteria' || k === 'anvil' || k === 'dragonfire'
+                                              ? 0.66
+                                              : k === 'reef' || k === 'shamshir'
+                                                ? 0.64
+                                                : k === 'iceaxe' || k === 'kitsune'
+                                                  ? 0.62
+                                                  : support
+                                                    ? 0.69
+                                                    : chain
+                                                      ? 0.65
+                                                      : p.shrapnel
+                                                        ? 0.61
+                                                        : k === 'mortar'
+                                                          ? 0.54
+                                                          : k === 'rift'
+                                                            ? 0.55
+                                                            : 0.39) ** 2;
       let from = u;
       const group = this.units;
       // These weapons have no secondary status effects or per-target damage modifiers.
       const plain =
+        ship ||
         paper ||
         bloom ||
         plume ||
@@ -3418,6 +3489,114 @@ const Battle = (({
       }
       this.emit(this.onBeat ? 'downbeat' : 'drum');
       return true;
+    }
+    canBombard() {
+      return this.version >= 29 && this.airLife > 0 && this.status === 'battle';
+    }
+    finishFlight(fired) {
+      this.airLife = 0;
+      this.airFlash = 0.7;
+      this.airFired = fired;
+      this.orbitShots += 5;
+      if (this.relic === 125) {
+        this.shield += 4;
+        this.eagle += 6;
+      }
+    }
+    bombard() {
+      if (!this.canBombard()) return false;
+      this.finishFlight(true);
+      this.airShots++;
+      this.airHits = 0;
+      if (this.relic === 124) this.skill = Math.max(0, this.skill - 3);
+      if (this.engraving === 56) this.rainCount += 24;
+      const damage = 8 * this.power();
+      for (const u of this.units)
+        if (u.hp > 0 && abs(this.airX - u.x) <= this.airRadius) {
+          this.airHits++;
+          this.damage(u, damage, 'skill');
+        }
+      this.emit('broadside', this.airHits);
+      return true;
+    }
+    flight(dt) {
+      if (this.airLife === 0) {
+        this.airDirection = this.airDirection ? -this.airDirection : this.level.n % 2 ? 1 : -1;
+        this.airLife = 4;
+        this.nextFlight = this.time + 24;
+        this.airX = -0.86 * this.airDirection;
+        this.emit('arrival');
+        return;
+      }
+      this.airLife = Math.max(0, this.airLife - dt);
+      this.airX = this.airDirection * (0.86 - 0.43 * this.airLife);
+      if (this.airLife > 1e-8) return;
+      this.finishFlight(false);
+      this.cargo++;
+      const amount = 3 + (this.engraving === 56 ? 3 : 0) + (this.relic === 123 ? 3 : 0);
+      this.plates += amount;
+      if (this.relic === 123) this.hp = Math.min(this.maxHP, this.hp + 0.05 * this.maxHP);
+      this.emit('cargo', amount);
+    }
+    orbitX() {
+      return [0.18, 0.47, 0.74, 0.47, 0.18, 0.47][this.spellHits % 6];
+    }
+    skySkills(dt) {
+      this.spellFlash = Math.max(0, this.spellFlash - dt);
+      if (this.spellLife <= 0) return;
+      if ((this.spellLife -= dt) < 1e-8) this.spellLife = 0;
+      if ((this.spellTick -= dt) > 1e-8) return;
+      const h = this.hero,
+        p = this.power();
+      this.spellTick += h === 117 ? 2 : 1;
+      this.spellFlash = 0.62;
+      if (h === 116) {
+        const cross = this.sigilX * this.x < 0;
+        this.sigilWidth = this.sigilX;
+        if (cross) this.sigilBonus++;
+        for (const u of this.units)
+          if (u.hp > 0) {
+            const hits = Number(abs(u.x - this.x) <= 0.3) + Number(cross && abs(u.x - this.sigilX) <= 0.3);
+            if (hits) this.damage(u, hits * 4 * p, 'skill');
+          }
+        this.sigilX = this.x;
+      } else if (h === 117) {
+        if (abs(this.sigilX - this.x) >= 0.86) {
+          this.plates += 3;
+          this.sigilBonus++;
+        }
+        this.sigilWidth = this.x;
+        for (const u of this.units)
+          if (u.hp > 0) {
+            const hits = Number(abs(u.x - this.x) <= 0.32) + Number(abs(u.x - this.sigilX) <= 0.32);
+            if (hits) this.damage(u, hits * 5 * p, 'skill');
+          }
+      } else if (h === 118) {
+        let count = 0;
+        this.sigilX = this.x;
+        for (const u of this.units)
+          if (u.hp > 0 && abs(u.x - this.x) <= 0.33) {
+            count++;
+            this.damage(u, 4 * p, 'skill');
+          }
+        this.sigilWidth = count;
+        if (count >= 6) {
+          this.sigilBonus++;
+          for (const u of this.units) if (u.hp > 0) this.damage(u, 2 * p, 'skill');
+        }
+      } else {
+        this.sigilWidth = this.orbitX();
+        const boosted = abs(abs(this.x) - this.sigilWidth) <= 0.23;
+        if (boosted) {
+          this.sigilBonus++;
+          this.rainCount += 4;
+        }
+        for (const u of this.units)
+          if (u.hp > 0 && abs(abs(u.x) - this.sigilWidth) <= 0.27)
+            this.damage(u, (boosted ? 7 : 4) * p, 'skill');
+      }
+      this.spellHits++;
+      this.emit('skyCast', h);
     }
     // Each crossing pays once. An expired chain leaves its individual rewards intact.
     guideCrane(dt) {
@@ -5218,6 +5397,7 @@ const Battle = (({
           this.warn(this.x, 0.51, 2.12, 66, null);
           for (const q of [-1, 1]) this.warn(q * 0.64, 0.44, 3.04, 66, null);
         }
+        if (type >= 122 && type <= 125) this.skyWave(type, side, 1.38, null);
         if (type >= 118 && type <= 121) this.paperWave(type, side, 1.38, null);
         if (type >= 114 && type <= 117) this.branchWave(type, side, 1.38, null);
         if (type >= 110 && type <= 113) {
@@ -5549,7 +5729,10 @@ const Battle = (({
       if (this.seedLife > 0 || this.time >= this.nextSeed) this.growSeed(dt);
       if (this.craneFlash > 0) this.craneFlash = Math.max(0, this.craneFlash - dt);
       if (this.craneLife > 0 || this.time >= this.nextCrane) this.guideCrane(dt);
-      if (this.hero >= 112) this.paperSkills(dt);
+      if (this.airFlash > 0) this.airFlash = Math.max(0, this.airFlash - dt);
+      if (this.airLife > 0 || this.time >= this.nextFlight) this.flight(dt);
+      if (this.hero >= 116) this.skySkills(dt);
+      else if (this.hero >= 112) this.paperSkills(dt);
       else if (this.hero >= 108) this.bloomSkills(dt);
       else if (this.hero >= 104) this.plumeSkills(dt);
       else if (this.hero >= 100) this.galeSkills(dt);

@@ -56,6 +56,8 @@ for (const name of [
   'regions21',
   'regions22',
   'regions23',
+  'regions31',
+  'airship',
   'regions30',
   'talisman',
   'regions29',

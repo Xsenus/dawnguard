@@ -31,7 +31,7 @@ for (const n of process.argv.includes('--all') ? Array.from({ length: W.limit },
 console.log('All spawn times, lanes, enemy types, IDs and health values match the original algorithm.');
 const previous = { exports: {} };
 require('node:vm').compileFunction(
-  execFileSync('git', ['show', 'v1.29.0:src/world.js'], { encoding: 'utf8' }),
+  execFileSync('git', ['show', 'v1.30.0:src/world.js'], { encoding: 'utf8' }),
   ['module'],
 )(previous);
 const times = [[], []],
@@ -43,7 +43,7 @@ for (let sample = 0; sample < 15; sample++)
     if (sample) times[i].push((performance.now() - t) / 20);
   }
 console.log(
-  'Final army generation median ms, v1.29.0 and current',
+  'Final army generation median ms, v1.30.0 and current',
   times.map((a) => a.sort((x, y) => x - y)[7]),
 );
 // Time actual retries separately so reuse cannot hide cold generation costs.
@@ -55,21 +55,21 @@ const makeEngine = (source) => {
   return mod.exports;
 };
 const engines = [
-  makeEngine(execFileSync('git', ['show', 'v1.29.0:src/battle.js'], { encoding: 'utf8' })),
+  makeEngine(execFileSync('git', ['show', 'v1.30.0:src/battle.js'], { encoding: 'utf8' })),
   makeEngine(require('node:fs').readFileSync(require.resolve('../src/battle'), 'utf8')),
 ];
 const retry = [[], []],
-  state = { ...W.fresh(), next: l.n, weapon: 119 };
+  state = { ...W.fresh(), next: l.n, weapon: 123 };
 for (let sample = 0; sample < 15; sample++)
   for (const i of [sample % 2, 1 - (sample % 2)]) {
     const Engine = engines[i],
       now = performance.now();
     let battle;
-    for (let j = 0; j < 20; j++) battle = new Engine(l.n, state, undefined, 27);
+    for (let j = 0; j < 20; j++) battle = new Engine(l.n, state, undefined, 28);
     if (sample) retry[i].push((performance.now() - now) / 20);
     assert.deepEqual(battle.schedule, W.formation(l));
   }
 console.log(
-  'Repeated battle startup median ms, v1.29.0 and current',
+  'Repeated battle startup median ms, v1.30.0 and current',
   retry.map((a) => a.sort((x, y) => x - y)[7]),
 );
