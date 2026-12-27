@@ -61,7 +61,7 @@ function layout(insets) {
   if (root.scrollWidth > root.clientWidth + 1)
     issues.add(name(root) + ' horizontal scroll by ' + (root.scrollWidth - root.clientWidth));
   const controls = items('button, input, select, summary, a[href]');
-  const minTarget = matchMedia('(pointer: coarse)').matches ? 40 : 32;
+  const minTarget = matchMedia('(pointer: coarse)').matches ? 44 : 32;
   const allInView =
     root !== paper || paper.matches('[data-screen=pause], [data-screen=results], [data-screen=training]');
   const check = (el) => {
@@ -70,13 +70,11 @@ function layout(insets) {
     // Circular spells place the caption outside their rim. Audit captions separately.
     if (!el.matches('#cast, #wall, #dawn') && el.scrollWidth > el.clientWidth + 2 && el.tagName === 'BUTTON')
       issues.add(label(el) + ' content too wide');
-    if (
-      !el.disabled &&
-      el.matches('button, summary, select, input:not([type="checkbox"])') &&
-      (rect.height < minTarget || rect.right - rect.left < minTarget)
-    ) {
-      issues.add(name(el) + ' target below ' + minTarget);
-    }
+    // A wrapping checkbox label is also tappable. Measure the resting target,
+    // as :active can temporarily shrink a button during touch feedback.
+    const hit = el.matches('input[type="checkbox"]') ? el.closest('label') || el : el;
+    if (!el.disabled && (hit.offsetHeight < minTarget || hit.offsetWidth < minTarget))
+      issues.add(name(el) + ' target ' + hit.offsetWidth + '×' + hit.offsetHeight + ' below ' + minTarget);
     if (allInView) {
       if (root === paper && outside(rect)) issues.add(label(el) + ' leaves safe area');
       const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
@@ -238,6 +236,16 @@ async function audit(browser, origin, width, height, errors) {
       await page.screenshot({ path: path.join(process.env.SCREENSHOTS, label, name + '.jpg'), quality: 90 });
     }
   };
+  // Test in-place rotation, keeping the open screen and any scroll position.
+  async function rotate(name) {
+    if (width !== 320 || height !== 480) return;
+    await page.setViewportSize({ width: height, height: width });
+    const rotated = await page.evaluate(layout, insets);
+    if (rotated.length) errors.push(label + ' ' + name + ' rotated ' + rotated.join(', '));
+    await page.setViewportSize({ width, height });
+    const restored = await page.evaluate(layout, insets);
+    if (restored.length) errors.push(label + ' ' + name + ' restored ' + restored.join(', '));
+  }
   async function view(act, name = act, ready, id) {
     await click(act, id);
     if (ready) await wait(ready);
@@ -268,6 +276,7 @@ async function audit(browser, origin, width, height, errors) {
           el.scrollTop = el.scrollHeight;
         });
         await inView('#paper .close');
+        await rotate(act);
         await page.locator('#paper').evaluate((el) => {
           el.scrollTop = 0;
         });
@@ -382,7 +391,9 @@ async function audit(browser, origin, width, height, errors) {
     await wait('#arena:not([hidden])');
     await tick(22);
     await capture('battle');
+    await rotate('battle');
     await view('pause');
+    await rotate('pause');
     await view('guide', 'battle-guide');
     await click('close');
     await inView('[data-act=resume]');
@@ -392,6 +403,7 @@ async function audit(browser, origin, width, height, errors) {
     await tick(480);
     await wait('[data-act=advance]');
     await capture('results');
+    await rotate('results');
     await click('home');
     await click('account');
     // Simulate large text in form controls without scaling the viewport.
