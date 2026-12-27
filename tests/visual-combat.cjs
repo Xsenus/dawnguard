@@ -334,13 +334,30 @@ async function main() {
         emblems.add(pixels(50, 350, 290, 135));
       }
       const shells = new Set();
-      for (const kind of ['mortar', 'cannon']) {
-        for (const p of b.shots) p.kind = kind;
-        for (let tier = 0; tier < 4; tier++) {
-          b.previewTier = tier;
-          Paint.paint(b, 0);
-          shells.add(pixels(50, 350, 290, 135));
+      const rotate = visual.ctx.rotate;
+      let rotations = 0;
+      visual.ctx.rotate = function (angle) {
+        rotations++;
+        rotate.call(this, angle);
+      };
+      try {
+        Paint.paint(b, 0);
+        const idleRotations = rotations;
+        for (const kind of ['mortar', 'cannon']) {
+          for (const p of b.shots) p.kind = kind;
+          for (let tier = 0; tier < 4; tier++) {
+            b.previewTier = tier;
+            rotations = 0;
+            Paint.paint(b, 0);
+            const image = pixels(50, 350, 290, 135);
+            shells.add(image);
+            if (rotations > idleRotations) throw Error('Rotated each shell on the field');
+            Paint.paint(b, 0);
+            if (image !== pixels(50, 350, 290, 135)) throw Error('Unstable artillery frame');
+          }
         }
+      } finally {
+        delete visual.ctx.rotate;
       }
       b.shots = [];
       for (const source of [null, { boss: true }, { type: 2 }, { type: 3 }]) {
