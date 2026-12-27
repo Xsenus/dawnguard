@@ -1353,3 +1353,31 @@ test('four crossing strokes, seven returning stars and sunbeam phases follow the
   }
   assert.equal(phases.size, 3);
 });
+test('a falcon pair keeps both launches at the movement limit and a pending shield beats an infantry hit', async () => {
+  const { sound, play, save, active, sources } = await mixer();
+  const b = new Battle(100, save, (k, v) => sound.battle(k, v, b));
+  const u = b.units[0];
+  for (const x of [-0.86, 0.86]) {
+    b.x = x;
+    play(() => {
+      for (const side of [-1, 1]) b.fire(u, 1, 'bounce', '#fff', 'sky', side * 0.8);
+    }, 'falcons');
+    assert.equal(active.size, 2);
+    assert.ok(sources.at(-2).startPan < x * 0.62 && sources.at(-1).startPan > x * 0.62);
+  }
+  b.startDrill();
+  b.boss.open = b.boss.reserve = 0;
+  const hit = () => sound.battle('impact', { u: b.boss, p: { kind: 'prism' }, bonus: 3 }, b);
+  const c = play(() => {
+    hit();
+    sound.cues(b, false);
+  }, 'shield');
+  assert.deepEqual(
+    play(() => {
+      hit();
+      sound.battle('impact', { u, p: { kind: 'wing' } }, b);
+      sound.cues(b, false);
+    }, 'crowded shield'),
+    c,
+  );
+});

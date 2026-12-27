@@ -1008,8 +1008,11 @@ const Sound = (() => {
     const flank = origin === 'foxfire' || origin === 'bounce';
     // Opposite edges have independent cooldowns. Slightly offset the pitches
     // so the two simultaneous samples do not collapse into one central voice.
-    const lane = flank ? (start < 0 ? 'flankLeft' : 'flankRight') : origin;
-    const sidePitch = flank ? (start < 0 ? 0.94 : 1.06) : 1;
+    // At the movement limit both falcons can launch on the same half
+    // of the field. Classify them relative to the hero, not the bridge.
+    const left = start < (b.x ?? 0);
+    const lane = flank ? (left ? 'flankLeft' : 'flankRight') : origin;
+    const sidePitch = flank ? (left ? 0.94 : 1.06) : 1;
     const size = flank || origin === 'echo' || origin === 'turret' ? 1 : Math.max(1, b[origin] || 1);
     const mass = 1 - 1 / Math.sqrt(size);
     const stagger = p?.max ? Math.min(delay, p.max * 0.22) : delay;
@@ -1862,7 +1865,11 @@ const Sound = (() => {
           bossHit.max = u.max;
           bossHit.open = u.open;
           bossHit.reserve = u.reserve;
-        } else if (voices.size < 16) contact(key, b, u, strikeVoice(p, key, v.bonus), p.boost, v.bonus);
+        } else if (voices.size < 16 && bossHit.owner !== b) {
+          // A later hit on a reinforcement cannot spend the cooldown
+          // reserved for this frame's deferred boss defence.
+          contact(key, b, u, strikeVoice(p, key, v.bonus), p.boost, v.bonus);
+        }
         break;
       }
       case 'death': {
