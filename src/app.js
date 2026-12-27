@@ -2326,7 +2326,10 @@
     else if (access('map')) level = index * 100 + 1;
     map();
   }
-  function map() {
+  function map(keepPosition = false) {
+    // Replacing the list used to jump from the chosen row to the last row.
+    const previous = keepPosition ? el.paper.querySelector('.mapgrid')?.scrollTop : null;
+    const restoreFocus = keepPosition && document.activeElement?.dataset.act === 'pickLevel';
     const chapter = regions[currentChapter],
       freeMap = access('map');
     let cells = '';
@@ -2342,7 +2345,7 @@
               ? '<small class="expedition">' + '◆'.repeat(save.expeditions[n]) + '</small>'
               : ''),
         (i % 10 ? '' : 'elite ') + (n === level ? 'chosen' : ''),
-        'data-id="' +
+        (n === level ? 'aria-current="true" ' : '') + 'data-id="' +
           n +
           '" aria-label="Уровень ' +
           n +
@@ -2416,6 +2419,17 @@
           : '') +
         '</div>',
     );
+    const grid = el.paper.querySelector('.mapgrid');
+    const chosen = grid.querySelector('.chosen');
+    if (chosen && grid.scrollHeight > grid.clientHeight) {
+      // Preserve the row under the thumb. Recenter only for a new chapter,
+      // a partially visible choice or the return to campaign progress.
+      const offset = previous ?? -1;
+      const top = chosen.offsetTop, h = chosen.offsetHeight;
+      grid.scrollTop = offset >= 0 && top >= offset && top + h <= offset + grid.clientHeight
+        ? offset : top - (grid.clientHeight - h) / 2;
+    }
+    if (restoreFocus) chosen?.focus({ preventScroll: true });
   }
   let collectionFilter = 0;
   // Only for the collection and its isolated trials. Never persist an override in a save or replay.
@@ -4776,7 +4790,7 @@
       case 'pickLevel':
         level = act === 'front' ? save.next : id;
         currentChapter = stage(level).chapter;
-        map();
+        map(act === 'pickLevel');
         el.paper.querySelector('.actions').scrollIntoView({ block: 'nearest' });
         break;
       case 'prev':
