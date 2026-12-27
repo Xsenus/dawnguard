@@ -605,6 +605,89 @@ const Paint = (() => {
   }
   const soldiers = stampCache(160, 32 * 32);
 
+  // Anchors on the painted horde sheet, in a 100 × 100 cell. The four
+  // orc poses have different axe positions. Other units have one pose each.
+  const armament = [
+    ['#ff8534', 7, 74, 'M19 54 L4 72 L14 78 L21 69'],
+    ['#ff8534', 8, 77, 'M19 53 L5 76 L15 80 L20 60'],
+    ['#ff8534', 9, 69, 'M12 52 L6 68 L18 74 L22 61'],
+    ['#ff8534', 8, 68, 'M20 50 L4 67 L14 74 L21 60'],
+    ['#ff4137', 81, 51, 'M77 37 L86 50 L80 64 L76 52 L86 41 M69 25 L82 30 L92 25'],
+    ['#ffb634', 91, 50, 'M55 44 L94 51 L84 46 M94 51 L83 53 M73 14 Q88 27 82 43'],
+    ['#da52ff', 21, 14, 'M21 5 L26 13 L22 21 L17 13 Z M85 34 L89 40 L83 43 L80 38 Z'],
+    ['#ff4323', 55, 55, 'M45 53 L49 56 M62 53 L58 56 M47 66 L48 71 M59 66 L58 71'],
+    ['#ffb75a', 14, 53, 'M10 30 L3 55 L20 62 L29 37 M12 46 L18 42 L20 50 L14 54 Z'],
+    ['#ff4024', 85, 82, 'M5 74 L19 89 L22 76 M96 78 L80 94 L79 82'],
+    ['#ff6c11', 76, 8, 'M65 21 Q68 8 76 8 M68 4 L71 7 M81 6 L89 3 M81 12 L85 16'],
+    ['#55cfff', 86, 81, 'M8 40 L18 33 L20 43 L13 48 M70 40 L76 33 L84 42 L78 48 M80 81 L86 73 L86 87'],
+  ];
+  function equipment(idx) {
+    const gear = armament[idx];
+    if (gear.art) return gear.art;
+    const [tint, x, y, engraving] = gear;
+    const art = (gear.art = document.createElement('canvas'));
+    art.width = art.height = 144;
+    const q = art.getContext('2d');
+    q.scale(1.44, 1.44);
+    const path = new Path2D(engraving);
+    q.lineJoin = q.lineCap = 'round';
+    q.strokeStyle = tint;
+    q.shadowBlur = 6;
+    q.shadowColor = tint;
+    q.lineWidth = 3.6;
+    q.stroke(path);
+    q.shadowBlur = 0;
+    q.lineWidth = 1.45;
+    q.strokeStyle = '#fff8d5';
+    q.stroke(path);
+    if (idx !== 7) {
+      q.drawImage(haloTexture(tint), x - 14, y - 14, 28, 28);
+      q.translate(x, y);
+      q.fillStyle = '#fffbe4';
+      q.fill(new Path2D('M0 -9 L2 -2 L7 0 L2 2 L0 9 L-2 2 L-7 0 L-2 -2 Z'));
+    }
+    return art;
+  }
+  // Rim shapes distinguish frost, burn and simultaneous effects even when
+  // their colours are hard to see. Keep faces and the HP bar clear.
+  const statusArt = [];
+  function statusRim(kind) {
+    if (statusArt[kind]) return statusArt[kind];
+    const art = (statusArt[kind] = document.createElement('canvas'));
+    art.width = art.height = 144;
+    const q = art.getContext('2d');
+    q.translate(72, 76);
+    q.scale(0.9, 0.9);
+    q.lineJoin = 'round';
+    for (let side = 0; side < 2; side++) {
+      q.scale(-1, 1);
+      const ice = kind === 1 || (kind === 3 && !side);
+      const edge = q.createLinearGradient(0, -6, 0, 49);
+      edge.addColorStop(0, ice ? '#e5ffff' : '#f74616');
+      edge.addColorStop(0.65, ice ? '#5ee4ff' : '#ffae1a');
+      edge.addColorStop(1, ice ? '#197dc4' : '#ffe97b');
+      const path = new Path2D(
+        ice
+          ? 'M9 49 L19 25 L25 32 L47 -5 L43 26 L58 18 L46 40 L31 48 Z'
+          : 'M11 47 Q26 33 23 19 L32 28 Q44 15 37 -6 Q53 4 46 28 L55 18 Q59 47 11 47 Z',
+      );
+      q.lineWidth = 2;
+      q.strokeStyle = ice ? '#0d3a61' : '#822012';
+      q.stroke(path);
+      q.fillStyle = edge;
+      q.fill(path);
+      q.strokeStyle = ice ? '#e9ffff' : '#fffad6';
+      q.lineWidth = 2.8;
+      q.stroke(
+        new Path2D(
+          ice
+            ? 'M11 48 L19 27 L24 35 L45 0 L34 39 L54 21 M27 47 L34 39'
+            : 'M15 45 Q30 43 29 32 L34 37 Q43 32 44 20 Q48 34 39 40',
+        ),
+      );
+    }
+    return art;
+  }
   // A burning or frozen troop uses the same depth order as the rest of the army.
   // Bake its coloured rim and halo into the size-band stamp to avoid changing
   // blend mode twice per soldier. Keep these larger stamps in their own bounded cache.
@@ -639,6 +722,8 @@ const Paint = (() => {
       gradient.addColorStop(1, kind === 1 ? '#278aff00' : kind === 2 ? '#ff3d1200' : '#ba76ff00');
       q.fillStyle = gradient;
       q.fillRect(0, 0, canvas.width, canvas.height);
+      q.globalCompositeOperation = 'source-over';
+      q.drawImage(statusRim(kind), 0, 0, width, width);
     }
     if (glint) {
       const gleam = q.createRadialGradient(center, center, 0, center, center, px * 0.52);
@@ -652,7 +737,7 @@ const Paint = (() => {
     return auras.store(id, canvas.transferToImageBitmap?.() || canvas);
   }
   function soldier(sheet, idx, x, y, s, aura = 0) {
-    if (s * ratio > 112) return tile(sheet, idx, x, y, s);
+    if (sheet === 'guard' && s * ratio > 112) return tile(sheet, idx, x, y, s);
     const px = Math.max(8, Math.round((s * ratio) / 4) * 4);
     const key = (offsets[sheet] + idx) * 32 + (px >> 2);
     const pad = aura & 3 ? px / 4 : aura ? Math.ceil(px * 0.02) : 0;
@@ -700,6 +785,7 @@ const Paint = (() => {
       px,
       px,
     );
+    if (sheet === 'horde') ctx.drawImage(equipment(idx), 0, 0, px, px);
     if (stamp.transferToImageBitmap) stamp = stamp.transferToImageBitmap();
     return soldiers.store(key, stamp);
   }
@@ -1253,6 +1339,52 @@ const Paint = (() => {
     c.globalAlpha = 1;
     strikeCount = count;
   }
+  // A glancing arc, shield echo, drawn arrow, spell circle, fangs,
+  // hammer shock, twin blades, fuse sparks and the troll's ice knuckles.
+  const charging = [
+    'M-29 21 Q-14 -20 31 -22 Q-7 -14 -29 21 Z',
+    'M0 -29 L24 -21 Q27 9 0 30 Q-27 9 -24 -21 Z',
+    'M-33 -5 L28 4 L11 -9 M28 4 L9 12',
+    'M0 -28 A28 28 0 1 1 -0.01 -28 M0 -22 L12 0 L0 22 L-12 0 Z',
+    'M-20 -17 L-14 17 L-9 -9 M20 -17 L14 17 L9 -9',
+    'M-31 16 L-12 10 L-22 -15 L-5 -2 L0 -30 L9 -5 L28 -16 L15 4 L32 10',
+    'M-29 -23 Q0 -11 27 30 M28 -25 Q13 9 -27 27',
+    'M-21 -23 L-10 -10 M-8 12 L-19 24 M11 -8 L29 -18 M13 11 L24 25',
+    'M-29 9 L-16 -12 L-9 10 L0 -22 L9 9 L19 -11 L28 11',
+  ];
+  // Charge the actual arrowhead or staff before a ranged release. A
+  // melee weapon catches the light on the last strides before a breach.
+  // Leave the large-formation path at one blit and never signal a blocked shot.
+  function windup(u, b, idx, x, y, size, still) {
+    const ranged = u.type === 2 || u.type === 3;
+    let charge;
+    if (ranged && u.y < 0.63) {
+      if (!(u.attack > 0 && u.attack < 0.52) || b.threats.length >= 2 || u.y + u.speed * u.attack >= 0.63)
+        return;
+      charge = 1 - u.attack / 0.52;
+    } else {
+      if (u.y < 0.64 || (u.type === 7 && Math.abs(u.x - b.x) >= 0.4)) return;
+      charge = (u.y - 0.64) / 0.16;
+    }
+    const gear = armament[idx];
+    const d = size * (still ? 0.36 : 0.14 + charge * (ranged ? 0.55 : 0.36));
+    const dx = x + size * (gear[1] / 100 - 0.5),
+      dy = y + size * (gear[2] / 100 - 1);
+    if (!gear.spark) {
+      const spark = (gear.spark = document.createElement('canvas'));
+      spark.width = spark.height = 80;
+      const q = spark.getContext('2d');
+      q.drawImage(haloTexture(gear[0]), 0, 0, 80, 80);
+      q.translate(40, 40);
+      q.lineWidth = 4;
+      q.lineCap = q.lineJoin = 'round';
+      q.strokeStyle = '#fffbe8';
+      q.stroke(new Path2D(charging[u.type]));
+      q.fillStyle = '#fffbe8';
+      q.fill(new Path2D('M0 -15 L3 -3 L15 0 L3 3 L0 15 L-3 3 L-15 0 L-3 -3 Z'));
+    }
+    c.drawImage(gear.spark, dx - d / 2, dy - d / 2, d, d);
+  }
   function enemy(u, b, still) {
     const big = u.boss,
       l = b.level;
@@ -1271,12 +1403,15 @@ const Paint = (() => {
     const aura = (u.frost > 0 || u.freeze > 0 ? 1 : 0) | (u.dot > 0 ? 2 : 0);
     // Normal troops use a single cached stamp. Avoid all boss, lighting and
     // animation setup below for the crowds that dominate late levels.
-    const compact = !big && s * ratio <= 112;
+    // Use all 31 four-pixel size bands for large front-line creatures.
+    const compact = !big && s * ratio <= 124;
     const elevation = Math.abs(step) * s * march.lift;
     const recoil = still ? 0 : Math.max(0, u.flash) * s;
+    const foot = y - elevation - recoil * 0.92;
     if (compact) {
       const flash = !still && u.flash > 0 ? (u.flash > 0.035 ? 8 : 4) : 0;
-      soldier('horde', idx, sx, y - elevation - recoil * 0.92, s, aura | flash);
+      soldier('horde', idx, sx, foot, s, aura | flash);
+      if (b.units.length <= (economy ? 10 : 24) && u.freeze <= 0) windup(u, b, idx, sx, foot, s, still);
       if (u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
       return;
     }
@@ -1413,7 +1548,12 @@ const Paint = (() => {
       tile(sheet, idx, 0, 0, s * (1 + wind * 0.08));
       c.restore();
       if (winding) light(x, y - s * 0.48, s * 0.57, '#ff440d', wind * 0.26);
-    } else tile(sheet, idx, sx, y - elevation - recoil * 0.92, s);
+    } else tile(sheet, idx, sx, foot, s);
+    if (!big) {
+      c.drawImage(equipment(idx), sx - s / 2, foot - s, s, s);
+      if (aura) c.drawImage(statusRim(aura), sx - 0.75 * s, foot - 1.25 * s, s * 1.5, s * 1.5);
+      if (b.units.length <= (economy ? 10 : 24) && u.freeze <= 0) windup(u, b, idx, sx, foot, s, still);
+    }
     if (!still && u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * (big ? 2.4 : 9));
     if (!big && u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
   }
