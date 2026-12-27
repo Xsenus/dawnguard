@@ -3098,22 +3098,135 @@ const Paint = (() => {
   // Dense volleys repeatedly use the same few angles. Draw each casing at
   // device resolution once per angle. Isolated shots keep continuous rotation.
   const shellAngles = stampCache(64, 8 * 48 * 64);
+  // Tip artwork faces left. Wings fold around their shoulder and the plume
+  // streams behind the body. The shaft, flight direction and target all come
+  // from the live projectile, including the two falcons summoned from the sky.
+  const flights = { glacier: 0, prism: 1, thorn: 2, wing: 3, flame: 4, foxfire: 5, falcon: 6 };
+  const flightInk = ['#52dfff', '#cb87ff', '#81e53d', '#ffd360', '#ff6518', '#ff401e', '#f7a940'];
+  const flightFrames = [];
+  function flightTip(type, tier, pose) {
+    const key = type * 12 + tier * 3 + pose;
+    if (flightFrames[key]) return flightFrames[key];
+    const art = flightFrames[key] = document.createElement('canvas');
+    art.width = art.height = 96;
+    const q = art.getContext('2d');
+    const ink = flightInk[type];
+    const white = type === 0 ? '#e5ffff' : '#fffad6';
+    const dark = ['#104a89', '#632bb4', '#194b28', '#8e3d12', '#b62910', '#9c2118', '#633923'][type];
+    q.drawImage(haloTexture(ink), 0, 0, 96, 96);
+    q.translate(48, 48);
+    q.lineJoin = q.lineCap = 'round';
+    const shine = q.createLinearGradient(-24, -12, 17, 18);
+    shine.addColorStop(0, white);
+    shine.addColorStop(0.43, ink);
+    shine.addColorStop(1, dark);
+    const shape = (path, fill, stroke, width = 2) => {
+      const curve = new Path2D(path);
+      if (fill) {
+        q.fillStyle = fill;
+        q.fill(curve);
+      }
+      if (stroke) {
+        q.strokeStyle = stroke;
+        q.lineWidth = width;
+        q.stroke(curve);
+      }
+    };
+    for (const sign of [-1, 1]) {
+      q.save();
+      q.scale(1, sign);
+      if (type === 0) {
+        // Serrated ice and two floating splinters.
+        shape('M-34 0 L-4 12 L12 8 L25 0Z', shine, white);
+        shape('M-29 0 L-4 10 L-9 3 L21 0Z', sign > 0 ? dark : white);
+        shape('M-9 15 L16 12 L27 17 L3 18Z', ink, white, 1.5);
+      } else if (type === 1) {
+        shape('M-28 0 L-7 21 L13 16 L23 0Z', shine, '#ffe4ff');
+        shape('M-28 0 L-7 21 L-11 0Z M-11 0 L13 16 L6 0Z', sign > 0 ? '#8740df' : '#fff6ff');
+        shape('M-7 21 L6 0 L13 16 M-24 0 L22 0', null, '#ffc7ff', 2);
+        shape('M5 4 L24 0 L16 11Z', '#78f6ff');
+      } else if (type === 2) {
+        shape('M-33 0 Q-16 2 -2 14 L-5 7 Q14 9 30 1 L8 0Z', shine, '#d6ff80');
+        shape('M-20 1 L5 3 Q18 18 29 19 Q13 22 -6 6Z', '#46c357', '#efff9d', 1.7);
+        shape('M-7 1 Q15 4 25 0', null, '#f3ffa0', 2.5);
+      } else if (type === 5) {
+        const curl = [26, 18, 11][pose];
+        shape('M-13 3 Q9 ' + curl + ' 36 ' + (curl - 4) + ' Q17 1 1 1Z', shine, '#ffb72a');
+        shape('M-23 0 L-12 13 L14 22 L6 6 L16 0Z', '#ff4a1d', '#fff293');
+        shape('M-22 0 L-9 10 L2 10 L-3 3Z', white);
+        shape('M-15 3 L-1 8 L-8 9Z', dark);
+        shape('M0 11 L9 17 L5 9Z', '#ffdf50');
+      } else {
+        const phoenix = type === 4;
+        const falcon = type === 6;
+        q.save();
+        q.translate(-6, 3);
+        q.rotate([0.03, -0.29, -0.58][pose]);
+        if (phoenix) {
+          shape('M-10 -1 Q-16 16 -4 36 Q-3 23 10 34 L5 21 Q20 31 27 31 Q5 8 24 11 Q10 -3 -10 -1Z', shine, '#ffe67d');
+          shape('M-7 1 Q-12 16 -6 26 Q-4 9 12 23 Q2 9 12 11Z', '#fff9a6');
+        } else {
+          shape(falcon
+            ? 'M-6 0 L-16 20 L18 35 L7 21 L21 24 L13 12 L19 5 L4 0Z'
+            : 'M-9 0 Q-13 13 5 38 L9 24 L18 30 L16 19 L25 20 L13 4Z', shine, white);
+          shape('M-7 3 Q-8 18 6 26 L1 13 L13 18 L5 5Z', falcon ? dark : '#fff8b6');
+        }
+        q.restore();
+        shape('M5 2 L32 14 L22 4 L35 0 L8 0Z', phoenix ? '#ffe440' : ink, white, 1.5);
+        shape('M-25 0 Q-18 9 0 7 L18 0Z', falcon ? '#563225' : white, '#ffe686', 1.8);
+        shape('M-32 0 L-21 4 L-15 0Z', '#ffd647');
+      }
+      // Feathered darts, prisms and ice shards show rank even at rest.
+      for (let n = 0; n < tier; n++) {
+        q.fillStyle = n === 1 ? ink : white;
+        q.beginPath();
+        q.arc(12 + n * 9, (type < 3 ? 26 : 31) - n * 4, 3.2 - n * 0.3, 0, Math.PI * 2);
+        q.fill();
+      }
+      q.restore();
+    }
+    return art;
+  }
+  // Twenty-four headings for a dense formation. Single projectiles are
+  // drawn at their exact angle with articulated wings and a breathing tail.
+  const flockAngles = stampCache(72, 7 * 4 * 24 * 64);
+  function flight(type, time, x, y, dx, dy, dense, tier, size) {
+    const turn = Math.atan2(dy, dx);
+    const t = !dense && !reduced.matches && !economy ? time * (type === 4 ? 21 : 18) : 0;
+    const pose = type < 3 ? 0 : Math.abs(2 - (((t + 2) | 0) & 3));
+    const r = Math.max(12, size * (type < 3 ? 0.86 : 1.02)) * (1 + tier * 0.065);
+    const art = flightTip(type, tier, pose);
+    if (dense && r * ratio <= 64) {
+      const step = ((Math.round(turn * 12 / Math.PI) % 24) + 24) % 24;
+      const frame = (type * 4 + tier) * 24 + step;
+      return rotatedTip(flockAngles, art, frame, step * Math.PI / 12, r, x, y);
+    }
+    c.save();
+    c.translate(x, y);
+    c.rotate(turn);
+    const glint = t && type < 3 ? 1 + 0.11 * Math.sin(t) : 1;
+    c.drawImage(art, -r, -r * glint, 2 * r, 2 * r * glint);
+    c.restore();
+  }
   function denseShell(p, tier, turn, r, x, y) {
-    const radius = Math.ceil(r * ratio);
     const step = ((Math.round(turn * 24 / Math.PI) % 48) + 48) % 48;
     const frame = ((p.kind === 'cannon' ? 4 : 0) + tier) * 48 + step;
+    rotatedTip(shellAngles, shellTip(p.kind, tier), frame, step * Math.PI / 24, r, x, y);
+  }
+  function rotatedTip(cache, sprite, frame, turn, r, x, y) {
+    const radius = Math.ceil(r * ratio);
     const key = frame * 64 + radius - 1;
     const side = 2 * radius;
-    let image = shellAngles.data[key];
+    let image = cache.data[key];
     if (!image) {
       const art = typeof OffscreenCanvas === 'function'
         ? new OffscreenCanvas(side, side) : document.createElement('canvas');
       art.width = art.height = side;
       const q = art.getContext('2d');
       q.translate(radius, radius);
-      q.rotate(step * Math.PI / 24);
-      q.drawImage(shellTip(p.kind, tier), -radius, -radius, side, side);
-      image = shellAngles.store(key, art.transferToImageBitmap?.() || art);
+      q.rotate(turn);
+      q.drawImage(sprite, -radius, -radius, side, side);
+      image = cache.store(key, art.transferToImageBitmap?.() || art);
     }
     const tx = Math.round(x * ratio) - radius, ty = Math.round(y * ratio) - radius;
     if (ratio === 1) c.drawImage(image, tx, ty);
@@ -3131,52 +3244,9 @@ const Paint = (() => {
       c.rotate(turn);
       tile(editions[special >> 2], special >= 8 ? 8 + (special % 4) : special, 0, size * 0.46, size * 0.92);
       c.restore();
-    } else if (p.kind === 'foxfire') {
-      c.save();
-      c.translate(x, y);
-      c.rotate(Math.atan2(dy, dx));
-      light(0, 0, size, '#ff4400', 0.86);
-      for (const s of [-1, 1]) {
-        c.scale(1, -1);
-        c.fillStyle = s > 0 ? '#ffc42d' : '#fff9ac';
-        c.beginPath();
-        c.moveTo(-size * 0.35, 0);
-        c.lineTo(size * 0.17, -size * 0.26);
-        c.lineTo(size * 0.48, -size * 0.44);
-        c.lineTo(size * 0.33, 0);
-        c.fill();
-        c.fillStyle = '#ff431d';
-        c.fillRect(0, -size * 0.115, size * 0.14, size * 0.055);
-      }
-      c.restore();
-    } else if (p.kind === 'wing') {
-      const d = Math.hypot(dx, dy) || 1,
-        tx = (dx / d) * size,
-        ty = (dy / d) * size;
-      for (const side of [-1, 1])
-        line(
-          x - tx * 0.22,
-          y - ty * 0.22,
-          x + tx * 0.55 + side * ty * 0.22,
-          y + ty * 0.55 - side * tx * 0.22,
-          '#fffbc9',
-          2,
-        );
-    } else if (p.kind === 'glacier' || p.kind === 'prism') {
-      c.save();
-      c.translate(x, y);
-      c.rotate(Math.atan2(dy, dx));
-      c.fillStyle = p.kind === 'prism' ? '#ffcdff' : '#beffff';
-      c.beginPath();
-      c.moveTo(-size * 0.68, 0);
-      c.lineTo(0, -size * 0.16);
-      c.lineTo(size * 0.48, 0);
-      c.lineTo(0, size * 0.16);
-      c.closePath();
-      c.fill();
-      line(-size * 0.55, 0, size * 0.7, 0, p.kind === 'prism' ? '#a367ff' : '#2cbcfb', 2);
-      light(0, 0, size * 0.65, p.color, 0.66);
-      c.restore();
+    } else if (p.kind in flights || (p.kind === 'bounce' && p.origin === 'sky')) {
+      const type = p.kind === 'bounce' ? flights.falcon : flights[p.kind];
+      flight(type, time, x, y, dx, dy, dense, tier, size);
     } else if (p.kind === 'mortar' || p.kind === 'cannon') {
       const r = Math.max(10, size * (0.8 + tier * 0.045));
       const turn = Math.atan2(dy, dx);
@@ -3186,15 +3256,6 @@ const Paint = (() => {
       c.rotate(turn);
       c.drawImage(shellTip(p.kind, tier), -r, -r, r * 2, r * 2);
       c.restore();
-    } else if (p.kind === 'thorn') {
-      c.save();
-      c.translate(x, y);
-      c.rotate(Math.atan2(dy, dx));
-      oval(0, 0, size * 0.38, size * 0.075, '#caffad');
-      c.restore();
-    } else if (p.kind === 'flame' && p.origin === 'hero') {
-      light(x, y, size * 0.7, '#ff560d', 0.92);
-      tile('relics', 11, x, y + size * 0.3, size * 0.7);
     } else if (['moon', 'bounce', 'stun'].includes(p.kind) && p.origin === 'hero') {
       c.save();
       c.translate(x, y);
