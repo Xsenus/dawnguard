@@ -1557,12 +1557,37 @@ const Paint = (() => {
     if (!still && u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * (big ? 2.4 : 9));
     if (!big && u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
   }
+  // One strip of 64 health fractions. Keep the same depth order as the
+  // unit so a far bar can never cover the face of a nearer enemy.
+  let healthStrip;
   function healthBar(u, x, y, s) {
-    const top = y - s * 1.07;
-    c.fillStyle = '#220e16';
-    c.fillRect(x - s * 0.32, top, s * 0.64, 4);
-    c.fillStyle = '#f45b39';
-    c.fillRect(x - s * 0.32, top, (s * 0.64 * u.hp) / u.max, 3);
+    if (!healthStrip) {
+      const strip = (healthStrip = document.createElement('canvas'));
+      strip.width = 80;
+      strip.height = 64 * 16;
+      const q = strip.getContext('2d');
+      for (let hp = 1; hp < 64; hp++) {
+        const top = 16 * hp;
+        const low = hp <= 16;
+        q.fillStyle = '#1c0c18f5';
+        q.fillRect(2, top + 2, 76, 12);
+        q.fillStyle = low ? '#ff422c' : '#f57f3c';
+        const length = Math.max(3, Math.round(72 * hp / 64));
+        q.fillRect(4, top + 4, length, 8);
+        q.fillStyle = low ? '#ffe19f' : '#ffd283';
+        q.fillRect(4, top + 4, length, 2);
+        // Gold end caps mark a critical target even in monochrome.
+        if (low) {
+          q.fillRect(0, top, 4, 16);
+          q.fillRect(76, top, 4, 16);
+        }
+      }
+    }
+    const hp = Math.min(63, Math.max(1, Math.round((u.hp * 64) / u.max)));
+    const width = Math.round(s * 0.68 * ratio) / ratio;
+    c.drawImage(healthStrip, 0, hp * 16, 80, 16,
+      Math.round((x - width / 2) * ratio) / ratio, Math.round((y - s * 1.09) * ratio) / ratio,
+      width, Math.min(7, Math.max(5, s * 0.12)));
   }
   // The escort moves as one formation. Batch its infantry into a transparent stamp,
   // redrawn only on an animation step, roster change, or canvas resize.

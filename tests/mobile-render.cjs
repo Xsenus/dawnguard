@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-const previous = execFileSync('git', ['show', '80cf38c:src/paint.js']);
+const previous = execFileSync('git', ['show', '70d5ead:src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -18,7 +18,7 @@ const server = createServer({ file: ':memory:', origin: '' });
   const reports = {};
   const menu = [];
   const errors = [];
-  console.log('Mobile Canvas 390 × 844, DPR 2, 1.32.3 (80cf38c) and current');
+  console.log('Mobile Canvas 390 × 844, DPR 2, 1.32.4 (70d5ead) and current');
   for (const i of [0, 1, 1, 0, 0, 1]) {
     const p = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -209,10 +209,12 @@ const server = createServer({ file: ':memory:', origin: '' });
   assert.ok(reports.chain.ops[1] <= reports.chain.ops[0], 'Retain batched charged spell tips');
   assert.ok(reports.warnings.ops[1] <= reports.warnings.ops[0], 'Batch synchronized lanes and captions');
   assert.ok(reports.loot.draws[1] === reports.idle.draws[1] + 6, 'One sprite per pickup');
+  assert.equal(reports.wounded.ops[1] - reports.idle.ops[1], 44, 'One strip per injured foe');
+  assert.equal(reports.wounded.ops[0] - reports.idle.ops[0], 88, 'Two fills per foe in 1.32.4');
   assert.ok(reports.interrupt.ops[1] <= reports.interrupt.ops[0], 'Reuse both reticle states');
   for (const name of ['bow', 'bow-boost', 'bow-dense']) {
     const [before, now] = reports[name].ops;
-    assert.ok(now < before, 'Batch ' + name + ' arrowheads');
+    assert.ok(now <= before, 'Batch ' + name + ' arrowheads');
     const flash = reports[name].draws[1] - reports.idle.draws[1];
     assert.equal(flash, 1, 'One muzzle flash for ' + name);
     assert.equal(now, reports.idle.ops[1] + flash + 2, 'One shaft stroke and one head fill for ' + name);
