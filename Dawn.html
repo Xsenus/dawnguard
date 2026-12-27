@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="application-version" content="1.32.0">
+  <meta name="application-version" content="1.32.1">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#071619">
   <meta name="description" content="Стражи Рассвета — фэнтезийная игра о защите ста двадцати шести земель. Выбирайте ворота, призывайте союзников и пройдите 12 600 битв.">
@@ -914,7 +914,7 @@ h2 + .rule {
 #squad {
   position: absolute;
   bottom: 3.2%;
-  left: var(--gap);
+  inset-inline-start: var(--gap);
   display: flex;
   gap: 5px;
   align-items: center;
@@ -937,7 +937,7 @@ h2 + .rule {
 #cast {
   position: absolute;
   bottom: 4.5%;
-  right: 4%;
+  inset-inline-end: 4%;
   z-index: 3;
   border-radius: 50%;
   border: 3px solid #efcc7f;
@@ -1141,7 +1141,7 @@ h2 + .rule {
   }
   #squad {
     bottom: 16px;
-    left: 8px;
+    inset-inline-start: 8px;
     gap: 2px;
     width: 70%;
     flex-wrap: wrap;
@@ -1156,7 +1156,7 @@ h2 + .rule {
   }
   #cast {
     bottom: 35px;
-    right: 18px;
+    inset-inline-end: 18px;
     width: 56px;
   }
   #cast small {
@@ -1516,6 +1516,10 @@ h2 + .rule {
 summary {
   cursor: pointer;
 }
+#paper details:not(.lessons details) > summary {
+  padding: 11px 6px;
+  min-height: 40px;
+}
 .volume,
 .quality {
   justify-content: space-between;
@@ -1526,7 +1530,7 @@ summary {
 .volume input {
   flex: 1;
   min-width: 0;
-  height: 22px;
+  height: 32px;
   cursor: pointer;
   accent-color: #e8bc69;
 }
@@ -1955,7 +1959,7 @@ body.low #modal {
     max-width: 29vw;
   }
 }
-@media (max-width: 620px) and (orientation: landscape) {
+@media (max-width: 680px) and (orientation: landscape) {
   #profile span {
     display: none;
   }
@@ -2566,7 +2570,7 @@ body.low #modal {
   --fill: 0deg;
   position: absolute;
   z-index: 3;
-  right: calc(4% + clamp(66px, 7vw, 106px) + 24px);
+  inset-inline-end: calc(4% + clamp(66px, 7vw, 106px) + 24px);
   bottom: 4.5%;
   aspect-ratio: 1;
   width: clamp(54px, 5vw, 75px);
@@ -2646,7 +2650,7 @@ body.low #modal {
   #wall {
     width: 48px;
     bottom: 121px;
-    right: 22px;
+    inset-inline-end: 22px;
   }
   #wall small {
     font-size: 11px;
@@ -2662,7 +2666,7 @@ body.low #modal {
   #wall {
     width: 44px;
     bottom: 24px;
-    right: calc(4% + 74px);
+    inset-inline-end: calc(4% + 74px);
   }
   #wall small {
     font-size: 11px;
@@ -2776,7 +2780,7 @@ body.low #modal {
   position: absolute;
   z-index: 3;
   bottom: 4.5%;
-  right: calc(4% + clamp(66px, 7vw, 106px) + 24px);
+  inset-inline-end: calc(4% + clamp(66px, 7vw, 106px) + 24px);
   aspect-ratio: 1;
   width: clamp(54px, 5vw, 75px);
   background:
@@ -2791,7 +2795,7 @@ body.low #modal {
   color: #fff1b1;
 }
 #arena:has(#wall:not([hidden])) #dawn {
-  right: calc(4% + clamp(66px, 7vw, 106px) + clamp(54px, 5vw, 75px) + 46px);
+  inset-inline-end: calc(4% + clamp(66px, 7vw, 106px) + clamp(54px, 5vw, 75px) + 46px);
 }
 #dawn svg {
   width: 72%;
@@ -2944,10 +2948,10 @@ body.low #modal {
   #arena:has(#wall:not([hidden])) #dawn {
     width: 48px;
     bottom: 121px;
-    right: 22px;
+    inset-inline-end: 22px;
   }
   #arena:has(#wall:not([hidden])) #dawn {
-    right: 88px;
+    inset-inline-end: 88px;
   }
   #dawn small {
     font-size: 11px;
@@ -2963,12 +2967,12 @@ body.low #modal {
   #dawn {
     width: 44px;
     bottom: 24px;
-    right: calc(4% + 74px);
+    inset-inline-end: calc(4% + 74px);
   }
   #arena:has(#wall:not([hidden])) #dawn {
     width: 44px;
     bottom: 24px;
-    right: calc(4% + 132px);
+    inset-inline-end: calc(4% + 132px);
   }
   #arena:has(#dawn:not([hidden])) #squad {
     max-width: calc(91% - 183px);
@@ -2981,8 +2985,8 @@ body.low #modal {
 }
 @media (max-width: 740px) and (orientation: portrait) {
   #arena:has(#dawn:not([hidden])) #dawn {
-    left: 22px;
-    right: auto;
+    inset-inline-start: 22px;
+    inset-inline-end: auto;
   }
   #arena.duel:has(#dawn:not([hidden])) #hint {
     top: auto;
@@ -3221,7 +3225,7 @@ body.low #modal {
 .order-row .order-pending { color: #ffd688; }
 #tide {
   position: absolute;
-  right: max(12px, env(safe-area-inset-right));
+  inset-inline-end: max(12px, env(safe-area-inset-right));
   bottom: clamp(110px, 22vh, 185px);
   z-index: 4;
   width: clamp(74px, 9.5vh, 98px);
@@ -3283,7 +3287,7 @@ body.low #modal {
 }
 #air {
   position: absolute;
-  left: max(12px, env(safe-area-inset-left));
+  inset-inline-start: max(12px, env(safe-area-inset-left));
   bottom: clamp(110px, 22vh, 185px);
   z-index: 4;
   width: clamp(74px, 9.5vh, 98px);
@@ -3324,6 +3328,8 @@ body.low #modal {
     max-width: calc(100% - 2 * var(--safe-side));
     bottom: max(12px, var(--safe-bottom));
   }
+  #persona,
+  .fight,
   #profile,
   #rank,
   #stageName,
@@ -3331,8 +3337,13 @@ body.low #modal {
     min-height: 40px;
   }
   #profile,
-  #rank {
+  #rank,
+  #paper .filter-kit button {
     min-width: 40px;
+  }
+  #paper .offers .action,
+  #paper label:has(input[type='checkbox']) {
+    min-height: 44px;
   }
   #stageName {
     max-width: 100%;
@@ -3375,6 +3386,7 @@ body.low #modal {
     max-width: min(94vw, 430px);
     padding: 7px 12px;
     font-size: 13px;
+    bottom: max(5%, var(--safe-bottom));
   }
   .collection {
     gap: 7px;
@@ -3567,21 +3579,74 @@ body.low #modal {
 
 /* Keep the hint above a fully staffed squad and clear of the spell row. */
 @media (min-width: 801px) and (min-height: 551px) and (min-aspect-ratio: 6/5) {
+  #arena {
+    /* The space beneath a spell also holds a two-line skill name. */
+    --spell-base: max(4.5%, 34px + var(--safe-bottom));
+    --spell-edge: max(4%, var(--safe-side) + 19px);
+  }
+  #arena :is(#cast, #wall, #dawn) {
+    bottom: var(--spell-base);
+  }
+  #arena #cast {
+    inset-inline-end: var(--spell-edge);
+  }
+  #arena #wall,
+  #arena #dawn {
+    inset-inline-end: calc(var(--spell-edge) + clamp(66px, 7vw, 106px) + 24px);
+  }
+  #arena:has(#wall:not([hidden])) #dawn {
+    inset-inline-end: calc(var(--spell-edge) + clamp(66px, 7vw, 106px) + clamp(54px, 5vw, 75px) + 46px);
+  }
   #arena #hint {
-    bottom: max(100px, 3.2% + 70px);
+    bottom: max(100px, 3.2% + 70px, var(--safe-bottom) + 99px);
     max-width: min(58%, 640px);
     width: max-content;
     padding: 7px 18px;
     white-space: normal;
   }
   #arena #squad {
-    max-width: calc(100% - var(--gap) - 4% - 315px);
+    max-width: calc(100% - max(var(--gap), var(--safe-side)) - var(--spell-edge) - 315px);
+    flex-wrap: wrap;
   }
   #arena #squad span {
     padding: 4px 6px;
   }
   #arena :is(#air, #tide) {
-    bottom: max(22%, 4.5% + clamp(66px, 7vw, 106px) + 18px);
+    bottom: max(22%, var(--spell-base) + clamp(66px, 7vw, 106px) + 18px);
+  }
+}
+/* Use the upper HUD for touch hints on tablets. This leaves the moving squad
+   unobstructed, including during volleys and when a loot message is visible. */
+@media (pointer: coarse) and (min-width: 741px) and (min-height: 551px) {
+  #arena #streak,
+  #arena #squad {
+    inset-inline-start: max(var(--gap), var(--safe-side));
+  }
+  #arena #maneuver {
+    right: max(var(--gap), var(--safe-side));
+  }
+  #arena #squad {
+    bottom: max(3.2%, var(--safe-bottom) + 6px);
+    flex-wrap: wrap;
+  }
+  #arena #hint {
+    top: calc(max(12px, var(--safe-top)) + 88px);
+    bottom: auto;
+    font-size: 14px;
+    line-height: 1.25;
+    padding: 5px 12px;
+    max-width: 53%;
+    width: max-content;
+    white-space: normal;
+  }
+  #arena.duel #bossHp {
+    top: max(3%, var(--safe-top));
+  }
+  #arena:not(.duel) #loot {
+    top: max(26%, var(--safe-top) + 152px);
+  }
+  #arena.gate-message:not(.duel) #loot {
+    top: max(13%, var(--safe-top) + 145px);
   }
 }
 /* On tablets, stack actions from the bottom inset, independent of screen height. */
@@ -3592,7 +3657,7 @@ body.low #modal {
     --spell-size: clamp(62px, 7vw, 84px);
   }
   #arena #cast {
-    right: max(22px, var(--safe-side));
+    inset-inline-end: calc(22px + var(--safe-side));
     width: var(--spell-size);
     bottom: var(--spell-base);
   }
@@ -3601,8 +3666,19 @@ body.low #modal {
   #arena:has(#wall:not([hidden])) #dawn {
     bottom: calc(var(--spell-base) + var(--spell-size) + 34px);
   }
+  #arena #wall,
+  #arena #dawn {
+    inset-inline-end: calc(22px + var(--safe-side));
+  }
+  #arena:has(#wall:not([hidden])) #dawn {
+    inset-inline-end: calc(88px + var(--safe-side));
+  }
   #arena :is(#tide, #air) {
     bottom: calc(var(--spell-base) + var(--spell-size) + 102px);
+  }
+  #arena #squad {
+    max-width: calc(100% - 2 * max(var(--gap), var(--safe-side)) - var(--spell-size) - 40px);
+    flex-wrap: wrap;
   }
 }
 /* Separate rows for temporary actions and permanent spells. The labels under
@@ -3629,14 +3705,20 @@ body.low #modal {
     text-shadow: 0 1px 3px #000, 0 0 5px #000;
   }
   #arena #air {
-    left: var(--hud-edge);
+    inset-inline-start: var(--hud-edge);
   }
   #arena #tide {
-    right: var(--hud-edge);
+    inset-inline-end: var(--hud-edge);
   }
   #arena #vitals b {
-    font-size: 11px;
+    font-size: clamp(11px, 1.5vw, 15px);
     font-variant-numeric: tabular-nums;
+  }
+}
+@media (min-width: 741px) and (min-height: 551px) and (pointer: coarse) {
+  #arena #cast small {
+    font-size: 12px;
+    width: 102px;
   }
 }
 @media (max-width: 740px) and (orientation: portrait) {
@@ -3686,7 +3768,7 @@ body.low #modal {
   #arena #squad {
     bottom: var(--hud-bottom);
     max-width: calc(100% - 104px);
-    left: 8px;
+    inset-inline-start: 8px;
   }
   #arena #squad span {
     padding: 2px;
@@ -3697,7 +3779,7 @@ body.low #modal {
     width: 22px;
   }
   #arena #cast {
-    right: 20px;
+    inset-inline-end: 20px;
     bottom: calc(var(--hud-bottom) + 30px);
   }
   #arena #wall,
@@ -3731,16 +3813,16 @@ body.low #modal {
   }
   #arena #cast {
     bottom: calc(var(--hud-bottom) + 26px);
-    right: calc(var(--hud-edge) + 20px);
+    inset-inline-end: calc(var(--hud-edge) + 20px);
   }
   #arena #wall,
   #arena #dawn,
   #arena:has(#wall:not([hidden])) #dawn {
     bottom: calc(var(--hud-bottom) + 26px);
-    right: calc(var(--hud-edge) + 92px);
+    inset-inline-end: calc(var(--hud-edge) + 92px);
   }
   #arena:has(#wall:not([hidden])) #dawn {
-    right: calc(var(--hud-edge) + 152px);
+    inset-inline-end: calc(var(--hud-edge) + 152px);
   }
   #arena #air,
   #arena #tide {
@@ -3750,7 +3832,7 @@ body.low #modal {
   }
   #arena #squad {
     bottom: var(--hud-bottom);
-    left: var(--hud-edge);
+    inset-inline-start: var(--hud-edge);
     width: auto;
     max-width: calc(100% - 2 * var(--hud-edge) - 210px);
     flex-wrap: wrap;
@@ -3827,6 +3909,52 @@ body.low #modal {
   .effect-choice label {
     gap: 4px;
     font-size: 13px;
+  }
+}
+
+/* Only the horizontal anchors change sides. Keep the playing field, artwork,
+   text, target coordinates, airborne objects and pause button in world space. */
+#arena.left-hand :is(#cast, #wall, #dawn, #air, #tide, #squad) {
+  direction: rtl;
+}
+#arena.left-hand :is(#cast, #wall, #dawn, #air, #tide, #squad) > * {
+  direction: ltr;
+}
+#arena.large-buttons #cast {
+  min-width: 68px;
+}
+#arena.large-buttons :is(#wall, #dawn) {
+  min-width: 56px;
+}
+#arena.large-buttons :is(#air, #tide) {
+  min-width: 74px;
+}
+@media (max-width: 740px) and (orientation: portrait) {
+  #arena.large-buttons.duel:has(#dawn:not([hidden])) #hint {
+    bottom: max(30%, var(--hud-bottom) + 197px);
+  }
+  #arena.large-buttons #cast {
+    bottom: calc(var(--hud-bottom) + 32px);
+  }
+  #arena.large-buttons #wall,
+  #arena.large-buttons #dawn,
+  #arena.large-buttons:has(#wall:not([hidden])) #dawn {
+    bottom: calc(var(--hud-bottom) + 128px);
+  }
+  #arena.large-buttons :is(#air, #tide) {
+    bottom: calc(var(--hud-bottom) + 200px);
+  }
+}
+@media (max-height: 550px) and (min-aspect-ratio: 6/5) {
+  #arena.large-buttons #cast {
+    min-width: 60px;
+  }
+  #arena.large-buttons :is(#wall, #dawn) {
+    min-width: 52px;
+  }
+  #arena.large-buttons :is(#air, #tide) {
+    min-width: 70px;
+    bottom: calc(var(--hud-bottom) + 97px);
   }
 }
 </style>
@@ -7108,6 +7236,41 @@ const World = (() => {
       'starwheel',
     ],
   ];
+  // Presentation only. Audio and particles share one lookup, including secondary projectiles.
+  const materials = Object.create(null);
+  function assignMaterial(name, kinds) {
+    for (const kind of kinds.split(' ')) materials[kind] = name;
+  }
+  assignMaterial(
+    'impact',
+    'bow thorn wing raven comet wisteria sprig falcon wingbow daybreak oakbow leafbow skyarc gardenbow kingsbow',
+  );
+  assignMaterial('pierce', 'pierce lance briar ivy jade zephyr gearbow bamboolance');
+  assignMaterial('bounce', 'bounce fan glaive chakram crane rubyaxe amberaxe silkfan lunaring');
+  assignMaterial(
+    'ice',
+    'ice sickle glacier prism luna iceaxe hoarfrost icefall nacre icehook glassmaul icefang',
+  );
+  assignMaterial('blast', 'blast mortar cannon squall airgun');
+  assignMaterial('chain', 'chain tempest volta arcprong');
+  assignMaterial('venom', 'venom fang asp apiary mycoscythe nightfang');
+  assignMaterial('stun', 'stun cleaver anchor amber anvil cog timehammer forgeaxe moorhook');
+  assignMaterial('moon', 'moon khopesh reaper umbra moth moonwake crescent mothlight moonrod');
+  assignMaterial(
+    'flame',
+    'sun flame ember magma kitsune dragonfire kiln wyrm cinder caldera sunfire sunwing foxfire',
+  );
+  assignMaterial('rift', 'rift nova dreamblade');
+  assignMaterial('tide', 'tide trident brine reef surftip madrepore lotusfork oasis');
+  assignMaterial(
+    'halo',
+    'halo corona folio chrono bell daystar orbit sundial ankh orrery brass lotus sunlance starstaff oakstaff starwheel',
+  );
+  assignMaterial(
+    'forge',
+    'sabre katana stag shamshir fulgur cutlass skyfoil maple ghostedge petalblade seaedge sandblade',
+  );
+  const material = (kind) => materials[kind] || 'impact';
   const troops = [
     ['Орк', 1, 1, 1],
     ['Щитоносец', 1.65, 0.78, 1.3],
@@ -8073,6 +8236,7 @@ const World = (() => {
     relics,
     upgrades,
     effectTier,
+    material,
     modes,
     cost,
     stage,
@@ -16132,6 +16296,114 @@ const Paint = (() => {
     const bob = o.kind === 'mage' ? pulse * 0.075 : o.kind === 'guard' ? pulse * 0.026 : Math.abs(pulse) * 0.065;
     tile('guard', cell, x, y + s * ((flying ? 0.36 : 0.46) - bob), s * (flying ? 1.02 : 0.9));
   }
+  // After a pickup, keep its shape legible above the squad even when the
+  // player cannot hear the cue. A pair opens left and right in sound order.
+  // Bake each gilded emblem once. Effects hold no live references to a gate.
+  const prizes = {
+    coin: ['#ffcc54', 'M0 -19 A19 19 0 1 1 -0.01 -19 M0 -12 L8 0 L0 12 L-8 0 Z'],
+    heal: ['#66f7aa', 'M-6 -19 H6 V-6 H19 V6 H6 V19 H-6 V6 H-19 V-6 H-6 Z'],
+    mage: ['#ce99ff', 'M0 -22 L6 -6 L18 0 L6 5 L0 21 L-6 5 L-18 0 L-6 -6 Z M13 -18 V-10 M9 -14 H17'],
+    eagle: [
+      '#ffed99',
+      'M0 16 L-8 6 L-16 4 L-12 0 L-21 -6 L-16 -7 L-23 -15 L-7 -9 L0 -2 L7 -9 L23 -15 L16 -7 L21 -6 L12 0 L16 4 L8 6 Z',
+    ],
+    guard: ['#84dfff', 'M0 -20 L17 -14 Q17 10 0 20 Q-17 10 -17 -14 Z M0 -13 V12 M-9 -4 H9'],
+    dwarf: ['#ff9950', 'M-16 -2 L1 -19 L15 -5 L-2 12 Z M-2 5 L-16 19 M-10 -7 L4 7'],
+    ward: ['#89ffff', 'M0 -20 L18 -10 V10 L0 20 L-18 10 V-10 Z M0 -11 L8 0 L0 11 L-8 0 Z'],
+    rain: [
+      '#fff383',
+      'M-14 -18 V6 L-19 0 M-14 6 L-9 0 M0 -8 V18 L-5 12 M0 18 L5 12 M14 -18 V6 L9 0 M14 6 L19 0',
+    ],
+    drain: ['#ff7864', 'M-18 -14 L0 4 L18 -14 M-18 0 L0 18 L18 0'],
+    speed: ['#7dfcd9', 'M-18 -15 L-3 0 L-18 15 M-1 -15 L14 0 L-1 15'],
+    power: ['#ffbe63', 'M-14 14 L-5 5 M-11 -1 L1 11 M-5 5 L-3 -5 L17 -17 L8 2 Z'],
+    add: ['#83ffff', 'M0 -18 V18 M-18 0 H18'],
+    mul: ['#ffdf78', 'M-14 -14 L14 14 M-14 14 L14 -14'],
+    weapon: ['#e3acff'],
+  };
+  function prizeStamp([tint, path]) {
+    const art = document.createElement('canvas');
+    art.width = art.height = 96;
+    const q = art.getContext('2d');
+    q.drawImage(haloTexture(tint), 0, 0, 96, 96);
+    q.translate(48, 48);
+    q.lineJoin = q.lineCap = 'round';
+    const rim = q.createLinearGradient(0, -30, 0, 30);
+    rim.addColorStop(0, '#fffde0');
+    rim.addColorStop(0.5, tint);
+    rim.addColorStop(1, '#ce923c');
+    q.strokeStyle = rim;
+    q.fillStyle = '#091528f5';
+    q.lineWidth = 3;
+    q.beginPath();
+    q.arc(0, 0, 30, 0, Math.PI * 2);
+    q.fill();
+    q.stroke();
+    if (path) {
+      q.lineWidth = 3.8;
+      q.stroke(new Path2D(path));
+    }
+    return art;
+  }
+  const rewards = [];
+  function reward(v, b) {
+    const art = prizes[v.kind];
+    if (!art) return;
+    if (rewards.length === 3) rewards.shift();
+    const pair = !Number.isFinite(v.x) && b.gate?.paired && b.atUnion() && b.gate.options.includes(v);
+    const side = pair ? (v === b.gate.options[0] ? -1 : 1) : 0;
+    const weapon = v.kind === 'weapon';
+    rewards.push({
+      art: (art.stamp ??= prizeStamp(art)),
+      kind: v.kind,
+      x: b.x,
+      side,
+      age: 0,
+      weapon: weapon ? v.v : null,
+      label: weapon ? '' : v.kind === 'coin' ? '+' + v.v : Battle.label(v)[0],
+    });
+  }
+  function drawRewards(dt, still) {
+    let count = 0;
+    const size = World.clamp(unit * 0.94, 31, 66);
+    for (const p of rewards) {
+      p.age += dt;
+      const t = p.age / 0.62;
+      if (t >= 1) continue;
+      rewards[count++] = p;
+      const lift = still ? 0.55 : t * (2 - t);
+      const pulse = still ? 0 : Math.sin(t * Math.PI);
+      const x = World.clamp(screenX(p.x, 0.8) + p.side * size * (0.85 + lift * 0.45), size, W - size);
+      let y = H * 0.78 - size * (1.3 + lift);
+      let w = 1,
+        angle = 0,
+        zoom = 1;
+      if (!still) {
+        if (p.kind === 'coin') w = 0.26 + 0.74 * Math.abs(Math.cos(t * Math.PI * 2));
+        if (p.kind === 'heal') zoom += 0.17 * pulse * Math.sin(t * 11);
+        if (p.kind === 'eagle') y -= size * 0.44 * pulse;
+        if (p.kind === 'mage') angle = lift * Math.PI * 2;
+        if (p.kind === 'dwarf') angle = -pulse * Math.sin(t * 10) * 0.65;
+        if (p.kind === 'guard') y += size * 0.24 * pulse;
+        if (p.kind === 'speed') angle = -pulse * 0.28;
+        if (p.kind === 'drain' || p.kind === 'rain') y += size * (2 * lift - 1);
+        if (p.kind === 'weapon' || p.kind === 'power') angle = -0.65 * (1 - lift);
+        if (p.kind === 'mul' || p.kind === 'ward') zoom += 0.24 * pulse;
+      }
+      c.save();
+      c.globalAlpha = Math.min(1, 4 * (1 - t));
+      c.translate(x, y);
+      if (p.label) caption(p.label, 0, -size * 0.56, Math.max(13, size * 0.35), size * 1.4);
+      c.rotate(angle);
+      c.scale(w * zoom, zoom);
+      c.drawImage(p.art, -size / 2, -size / 2, size, size);
+      const i = p.weapon;
+      if (i !== null)
+        tile(weaponSheet(i), i >= 16 ? 8 + (i % 4) : i >= 12 ? i - 8 : i, 0, size * 0.24, size * 0.52);
+      c.restore();
+    }
+    rewards.length = count;
+  }
   const specials = {
     tide: 4,
     fang: 5,
@@ -16392,7 +16664,7 @@ const Paint = (() => {
     if (ink) c.stroke();
     for (let i = 0; i < n; i++) {
       const v = trails[i];
-      projectile(v.p, time, v.x, v.y, v.dx, v.dy, true);
+      projectile(v.p, time, v.x, v.y, v.dx, v.dy, true, tier);
       v.p = null;
     }
   }
@@ -16523,9 +16795,64 @@ const Paint = (() => {
       const k = (unit * 0.44) / (Math.sqrt(dx * dx + dy * dy) || 1);
       line(x, y, x + dx * k, y + dy * k, p.color, Math.max(2, unit * 0.053));
     }
-    projectile(p, time, x, y, dx, dy, false);
+    projectile(p, time, x, y, dx, dy, false, tier);
   }
-  function projectile(p, time, x, y, dx, dy, dense) {
+  // Once trails converge, draw the glow and the spell emblem together.
+  // Limit the cache across successive weapons, ranks and training sessions.
+  const spellTips = new Map();
+  let lastTip;
+  function spellTip(kind, color, tier) {
+    if (lastTip?.kind === kind && lastTip.color === color && lastTip.tier === tier) return lastTip.art;
+    const key = kind + '/' + tier + '/' + color;
+    lastTip = spellTips.get(key);
+    if (lastTip) return lastTip.art;
+    const art = document.createElement('canvas');
+    art.width = art.height = 64;
+    const q = art.getContext('2d');
+    q.drawImage(haloTexture(color), 0, 0, 64, 64);
+    q.translate(32, 32);
+    q.fillStyle = '#fffde4';
+    q.strokeStyle = '#fffbe6';
+    q.lineJoin = 'round';
+    q.lineWidth = 2.5;
+    q.beginPath();
+    if (kind === 'chain') {
+      q.moveTo(6, -17);
+      q.lineTo(-10, 2);
+      q.lineTo(-2, 2);
+      q.lineTo(-5, 16);
+      q.lineTo(11, -3);
+      q.lineTo(2, -3);
+      q.closePath();
+      q.fill();
+    } else if (kind === 'ice') {
+      q.moveTo(0, -16);
+      q.lineTo(10, 0);
+      q.lineTo(0, 16);
+      q.lineTo(-10, 0);
+      q.closePath();
+      q.stroke();
+      q.fillRect(-2, -8, 4, 16);
+    } else {
+      q.arc(0, 0, kind === 'sun' ? 8 : 5, 0, Math.PI * 2);
+      q.fill();
+      if (kind === 'rift' || kind === 'blast') {
+        q.beginPath();
+        q.ellipse(0, 0, 14, kind === 'rift' ? 7 : 14, -0.8, 0, Math.PI * 2);
+        q.stroke();
+      }
+    }
+    const rays = (kind === 'sun' ? 4 : 0) + tier * 2;
+    for (let n = 0; n < rays; n++) {
+      q.rotate((2 * Math.PI) / rays);
+      q.fillRect(16, -1.5, 3 + tier, 3);
+    }
+    if (spellTips.size >= 24) spellTips.delete(spellTips.keys().next().value);
+    lastTip = { kind, color, tier, art };
+    spellTips.set(key, lastTip);
+    return art;
+  }
+  function projectile(p, time, x, y, dx, dy, dense, tier) {
     const size = unit * 0.44;
     const special = specials[p.kind];
     if (special && p.origin === 'hero') {
@@ -16634,12 +16961,8 @@ const Paint = (() => {
       }
       c.restore();
     } else {
-      light(x, y, unit * 0.24, p.color, 0.84);
-      if (!economy && (p.kind === 'rift' || p.kind === 'ice' || p.kind === 'blast')) {
-        c.lineWidth = 1.6;
-        oval(x, y, unit * 0.1, unit * 0.1, p.color, true);
-      }
-      oval(x, y, 2.4, 2.4, '#ffffe8');
+      const r = Math.max(9, unit * (0.214 + 0.015 * tier));
+      c.drawImage(spellTip(p.kind, p.color, tier), x - r, y - r, r * 2, r * 2);
     }
   }
   // A telegraph stays on its lane while the charge animates. Rebuild only
@@ -16647,25 +16970,40 @@ const Paint = (() => {
   const markers = new WeakMap();
   // Cache the warning head with its bright core. Avoid two canvas blend
   // transitions plus a new ellipse for each incoming strike in each frame.
-  let warningHead;
-  function attackHead(px, py) {
-    if (!warningHead) {
+  const warningHeads = [];
+  function attackHead(px, py, source) {
+    const kind = !source ? 0 : source.boss ? 1 : source.type === 2 ? 2 : 3;
+    if (!warningHeads[kind]) {
       const texture = document.createElement('canvas');
       texture.width = texture.height = 96;
       const ctx = texture.getContext('2d');
       ctx.globalAlpha = 0.78;
       ctx.drawImage(haloTexture('#ff4a00'), 0, 0, 96, 96);
       ctx.globalAlpha = 1;
-      ctx.fillStyle = '#ffecac';
-      ctx.beginPath();
-      ctx.ellipse(48, 48, 7.5, 11.2, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fffdf6';
-      ctx.fillRect(46, 39, 4, 15);
-      warningHead = texture;
+      ctx.translate(48, 48);
+      ctx.fillStyle = '#fff0b0';
+      if (kind === 1) {
+        ctx.fill(new Path2D('M-16 -10 L-6 -4 L0 -18 L6 -4 L16 -10 L11 8 L0 15 L-11 8 Z'));
+        ctx.fillStyle = '#cc2e19';
+        ctx.fill(new Path2D('M0 -7 L5 0 L0 8 L-5 0 Z'));
+      } else if (kind === 2) {
+        ctx.fill(new Path2D('M0 17 L-11 -7 L-2 -2 L-2 -18 L2 -18 L2 -2 L11 -7 Z'));
+      } else {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 7.5, 11.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (kind === 3) {
+          ctx.strokeStyle = '#ffb583';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, 15, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      warningHeads[kind] = texture;
     }
     const r = unit * 0.48;
-    c.drawImage(warningHead, px - r, py - r, r * 2, r * 2);
+    c.drawImage(warningHeads[kind], px - r, py - r, r * 2, r * 2);
   }
   // Distant warnings do not move along the bridge. Build each outline once
   // and group the dashed strokes under a single canvas state change.
@@ -16746,6 +17084,43 @@ const Paint = (() => {
     }
     c.restore();
   }
+  // Cache the stationary rim at screen resolution. The fill advances each frame.
+  // The actual horizontal radius remains the one tested by resolveThreats.
+  const landingRings = new Map();
+  function landingRing(r) {
+    const h = unit * 0.27;
+    const key = [r, h, ratio].join('/');
+    let art = landingRings.get(key);
+    if (art) return art;
+    const w = Math.ceil((r + 3) * ratio),
+      y = Math.ceil((h + 3) * ratio);
+    const rim = document.createElement('canvas');
+    rim.width = w * 2;
+    rim.height = y * 2;
+    const q = rim.getContext('2d');
+    q.translate(w, y);
+    q.scale(ratio, ratio);
+    q.beginPath();
+    q.ellipse(0, 0, r, h, 0, 0, Math.PI * 2);
+    q.fillStyle = '#ed260961';
+    q.fill();
+    q.lineWidth = 2;
+    q.strokeStyle = '#ff9067';
+    q.stroke();
+    // Gold notches mark the exact two edges even against orange scenery.
+    q.fillStyle = '#fff2a5';
+    for (const sign of [-1, 1]) {
+      q.beginPath();
+      q.moveTo(sign * r, -h * 0.5);
+      q.lineTo(sign * r, h * 0.5);
+      q.lineTo(sign * (r - Math.min(7, r * 0.21)), 0);
+      q.fill();
+    }
+    art = { rim, w: w / ratio, y: y / ratio };
+    if (landingRings.size >= 12) landingRings.delete(landingRings.keys().next().value);
+    landingRings.set(key, art);
+    return art;
+  }
   function threat(a, b) {
     const x = screenX(a.x, 0.84),
       y = screenY(0.84),
@@ -16757,10 +17132,15 @@ const Paint = (() => {
     const charge = 1 - a.life / (b.level.chapter >= 50 ? Math.min(1.5, a.max) : a.max);
     const top = originY * H;
     let marker = markers.get(a);
-    if (!marker || marker.w !== W || marker.h !== H || marker.x !== x || marker.r !== r) {
-      const ring = new Path2D();
-      ring.ellipse(x, y, r, unit * 0.27, 0, 0, Math.PI * 2);
-      marker = { x, r, w: W, h: H, ring, top: null };
+    if (
+      !marker ||
+      marker.w !== W ||
+      marker.h !== H ||
+      marker.x !== x ||
+      marker.r !== r ||
+      marker.ratio !== ratio
+    ) {
+      marker = { x, r, w: W, h: H, ring: landingRing(r), top: null, ratio };
       markers.set(a, marker);
     }
     if (marker.top !== top) {
@@ -16780,17 +17160,14 @@ const Paint = (() => {
     c.strokeStyle = '#ff5848';
     c.lineWidth = 1;
     c.stroke(marker.strip);
-    c.fillStyle = '#ed260961';
-    c.fill(marker.ring);
-    c.lineWidth = 2.5;
-    c.strokeStyle = '#ff9569';
-    c.stroke(marker.ring);
+    const tile = marker.ring;
+    c.drawImage(tile.rim, x - tile.w, y - tile.y, tile.w * 2, tile.y * 2);
     oval(x, y, r * charge, unit * 0.27 * charge, '#ff4629b9');
     caption('!', x, y + unit * 0.34, 24, 28);
     const t = charge ** 1.8,
       px = screenX(originX, originY) * (1 - t) + x * t,
       py = top * (1 - t) + y * t;
-    attackHead(px, py);
+    attackHead(px, py, a.source);
   }
   const activeArcs = new Map(),
     bolts = [];
@@ -16824,6 +17201,142 @@ const Paint = (() => {
       p.from = p.to = null;
       bolts.push(p);
     }
+  }
+  // Render the same material that is heard on contact. Cache only the most
+  // recent colours, including allies and projectiles fired before a gate.
+  const contactArt = new Map();
+  let lastContact;
+  function contactStamp(kind, colour, tier) {
+    if (lastContact?.kind === kind && lastContact.colour === colour && lastContact.tier === tier)
+      return lastContact;
+    const key = kind + '/' + tier + '/' + colour;
+    lastContact = contactArt.get(key);
+    if (lastContact) return lastContact;
+    const material = World.material(kind);
+    const stamp = document.createElement('canvas');
+    stamp.width = stamp.height = 96;
+    const q = stamp.getContext('2d');
+    q.drawImage(haloTexture(colour), 0, 0, 96, 96);
+    q.translate(48, 48);
+    q.lineJoin = q.lineCap = 'round';
+    q.lineWidth = 2.8;
+    q.strokeStyle = q.fillStyle = colour;
+    const repeats = 4 + tier;
+    const step = (Math.PI * 2) / repeats;
+    for (let i = 0; i < repeats; i++) {
+      q.beginPath();
+      const long = i % 2 === 0;
+      const r = long ? 42 : 33;
+      if (material === 'ice') {
+        // Faceted shards with alternating lengths and a bright bevel.
+        q.moveTo(-6, -18);
+        q.lineTo(1, -r);
+        q.lineTo(7, -21);
+        q.lineTo(0, -7);
+        q.fill();
+        q.beginPath();
+        q.strokeStyle = '#e9ffff';
+        q.moveTo(0, -r + 6);
+        q.lineTo(2, -18);
+      } else if (material === 'chain') {
+        q.moveTo(0, -6);
+        q.lineTo(8, -24);
+        q.lineTo(-2, -22);
+        q.lineTo(7, -r);
+      } else if (material === 'venom') {
+        q.arc(0, -r + 7, long ? 5 : 3, 0, Math.PI * 2);
+        q.moveTo(5, -12);
+        q.quadraticCurveTo(-8, -18, 2, -22);
+      } else if (material === 'flame' || material === 'blast') {
+        const twist = material === 'flame' ? 16 : 0;
+        q.moveTo(-10, -9);
+        q.quadraticCurveTo(-6, -30, twist, -r);
+        q.quadraticCurveTo(3, -23, 12, -9);
+        q.fill();
+      } else if (material === 'halo' || material === 'stun') {
+        const radius = material === 'stun' ? 29 : 21;
+        q.arc(0, 0, radius, 0.1, step - 0.1);
+        q.moveTo(radius - 6, 0);
+        q.lineTo(39, 0);
+      } else if (material === 'moon' || material === 'bounce' || material === 'tide') {
+        const curl = material === 'moon' ? -1 : 1;
+        q.moveTo(0, -r);
+        q.quadraticCurveTo(23 * curl, -26, 16 * curl, -6);
+        if (material !== 'tide') {
+          q.quadraticCurveTo(13 * curl, -28, 0, -r);
+          q.fill();
+        }
+      } else if (material === 'rift') {
+        q.ellipse(0, 0, 12, r, 0, 0, Math.PI);
+      } else {
+        const w = material === 'forge' ? 7 : material === 'pierce' ? 4 : 2;
+        q.moveTo(-w, -10);
+        q.lineTo(w, -r);
+        q.lineTo(w, -19);
+        q.fill();
+      }
+      q.stroke();
+      q.rotate(step);
+    }
+    q.fillStyle = '#fffde3';
+    for (let j = 0; j < 4; j++) {
+      q.beginPath();
+      q.moveTo(-6, 0);
+      q.lineTo(0, j % 2 ? 11 : 19);
+      q.lineTo(6, 0);
+      q.fill();
+      q.rotate(Math.PI / 2);
+    }
+    const spin = material === 'moon' || material === 'bounce' || material === 'rift' || material === 'flame';
+    const heavy = material === 'blast' || material === 'stun' || material === 'ice';
+    lastContact = { kind, stamp, colour, tier, spin, heavy };
+    if (contactArt.size >= 24) contactArt.delete(contactArt.keys().next().value);
+    contactArt.set(key, lastContact);
+    return lastContact;
+  }
+  // Snapshot coordinates, never the pooled projectile. One reserved slot
+  // lets a boss register a hit even during a wave of simultaneous deaths.
+  const contacts = [];
+  let activeHits = 0;
+  function contact(u, p, b) {
+    const limit = economy ? 6 : 20;
+    if (activeHits >= limit + (u.boss ? 1 : 0)) return;
+    const tier = b.previewTier ?? World.effectTier(b.level.n, b.base);
+    const hit = (contacts[activeHits++] ??= {});
+    hit.art = contactStamp(p.kind, p.color, tier);
+    hit.x = u.x;
+    hit.y = u.y;
+    hit.age = 0;
+    hit.life = (hit.art.heavy ? 0.2 : 0.16) + tier * 0.02;
+    hit.size = (u.boss ? 0.78 : hit.art.heavy ? 0.57 : 0.46) + tier * 0.085;
+    hit.height = u.boss ? 1.24 : 0.46;
+  }
+  function drawContacts(dt, still) {
+    let count = 0;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < activeHits; i++) {
+      const hit = contacts[i];
+      const age = (hit.age += dt) / hit.life;
+      if (age >= 1) continue;
+      // Swap expired records to the tail for reuse without allocations.
+      contacts[i] = contacts[count];
+      contacts[count++] = hit;
+      const depth = unit * scale(hit.y);
+      const x = screenX(hit.x, hit.y);
+      const y = screenY(hit.y) - depth * hit.height;
+      const r = depth * hit.size * (still ? 0.57 : 0.34 + age * (2 - age));
+      c.globalAlpha = (1 - age) * (still ? 0.44 : 0.94);
+      if (hit.art.spin && !economy && !still) {
+        c.save();
+        c.translate(x, y);
+        c.rotate(age * 1.65);
+        c.drawImage(hit.art.stamp, -r, -r, r * 2, r * 2);
+        c.restore();
+      } else c.drawImage(hit.art.stamp, x - r, y - r, r * 2, r * 2);
+    }
+    activeHits = count;
+    c.restore();
   }
   const impactTimes = new Float64Array(64 * 48),
     impactColors = new Array(64 * 48);
@@ -16987,39 +17500,22 @@ const Paint = (() => {
       const { p, u } = v;
       // Merge simultaneous hits on a large target into a single flash.
       if (u.boss) {
-        if (u === lastBoss && b.time - lastSpark < 0.065) return;
+        if (u === lastBoss && b.time - lastSpark < 0.1) return;
         lastBoss = u;
         lastSpark = b.time;
-      } else if (particles.length >= 100) {
+      } else {
         // Only merge same-colour flashes that overlap in space AND time.
         const col = Math.floor((u.x + 1) * 32),
           row = Math.floor(u.y * 48);
         if (col >= 0 && col < 64 && row >= 0 && row < 48) {
           const slot = row * 64 + col;
           if (impactColors[slot] === p.color && impactTimes[slot] > b.time) return;
-          impactTimes[slot] = b.time + 0.045;
+          impactTimes[slot] = b.time + (economy ? 0.16 : 0.11);
           impactColors[slot] = p.color;
         }
       }
-      if (
-        [
-          'ice',
-          'blast',
-          'stun',
-          'rift',
-          'flame',
-          'mortar',
-          'sickle',
-          'cannon',
-          'sabre',
-          'anchor',
-          'prism',
-          'luna',
-          'ember',
-        ].includes(p.kind)
-      )
-        ring(u.x, u.y, p.color, 0.74);
-      burst(u.x, u.y - 0.019, p.color, 3);
+      contact(u, p, b);
+      return;
     }
     if (event === 'shot') fireTime = b.time;
     if (event === 'lost') {
@@ -17030,9 +17526,10 @@ const Paint = (() => {
       const march = v.boss ? bossMarch : marches[v.type];
       const frozen = v.freeze > 0;
       const tint = frozen ? '#9be6ff' : v.dot > 0 ? '#ff7b32' : march.tint;
-      burst(v.x, v.y - 0.018, tint, 7);
       if (!reduced.matches) {
-        if (corpses.length >= (economy ? 8 : maxCorpses)) corpses.shift();
+        if (!v.boss) burst(v.x, v.y - 0.018, tint, 4);
+        // Preserve the leader during a simultaneous wipe of the remaining army.
+        if (corpses.length >= (economy ? 8 : maxCorpses)) corpses.splice(corpses[0].big ? 1 : 0, 1);
         corpses.push({
           x: v.x,
           y: v.y,
@@ -17040,6 +17537,9 @@ const Paint = (() => {
           big: v.boss,
           age: 0,
           life: march.fall,
+          rank: v.boss ? (b.previewTier ?? World.effectTier(b.level.n, b.base)) : 0,
+          crown: b.level.tier,
+          tint: v.boss ? World.weapons[b.weapon][5] : tint,
           // A frozen target settles in place, light troops tumble and a
           // troll falls under its own weight instead of flying sideways.
           inertia: frozen ? 0 : 0.32 / march.fall,
@@ -17069,9 +17569,12 @@ const Paint = (() => {
       ring(b.x, 0.78, col, 1.3);
     }
     if (event === 'gate' || event === 'coin') {
-      const tint = loot[v.kind]?.tint;
-      burst(b.x, 0.77, tint || '#7effda', 40);
-      ring(b.x, 0.83, tint || '#9bffd5', 2.2);
+      reward(v, b);
+      if (!reduced.matches) {
+        const tint = prizes[v.kind]?.[0] || '#7effda';
+        burst(b.x, 0.77, tint, Number.isFinite(v.x) ? 6 : 12);
+        ring(b.x, 0.83, tint, 1.45);
+      }
     }
     if (event === 'reclaim') {
       ring(v, 0.82, '#ffec92', 1.72);
@@ -17082,9 +17585,9 @@ const Paint = (() => {
       burst(v.x, 0.84, '#ff5731', 15);
     }
     if (event === 'boss' || event === 'fall') shakes = 0.45;
-    if (event === 'fall') {
-      burst(v.x, v.y, '#ffcf6a', 80);
-      ring(v.x, v.y, '#fff2a3', 4);
+    if (event === 'fall' && !reduced.matches) {
+      burst(v.x, v.y, '#ffcf6a', 24);
+      ring(v.x, v.y, '#fff2a3', 2.4 + b.level.tier * 0.44);
     }
     if (event === 'pearl') {
       const col = v === 2 ? '#ffeb89' : '#6ffaff';
@@ -17102,10 +17605,18 @@ const Paint = (() => {
     if (event === 'crossbolt') burst(v * 0.43, 0.49, '#59f7ff', 18);
     if (event === 'skill') {
       cast = { age: 0, hero: b.hero, col: v[7], x: b.x };
-      shakes = 0.3;
-      for (let i = 0; i < 18; i++) burst(Math.random() * 1.7 - 0.85, Math.random() * 0.8, v[7], 7);
-      ring(b.x, 0.79, v[7], 9);
-      particles.push({ cover: true, life: 0.55, max: 0.55, col: v[7] });
+      if (!reduced.matches) {
+        const tier = b.previewTier ?? World.effectTier(b.level.n, b.base);
+        shakes = 0.15 + tier * 0.04;
+        // A fan of sparks leads from the caster up the bridge. Leave enemy
+        // warnings readable instead of flashing a full-screen colour wash.
+        const count = 5 + tier * 2;
+        for (let i = 0; i < count; i++) {
+          const t = i / (count - 1);
+          burst(b.x * 0.44 + (t - 0.5) * 1.02, 0.53 + 0.28 * Math.abs(t - 0.5), v[7], 5);
+        }
+        ring(b.x, 0.79, v[7], 3.2 + tier * 1.3);
+      }
     }
     if (!effects || reduced.matches) shakes = 0;
     if (particles.length > 460) {
@@ -17114,7 +17625,48 @@ const Paint = (() => {
       particles.splice(0, excess);
     }
   }
+  // The defeat sequence fits the existing 0.87 s results delay. Broken
+  // crown points rise, turn and fall away from the collapsing silhouette.
+  function brokenCrown(p, x, y, size, age) {
+    const t = Math.max(0, (age - 0.1) / 0.9);
+    const pulse = Math.sin(Math.PI * t);
+    const radius = size * (0.13 + t * (1.3 - t * 0.6));
+    const pieces = (economy ? 5 : 8) + p.rank + p.crown;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = pulse;
+    light(x, y, size * 0.73, p.tint, 0.62);
+    c.lineWidth = Math.max(1, size * 0.026 * (1 - t));
+    oval(x, y, radius, radius * 0.81, '#ffdc85', true);
+    for (let i = 0; i < pieces; i++) {
+      const angle = (i * Math.PI * 2) / pieces + p.tile * 0.31;
+      const d = radius * (i % 2 ? 0.85 : 1.16);
+      const px = x + d * Math.cos(angle);
+      const py = y + d * Math.sin(angle) * 0.76 + size * (t * t * 0.6 - t * 0.45);
+      const length = size * (0.1 + (i % 3) * 0.025) * (1 - t * 0.5);
+      c.save();
+      c.translate(px, py);
+      c.rotate(angle + t * (i % 2 ? 2 : -3));
+      c.fillStyle = i % 2 ? '#ffb537' : p.tint;
+      c.beginPath();
+      c.moveTo(-length, 0);
+      c.lineTo(0, -length * 0.39);
+      c.lineTo(length, 0);
+      c.lineTo(-length * 0.23, length * 0.32);
+      c.fill();
+      c.fillStyle = '#fff6cf';
+      c.beginPath();
+      c.moveTo(-length, 0);
+      c.lineTo(0, -length * 0.39);
+      c.lineTo(length, 0);
+      c.fill();
+      c.restore();
+    }
+    c.restore();
+  }
   function aftermath(dt) {
+    if (!corpses.length) return;
+    if (reduced.matches) corpses.length = 0;
     let write = 0;
     for (const p of corpses) {
       const age = (p.age += dt) / p.life;
@@ -17130,7 +17682,7 @@ const Paint = (() => {
       c.rotate(side * age * age * (p.big ? 0.88 : 1.55 * p.inertia));
       tile(p.sheet, p.tile, 0, 0, size * (1 - age * 0.2));
       c.restore();
-      if (p.big) light(x, y - size * 0.5, size * 1.2, '#ffb74c', Math.sin(age * Math.PI) * 0.67);
+      if (p.big) brokenCrown(p, x, y - size * 0.47, size, age);
     }
     corpses.length = write;
   }
@@ -22302,6 +22854,7 @@ const Paint = (() => {
     }
     const tier = b.previewTier ?? World.effectTier(b.level.n, b.base);
     if (b.shots.length) volley(b, tier, still);
+    if (activeHits && !b.boss) drawContacts(dt, still);
     for (const o of b.drops) pickup(o, still ? 0 : b.time);
     // Keep the boss in front of the spell lane and converging projectiles.
     // Keep the labels of an active choice readable throughout the cast.
@@ -22320,6 +22873,7 @@ const Paint = (() => {
     if (b.hero >= 36 && b.hero < 40) astralField(b);
     if (b.parryTime > 0 || b.parryWindow()) parryShield(b);
     if (b.boss?.hp > 0) enemy(b.boss, b, still);
+    if (activeHits && b.boss) drawContacts(dt, still);
     if (b.boss?.hp > 0 && (b.shatter > 0 || (b.canDawn() && b.interruptWindow()))) bossTarget(b);
     friends(b, tier);
     if (b.thread || b.loopFlash > 0) dreamThread(b);
@@ -22348,6 +22902,7 @@ const Paint = (() => {
       magic();
       c.restore();
     } else if (!castBehindGate) magic();
+    if (rewards.length) drawRewards(dt, still);
     c.globalCompositeOperation = 'lighter';
     // Additive sparks of a common colour can share one path at each of eight
     // brightness levels. Keep their true sizes and trajectories. Reuse the linked
@@ -22419,11 +22974,7 @@ const Paint = (() => {
       if (batchSparks) paintSparks(lastInk);
       lastInk = null;
       c.globalAlpha = k;
-      if (p.cover) {
-        c.globalAlpha = k * 0.32;
-        c.fillStyle = p.col;
-        c.fillRect(0, 0, W, H);
-      } else if (p.meteor) {
+      if (p.meteor) {
         const x = screenX(p.x, p.y),
           y = screenY(p.y) - unit * 0.23;
         line(x + unit * 2.7 * k, y - unit * 5.7 * k, x, y, p.col, unit * 0.29 * k);
@@ -22494,6 +23045,9 @@ const Paint = (() => {
     particles.length = corpses.length = 0;
     arcs = 0;
     activeArcs.clear();
+    activeHits = 0;
+    rewards.length = 0;
+    contacts.length = 0;
     impactColors.fill(null);
     lastBoss = null;
     layerSize.fill(0);
@@ -22536,135 +23090,135 @@ const Sound = (() => {
     equip: [4.51559, 0.65134],
     forge: [5.26694, 0.75],
     pick: [6.11694, 1.67],
-    // Weapon rows follow the armoury. Seconds in the bank, length, pitch, gain, contact material.
-    bow: [7.88694, 0.48, 1, 0.23, 'impact'],
-    pierce: [8.46694, 0.71469, 1, 0.23, 'pierce'],
-    bounce: [9.28163, 0.51997, 1, 0.18, 'bounce'],
-    ice: [9.90159, 1.10056, 1, 0.2, 'ice'],
-    blast: [11.10216, 1.32659, 1, 0.155, 'blast'],
-    chain: [12.52875, 0.86209, 1, 0.16, 'chain'],
-    venom: [13.49084, 0.31, 1, 0.25, 'venom'],
-    stun: [13.90084, 1.20931, 1, 0.16, 'stun'],
-    moon: [15.21016, 0.61378, 1, 0.24, 'moon'],
-    sun: [15.92394, 1.29241, 1, 0.12, 'flame'],
-    rift: [17.31634, 0.76475, 1, 0.145, 'rift'],
-    flame: [18.18109, 1.53072, 0.91, 0.13, 'flame'],
-    tide: [9.932, 0.82, 0.72, 0.18, 'tide'],
-    fang: [8.495, 0.61, 0.78, 0.22, 'venom'],
-    halo: [15.24, 0.53, 1.28, 0.16, 'halo'],
-    nova: [17.35, 0.68, 1.23, 0.16, 'rift'],
-    thorn: [7.91, 0.4, 0.8, 0.2, 'impact'],
-    lance: [12.61, 0.71, 1.07, 0.14, 'pierce'],
-    mortar: [11.14, 1.04, 0.74, 0.125, 'blast'],
-    sickle: [9.99, 0.91, 1.25, 0.14, 'ice'],
-    khopesh: [8.54, 0.56, 1.26, 0.17, 'moon'],
-    tempest: [12.67, 0.66, 0.79, 0.16, 'chain'],
-    cleaver: [13.98, 0.85, 0.72, 0.15, 'stun'],
-    corona: [15.225, 0.41, 1.3, 0.21, 'halo'],
-    fan: [18.25, 0.78, 1.2, 0.13, 'bounce'],
-    trident: [9.96, 0.97, 0.64, 0.17, 'tide'],
-    glaive: [12.59, 0.66, 1.43, 0.15, 'bounce'],
-    reaper: [17.4, 0.53, 0.69, 0.16, 'moon'],
-    cannon: [11.18, 0.89, 0.76, 0.14, 'blast'],
-    glacier: [9.97, 0.74, 1.19, 0.15, 'ice'],
-    briar: [8.52, 0.49, 0.68, 0.15, 'pierce'],
-    sabre: [15.26, 0.49, 1.46, 0.14, 'forge'],
-    anchor: [13.947, 0.82, 0.7, 0.14, 'stun'],
-    wing: [7.942, 0.38, 1.28, 0.18, 'impact'],
-    prism: [10.054, 0.76, 1.46, 0.13, 'ice'],
-    katana: [12.565, 0.57, 1.23, 0.12, 'forge'],
-    ivy: [8.488, 0.42, 1.36, 0.17, 'pierce'],
-    folio: [15.997, 0.72, 1.27, 0.13, 'halo'],
-    ember: [11.123, 0.85, 0.66, 0.15, 'flame'],
-    luna: [9.948, 0.68, 0.73, 0.14, 'ice'],
-    brine: [10.094, 0.63, 0.86, 0.14, 'tide'],
-    amber: [13.906, 0.8, 0.67, 0.14, 'stun'],
-    raven: [8.462, 0.52, 1.04, 0.13, 'impact'],
-    stag: [15.218, 0.57, 1.15, 0.17, 'forge'],
-    chrono: [16.144, 0.87, 1.52, 0.14, 'halo'],
-    jade: [8.48, 0.5, 1.59, 0.11, 'pierce'],
-    magma: [11.215, 0.88, 0.61, 0.12, 'flame'],
-    comet: [17.454, 0.58, 1.34, 0.12, 'impact'],
-    bell: [16.056, 0.84, 1.75, 0.16, 'halo'],
-    kitsune: [11.189, 0.67, 1.55, 0.1, 'flame'],
-    iceaxe: [13.914, 0.72, 0.76, 0.14, 'ice'],
-    daystar: [15.214, 0.53, 1.37, 0.16, 'halo'],
-    reef: [11.225, 0.64, 0.79, 0.11, 'tide'],
-    chakram: [13.965, 0.58, 1.55, 0.13, 'bounce'],
-    shamshir: [17.516, 0.49, 1.11, 0.13, 'forge'],
-    orbit: [16.11, 0.72, 1.34, 0.12, 'halo'],
-    wisteria: [11.225, 0.64, 1.55, 0.11, 'impact'],
-    anvil: [15.214, 0.53, 0.79, 0.22, 'stun'],
-    squall: [17.516, 0.49, 1.51, 0.12, 'blast'],
-    dragonfire: [16.11, 0.72, 0.78, 0.12, 'flame'],
-    hoarfrost: [15.214, 0.59, 1.28, 0.21, 'ice'],
-    asp: [11.225, 0.47, 1.72, 0.11, 'venom'],
-    sundial: [17.516, 0.55, 0.78, 0.14, 'halo'],
-    umbra: [16.11, 0.69, 0.7, 0.12, 'moon'],
-    surftip: [15.23, 0.56, 0.91, 0.19, 'tide'],
-    kiln: [16.11, 0.74, 0.62, 0.15, 'flame'],
-    sprig: [8.51, 0.5, 1.35, 0.13, 'impact'],
-    fulgur: [13.965, 0.62, 1.41, 0.15, 'forge'],
-    crane: [12.59, 0.49, 1.3, 0.13, 'bounce'],
-    ankh: [9.948, 0.59, 0.83, 0.16, 'halo'],
-    moth: [15.214, 0.5, 1.48, 0.16, 'moon'],
-    wyrm: [16.11, 0.67, 0.71, 0.14, 'flame'],
-    falcon: [12.59, 0.48, 1.26, 0.14, 'impact'],
-    icefall: [9.948, 0.64, 0.68, 0.17, 'ice'],
-    cinder: [15.214, 0.59, 1.13, 0.19, 'flame'],
-    orrery: [16.11, 0.67, 1.65, 0.12, 'halo'],
-    cutlass: [12.59, 0.48, 0.83, 0.13, 'forge'],
-    brass: [9.948, 0.64, 1.04, 0.19, 'halo'],
-    madrepore: [15.214, 0.59, 1.42, 0.19, 'tide'],
-    moonwake: [16.11, 0.67, 0.94, 0.11, 'moon'],
-    wingbow: [12.59, 0.48, 1.39, 0.14, 'impact'],
-    cog: [9.948, 0.64, 0.65, 0.18, 'stun'],
-    lotus: [15.214, 0.59, 1.15, 0.22, 'halo'],
-    dreamblade: [16.11, 0.67, 1.32, 0.15, 'rift'],
-    zephyr: [12.59, 0.48, 1.28, 0.14, 'pierce'],
-    caldera: [9.948, 0.64, 0.84, 0.18, 'flame'],
-    daybreak: [15.214, 0.59, 1.31, 0.21, 'impact'],
-    volta: [16.11, 0.67, 0.96, 0.14, 'chain'],
-    oakbow: [12.59, 0.48, 0.91, 0.15, 'impact'],
-    nacre: [9.948, 0.64, 1.47, 0.17, 'ice'],
-    crescent: [15.214, 0.59, 0.95, 0.22, 'moon'],
-    sunfire: [16.11, 0.67, 1.23, 0.15, 'flame'],
-    skyfoil: [12.59, 0.48, 1.66, 0.16, 'forge'],
-    maple: [9.948, 0.64, 1.08, 0.16, 'forge'],
-    mothlight: [15.214, 0.59, 1.64, 0.22, 'moon'],
-    timehammer: [16.11, 0.67, 0.82, 0.15, 'stun'],
-    apiary: [12.59, 0.48, 1.11, 0.17, 'venom'],
-    icehook: [9.948, 0.64, 0.86, 0.17, 'ice'],
-    rubyaxe: [16.11, 0.67, 1.14, 0.15, 'bounce'],
-    ghostedge: [15.214, 0.59, 1.52, 0.22, 'forge'],
-    petalblade: [15.214, 0.59, 1.16, 0.23, 'forge'],
-    gearbow: [9.948, 0.64, 1.33, 0.17, 'pierce'],
-    mycoscythe: [12.59, 0.48, 0.85, 0.18, 'venom'],
-    sunlance: [16.11, 0.67, 1.44, 0.13, 'halo'],
-    lotusfork: [13.495, 0.3, 1.04, 0.17, 'tide'],
-    nightfang: [15.214, 0.59, 1.38, 0.19, 'venom'],
-    leafbow: [9.948, 0.64, 0.92, 0.17, 'impact'],
-    glassmaul: [16.11, 0.67, 0.74, 0.15, 'ice'],
-    seaedge: [13.495, 0.3, 1.26, 0.16, 'forge'],
-    forgeaxe: [16.11, 0.67, 0.87, 0.15, 'stun'],
-    moonrod: [15.214, 0.59, 1.04, 0.19, 'moon'],
-    skyarc: [9.948, 0.64, 1.17, 0.16, 'impact'],
-    sandblade: [13.495, 0.3, 0.88, 0.17, 'forge'],
-    oasis: [9.948, 0.64, 0.85, 0.18, 'tide'],
-    starstaff: [15.214, 0.59, 1.22, 0.22, 'halo'],
-    sunwing: [16.11, 0.67, 1.05, 0.15, 'flame'],
-    amberaxe: [13.495, 0.3, 0.95, 0.17, 'bounce'],
-    gardenbow: [9.948, 0.64, 1.22, 0.14, 'impact'],
-    icefang: [15.214, 0.59, 0.81, 0.29, 'ice'],
-    oakstaff: [16.11, 0.67, 0.86, 0.13, 'halo'],
-    silkfan: [9.948, 0.5, 1.41, 0.14, 'bounce'],
-    bamboolance: [13.495, 0.3, 0.87, 0.17, 'pierce'],
-    lunaring: [15.214, 0.59, 1.09, 0.28, 'bounce'],
-    kingsbow: [16.11, 0.67, 1.19, 0.13, 'impact'],
-    airgun: [9.948, 0.48, 0.78, 0.18, 'blast'],
-    moorhook: [13.495, 0.3, 0.71, 0.18, 'stun'],
-    arcprong: [15.214, 0.59, 1.46, 0.22, 'chain'],
-    starwheel: [16.11, 0.67, 0.92, 0.14, 'halo'],
+    // Weapon rows follow the armoury. Seconds in the bank, length, pitch, gain.
+    bow: [7.88694, 0.48, 1, 0.23],
+    pierce: [8.46694, 0.71469, 1, 0.23],
+    bounce: [9.28163, 0.51997, 1, 0.18],
+    ice: [9.90159, 1.10056, 1, 0.2],
+    blast: [11.10216, 1.32659, 1, 0.155],
+    chain: [12.52875, 0.86209, 1, 0.16],
+    venom: [13.49084, 0.31, 1, 0.25],
+    stun: [13.90084, 1.20931, 1, 0.16],
+    moon: [15.21016, 0.61378, 1, 0.24],
+    sun: [15.92394, 1.29241, 1, 0.12],
+    rift: [17.31634, 0.76475, 1, 0.145],
+    flame: [18.18109, 1.53072, 0.91, 0.13],
+    tide: [9.932, 0.82, 0.72, 0.18],
+    fang: [8.495, 0.61, 0.78, 0.22],
+    halo: [15.24, 0.53, 1.28, 0.16],
+    nova: [17.35, 0.68, 1.23, 0.16],
+    thorn: [7.91, 0.4, 0.8, 0.2],
+    lance: [12.61, 0.71, 1.07, 0.14],
+    mortar: [11.14, 1.04, 0.74, 0.125],
+    sickle: [9.99, 0.91, 1.25, 0.14],
+    khopesh: [8.54, 0.56, 1.26, 0.17],
+    tempest: [12.67, 0.66, 0.79, 0.16],
+    cleaver: [13.98, 0.85, 0.72, 0.15],
+    corona: [15.225, 0.41, 1.3, 0.21],
+    fan: [18.25, 0.78, 1.2, 0.13],
+    trident: [9.96, 0.97, 0.64, 0.17],
+    glaive: [12.59, 0.66, 1.43, 0.15],
+    reaper: [17.4, 0.53, 0.69, 0.16],
+    cannon: [11.18, 0.89, 0.76, 0.14],
+    glacier: [9.97, 0.74, 1.19, 0.15],
+    briar: [8.52, 0.49, 0.68, 0.15],
+    sabre: [15.26, 0.49, 1.46, 0.14],
+    anchor: [13.947, 0.82, 0.7, 0.14],
+    wing: [7.942, 0.38, 1.28, 0.18],
+    prism: [10.054, 0.76, 1.46, 0.13],
+    katana: [12.565, 0.57, 1.23, 0.12],
+    ivy: [8.488, 0.42, 1.36, 0.17],
+    folio: [15.997, 0.72, 1.27, 0.13],
+    ember: [11.123, 0.85, 0.66, 0.15],
+    luna: [9.948, 0.68, 0.73, 0.14],
+    brine: [10.094, 0.63, 0.86, 0.14],
+    amber: [13.906, 0.8, 0.67, 0.14],
+    raven: [8.462, 0.52, 1.04, 0.13],
+    stag: [15.218, 0.57, 1.15, 0.17],
+    chrono: [16.144, 0.87, 1.52, 0.14],
+    jade: [8.48, 0.5, 1.59, 0.11],
+    magma: [11.215, 0.88, 0.61, 0.12],
+    comet: [17.454, 0.58, 1.34, 0.12],
+    bell: [16.056, 0.84, 1.75, 0.16],
+    kitsune: [11.189, 0.67, 1.55, 0.1],
+    iceaxe: [13.914, 0.72, 0.76, 0.14],
+    daystar: [15.214, 0.53, 1.37, 0.16],
+    reef: [11.225, 0.64, 0.79, 0.11],
+    chakram: [13.965, 0.58, 1.55, 0.13],
+    shamshir: [17.516, 0.49, 1.11, 0.13],
+    orbit: [16.11, 0.72, 1.34, 0.12],
+    wisteria: [11.225, 0.64, 1.55, 0.11],
+    anvil: [15.214, 0.53, 0.79, 0.22],
+    squall: [17.516, 0.49, 1.51, 0.12],
+    dragonfire: [16.11, 0.72, 0.78, 0.12],
+    hoarfrost: [15.214, 0.59, 1.28, 0.21],
+    asp: [11.225, 0.47, 1.72, 0.11],
+    sundial: [17.516, 0.55, 0.78, 0.14],
+    umbra: [16.11, 0.69, 0.7, 0.12],
+    surftip: [15.23, 0.56, 0.91, 0.19],
+    kiln: [16.11, 0.74, 0.62, 0.15],
+    sprig: [8.51, 0.5, 1.35, 0.13],
+    fulgur: [13.965, 0.62, 1.41, 0.15],
+    crane: [12.59, 0.49, 1.3, 0.13],
+    ankh: [9.948, 0.59, 0.83, 0.16],
+    moth: [15.214, 0.5, 1.48, 0.16],
+    wyrm: [16.11, 0.67, 0.71, 0.14],
+    falcon: [12.59, 0.48, 1.26, 0.14],
+    icefall: [9.948, 0.64, 0.68, 0.17],
+    cinder: [15.214, 0.59, 1.13, 0.19],
+    orrery: [16.11, 0.67, 1.65, 0.12],
+    cutlass: [12.59, 0.48, 0.83, 0.13],
+    brass: [9.948, 0.64, 1.04, 0.19],
+    madrepore: [15.214, 0.59, 1.42, 0.19],
+    moonwake: [16.11, 0.67, 0.94, 0.11],
+    wingbow: [12.59, 0.48, 1.39, 0.14],
+    cog: [9.948, 0.64, 0.65, 0.18],
+    lotus: [15.214, 0.59, 1.15, 0.22],
+    dreamblade: [16.11, 0.67, 1.32, 0.15],
+    zephyr: [12.59, 0.48, 1.28, 0.14],
+    caldera: [9.948, 0.64, 0.84, 0.18],
+    daybreak: [15.214, 0.59, 1.31, 0.21],
+    volta: [16.11, 0.67, 0.96, 0.14],
+    oakbow: [12.59, 0.48, 0.91, 0.15],
+    nacre: [9.948, 0.64, 1.47, 0.17],
+    crescent: [15.214, 0.59, 0.95, 0.22],
+    sunfire: [16.11, 0.67, 1.23, 0.15],
+    skyfoil: [12.59, 0.48, 1.66, 0.16],
+    maple: [9.948, 0.64, 1.08, 0.16],
+    mothlight: [15.214, 0.59, 1.64, 0.22],
+    timehammer: [16.11, 0.67, 0.82, 0.15],
+    apiary: [12.59, 0.48, 1.11, 0.17],
+    icehook: [9.948, 0.64, 0.86, 0.17],
+    rubyaxe: [16.11, 0.67, 1.14, 0.15],
+    ghostedge: [15.214, 0.59, 1.52, 0.22],
+    petalblade: [15.214, 0.59, 1.16, 0.23],
+    gearbow: [9.948, 0.64, 1.33, 0.17],
+    mycoscythe: [12.59, 0.48, 0.85, 0.18],
+    sunlance: [16.11, 0.67, 1.44, 0.13],
+    lotusfork: [13.495, 0.3, 1.04, 0.17],
+    nightfang: [15.214, 0.59, 1.38, 0.19],
+    leafbow: [9.948, 0.64, 0.92, 0.17],
+    glassmaul: [16.11, 0.67, 0.74, 0.15],
+    seaedge: [13.495, 0.3, 1.26, 0.16],
+    forgeaxe: [16.11, 0.67, 0.87, 0.15],
+    moonrod: [15.214, 0.59, 1.04, 0.19],
+    skyarc: [9.948, 0.64, 1.17, 0.16],
+    sandblade: [13.495, 0.3, 0.88, 0.17],
+    oasis: [9.948, 0.64, 0.85, 0.18],
+    starstaff: [15.214, 0.59, 1.22, 0.22],
+    sunwing: [16.11, 0.67, 1.05, 0.15],
+    amberaxe: [13.495, 0.3, 0.95, 0.17],
+    gardenbow: [9.948, 0.64, 1.22, 0.14],
+    icefang: [15.214, 0.59, 0.81, 0.29],
+    oakstaff: [16.11, 0.67, 0.86, 0.13],
+    silkfan: [9.948, 0.5, 1.41, 0.14],
+    bamboolance: [13.495, 0.3, 0.87, 0.17],
+    lunaring: [15.214, 0.59, 1.09, 0.28],
+    kingsbow: [16.11, 0.67, 1.19, 0.13],
+    airgun: [9.948, 0.48, 0.78, 0.18],
+    moorhook: [13.495, 0.3, 0.71, 0.18],
+    arcprong: [15.214, 0.59, 1.46, 0.22],
+    starwheel: [16.11, 0.67, 0.92, 0.14],
     grunt: [19.81181, 0.87366],
     snarl: [20.78547, 0.96016],
     wolf: [21.84562, 0.93337],
@@ -22966,6 +23520,7 @@ const Sound = (() => {
     priority = false,
     limit = Infinity,
     delay = 0,
+    bend = 0,
   ) {
     if (
       muted ||
@@ -22984,7 +23539,7 @@ const Sound = (() => {
           token = ++pending;
         decoding.then(() => {
           if (token === pending && decoded && performance.now() - time < 430)
-            play(key, level, pan, cooldown, lane, rate, group, priority, limit, delay);
+            play(key, level, pan, cooldown, lane, rate, group, priority, limit, delay, bend);
         });
       }
       return;
@@ -23012,6 +23567,12 @@ const Sound = (() => {
       seconds = Math.min(length / speed, sample ? 1.3 : limit);
     node.buffer = decoded;
     node.playbackRate.value = speed;
+    // Shape the transient on this voice, with no second sample, filter or timer.
+    // Always bend below nominal pitch, so the read head cannot reach the next clip.
+    if (bend && node.detune?.linearRampToValueAtTime) {
+      node.detune.setValueAtTime(Math.min(0, -bend), start);
+      node.detune.linearRampToValueAtTime(Math.min(0, bend), start + Math.min(0.165, seconds * 0.72));
+    }
     // Some voices begin in the middle of a source clip. Fade both cut points,
     // keeping the envelope in wall-clock time even for slowed, upgraded shots.
     const amp = gain.gain;
@@ -23039,6 +23600,8 @@ const Sound = (() => {
     };
     // The buffer source's duration is in source time (before playbackRate).
     node.start(start, offset, seconds * speed);
+    // A downward bend can leave a silent tail after the envelope closes.
+    if (bend && node.detune?.linearRampToValueAtTime) node.stop(start + seconds);
     return true;
   }
   const uiMap = {
@@ -23061,6 +23624,17 @@ const Sound = (() => {
     banners: 'equip',
     account: 'open',
     inspect: 'tick',
+    train: 'equip',
+    returnKit: 'close',
+    kitBack: 'close',
+    kitFilter: 'tick',
+    inspectSeal: 'forge',
+    inspectBanner: 'equip',
+    setBanner: 'pick',
+    tier: 'halo',
+    hand: 'equip',
+    board: 'open',
+    sync: 'open',
     heart: 'halo',
     engraving: 'forge',
     rune: 'stun',
@@ -23091,49 +23665,81 @@ const Sound = (() => {
     seals: 1.37,
     hearts: 1.32,
     inspect: 1.24,
+    train: 1.38,
+    returnKit: 0.79,
+    kitBack: 1.57,
+    board: 0.96,
+    sync: 1.4,
     pause: 0.71,
     resume: 1.29,
     toggle: 0.77,
     rune: 1.6,
   };
-  function ui(act) {
-    if (act === 'cast' || act === 'sound' || act === 'audition') return;
+  const upgrades = ['stun', 'bow', 'arrows', 'forge', 'halo'];
+  const battleActions = new Set(['cast', 'wall', 'dawn', 'air', 'tide', 'sound', 'audition']);
+  function ui(act, id) {
+    // Successful combat commands have their own cues. A generic tap would
+    // double every spell and would sound even on a missed command.
+    if (battleActions.has(act)) return;
     if (situation === 'menu') {
       pending++;
       stopPreview();
       recent.delete('test');
     }
-    const key = uiMap[act] || 'tick';
-    play(
-      key,
-      key === 'tick' || key === 'open' ? 0.46 : 0.34,
-      0,
-      0.045,
-      'ui',
-      uiRates[act] || 1,
-      'menu',
-      true,
-      0.68,
-    );
+    const index = Number.isInteger(id) && id >= 0 ? id : 0;
+    let key = uiMap[act] || 'tick',
+      rate = uiRates[act] || 1,
+      pan = 0,
+      bend = 0,
+      length = 0.56;
+    if (act === 'hand') {
+      pan = index === 1 ? -0.78 : 0.78;
+      rate = index === 1 ? 0.89 : 1.12;
+      length = 0.24;
+    } else if (act === 'tier') {
+      rate = index ? 1.29 - index * 0.13 : 1.46;
+      bend = index * 50;
+      length = 0.36;
+    } else if (act === 'pickLevel' || act === 'pickRecord') {
+      // The map marks commanders and regional bosses at tens and hundreds.
+      key = !index || index % 10 ? 'tick' : index % 100 ? 'equip' : 'horn';
+      rate = key === 'horn' ? 1.3 : 1.09;
+      length = 0.39;
+    } else if (act === 'buy') {
+      key = upgrades[index] || 'forge';
+      rate = 1.08 + (0.26 * (settings.levels[index] || 0)) / (World.upgrades[index]?.[3] || 1);
+      bend = 95;
+    } else if (act === 'inspectHeart' || act === 'heart' || act === 'inspectRune' || act === 'rune') {
+      key = (act === 'heart' || act === 'inspectHeart' ? hearts : runes)[index] || 'close';
+      rate = act === 'heart' || act === 'rune' ? 1.27 : 1;
+      length = 0.37;
+    } else if (act === 'inspect' || act === 'kitFilter' || act === 'inspectBanner' || act === 'inspectSeal') {
+      rate *= 0.9 + (index % 5) * 0.08;
+      length = 0.21;
+    }
+    const gain = key === 'tick' || key === 'open' ? 0.46 : key === 'horn' || key === 'flame' ? 0.2 : 0.34;
+    play(key, gain, pan, 0.045, 'ui', rate, 'menu', true, length, 0, bend);
   }
   // Short, material-specific contact distinct from the sustained launch sound.
   // Pitch follows the original projectile even if a gate has changed the weapon.
   const impactInterval = 0.17;
+  // Launch contours in cents. Strings release upwards, heavy weapons fall,
+  // and magical projectiles have a more pronounced glide at higher ranks.
   const contacts = {
-    impact: ['impact', 0.21, 0.93],
-    pierce: ['equip', 0.17, 1.21],
-    bounce: ['bounce', 0.11, 0.81],
-    forge: ['forge', 0.16, 1.11],
-    ice: ['ice', 0.15, 1.38],
-    blast: ['rock', 0.17, 1.28],
-    chain: ['chain', 0.11, 1.52],
-    venom: ['venom', 0.2, 0.82],
-    stun: ['quake', 0.095, 0.91],
-    moon: ['moon', 0.19, 0.64],
-    halo: ['halo', 0.2, 1.25],
-    rift: ['rift', 0.11, 0.75],
-    flame: ['flame', 0.095, 1.46],
-    tide: ['tide', 0.15, 1.19],
+    impact: ['impact', 0.21, 0.93, 74],
+    pierce: ['equip', 0.17, 1.21, 52],
+    bounce: ['bounce', 0.11, 0.81, 110],
+    forge: ['forge', 0.16, 1.11, -56],
+    ice: ['ice', 0.15, 1.38, 131],
+    blast: ['rock', 0.17, 1.28, -186],
+    chain: ['chain', 0.11, 1.52, 94],
+    venom: ['venom', 0.2, 0.82, -85],
+    stun: ['quake', 0.095, 0.91, -158],
+    moon: ['moon', 0.19, 0.64, 101],
+    halo: ['halo', 0.2, 1.25, 143],
+    rift: ['rift', 0.11, 0.75, -128],
+    flame: ['flame', 0.095, 1.46, -101],
+    tide: ['tide', 0.15, 1.19, 82],
   };
   function tier(b) {
     return b.previewTier ?? World.effectTier(b.level.n, b.base);
@@ -23141,42 +23747,81 @@ const Sound = (() => {
   function weight(b, t) {
     return 1 - t * 0.045 - ((b.base || 1) - 1) * 0.009;
   }
+  // Cycle only through voices that actually sounded. Using the combat volley
+  // index can repeat a single variant forever at high rates of fire.
+  const variation = [1, 1.044, 0.958, 1.018, 0.981];
+  const repeats = { shot: 0, impact: 0, death: 0 };
+  function inflection(lane) {
+    if (ctx.currentTime - (recent.get(lane) ?? -10) > 1.1) repeats[lane] = 0;
+    return variation[repeats[lane]];
+  }
+  function advance(lane) {
+    repeats[lane] = (repeats[lane] + 1) % variation.length;
+  }
   function shot(key, b, test = false) {
     const [, length, pitch, gain] = clips[key];
+    const heavy = length / pitch > 1,
+      interval = test ? 0.15 : heavy ? 0.28 : 0.13;
+    if (!test && (voices.size >= 16 || ctx.currentTime - (recent.get('shot') ?? -10) < interval)) return;
     const t = tier(b),
-      heavy = length / pitch > 1,
-      // Slight alternating accents for successive volleys, deterministic in replays.
-      rate = weight(b, t) * (b.volley % 2 === 0 ? 1.025 : 1);
-    return play(
+      bend = contacts[World.material(key)][3],
+      charged = (key === 'bow' || b.rune === 2) && b.volley % 4 === 0,
+      rate = weight(b, t) * (test ? 1 : inflection('shot')) * (charged ? 0.88 : 1);
+    const played = play(
       key,
-      gain * (test ? 1.65 : 1),
+      gain * (test ? 1.65 : charged ? 1.14 : 1),
       b.x,
-      test ? 0.15 : heavy ? 0.28 : 0.13,
+      interval,
       test ? 'test' : 'shot',
       rate,
       'fx',
       test,
       (heavy ? 0.48 : 0.31) + t * 0.065,
+      0,
+      bend * (1 + t * 0.23) * (charged ? 1.45 : 1),
     );
+    if (!test && played) advance('shot');
+    return played;
   }
-  function contact(key, b, u, test = false) {
-    const [, , pitch, , material] = clips[key === 'foxfire' ? 'flame' : key] || clips.bow;
-    const [sound, gain, rate] = contacts[material];
+  // Resolve effects from the projectile that landed, never the current weapon.
+  // An empowered hit replaces the normal contact instead of stacking a new voice.
+  function hitMaterial(p, fallback) {
+    if (p.scorch) return 'flame';
+    if (p.shrapnel || p.crush) return 'blast';
+    if (p.honey || p.bind || p.aurora === 1 || p.aurora === 4) return 'ice';
+    if (p.toll || p.blossom) return 'halo';
+    if (p.surge || p.whirl || p.flood) return 'tide';
+    if (p.hook) return 'forge';
+    if (p.lunar) return 'moon';
+    if (p.arc) return 'chain';
+    if (p.gale || p.aurora === 3) return 'rift';
+    if (p.aurora === 2) return 'venom';
+    return fallback;
+  }
+  function contact(key, b, u, p) {
+    const test = !p,
+      material = World.material(key);
+    const pitch = clips[key === 'foxfire' ? 'flame' : key]?.[2] ?? 1;
+    const [sound, gain, rate, bend] = contacts[test ? material : hitMaterial(p, material)];
     const t = tier(b),
       armour = u.type === 1,
-      heavy = u.boss || u.type === 8 || u.type === 5;
-    play(
+      targetPitch = u.boss ? bossRate(b.level) * 0.82 : (troops[u.type]?.[3] ?? 1),
+      speed = rate * (0.65 + pitch * 0.35) * weight(b, t) * targetPitch,
+      killed = u.hp <= 0;
+    const played = play(
       armour ? 'forge' : sound,
-      (armour ? 0.14 : gain) * (test ? 1.65 : 1),
+      (armour ? 0.14 : gain) * (test ? 1.65 : killed ? 0.74 : 1),
       u.x,
       test ? 0 : impactInterval,
       test ? 'testTail' : 'impact',
-      rate * (0.65 + pitch * 0.35) * weight(b, t) * (heavy ? 0.72 : armour ? 1.15 : 1),
+      speed * (test ? 1 : inflection('impact')),
       'fx',
       test,
-      0.15 + 0.04 * t,
+      (killed ? 0.12 : 0.15) + 0.04 * t,
       test ? 0.235 : 0,
+      armour ? -48 : -Math.abs(bend) * (0.7 + 0.17 * t),
     );
+    if (!test && played) advance('impact');
   }
   // The early heroes share some calls. Give each a second, character-specific
   // attack (tiger claws, smith's hammer, frost, etc.). Later heroes inherit the
@@ -23209,7 +23854,7 @@ const Sound = (() => {
       key = heroSounds[h],
       t = tier(b),
       tone = weight(b, t) * (calls[h] || 1),
-      accent = accents[h] || clips[key][4],
+      accent = accents[h] || World.material(key),
       gain = clips[key][3] ? Math.min(0.6, clips[key][3] * 2.85) : key === 'arrows' ? 0.64 : 0.35;
     if (play(key, gain, b.x, 0.15, test ? 'test' : 'skill', tone * 0.9, 'fx', true, 1.75 + t * 0.08))
       play(
@@ -23241,19 +23886,20 @@ const Sound = (() => {
     if (kind === 'hero' && heroSounds[id]) skill(b, true);
     if (kind === 'weapon' && World.weapons[id]) {
       const key = World.weapons[id][6];
-      if (shot(key, b, true)) contact(key, b, { x: 0, type: 0 }, true);
+      if (shot(key, b, true)) contact(key, b, { x: 0, type: 0 });
     }
   }
+  // World.troops order: death sample, gain, voice pitch, body contact pitch, death glide.
   const troops = [
-    ['grunt', 0.11, 1],
-    ['break', 0.23, 1.1],
-    ['snarl', 0.13, 1.34],
-    ['snarl', 0.125, 0.75],
-    ['wolf', 0.125, 1.09],
-    ['grunt', 0.12, 0.68],
-    ['grunt', 0.11, 1.36],
-    ['rock', 0.17, 1.25],
-    ['roar', 0.15, 0.77],
+    ['grunt', 0.11, 1, 1, -87],
+    ['break', 0.23, 1.1, 1.15, -63],
+    ['snarl', 0.13, 1.34, 1.13, 106],
+    ['snarl', 0.125, 0.75, 0.92, -164],
+    ['wolf', 0.125, 1.09, 1.19, 174],
+    ['grunt', 0.12, 0.68, 0.79, -190],
+    ['grunt', 0.11, 1.36, 0.96, 95],
+    ['rock', 0.17, 1.25, 1.06, -136],
+    ['roar', 0.15, 0.77, 0.66, -218],
   ];
   const allies = { mage: 'chain', eagle: 'bounce', dwarf: 'pierce', echo: 'prism' };
   const gates = {
@@ -23271,6 +23917,37 @@ const Sound = (() => {
     add: 'pick',
     mul: 'pick',
   };
+  function pickup(v, b) {
+    // Loot also calls Combat.collect. Keep it quieter and independent, so a
+    // dropped potion cannot consume the next gate's feedback.
+    const drop = Number.isFinite(v.x);
+    const pair = !drop && b.gate?.paired && b.atUnion() && b.gate.options.includes(v);
+    const right = pair && b.gate.options[1] === v;
+    const lane = drop ? 'drop' : right ? 'pairRight' : 'gate';
+    const pan = drop ? v.x : pair ? (right ? 0.6 : -0.6) : b.x;
+    const weapon = v.kind === 'weapon' && World.weapons[v.v]?.[6];
+    const hundred = v.kind === 'mul' && v.v === 100;
+    const key = weapon || (hundred ? 'arrows' : gates[v.kind]);
+    let rate = 1;
+    if (v.kind === 'mul') rate = hundred ? 0.82 : 1.1 + v.v * 0.075;
+    if (v.kind === 'add') rate = 0.92 + v.v * 0.018;
+    if (v.kind === 'drain') rate = 1 - v.v * 0.016;
+    if (weapon) rate = weight(b, tier(b));
+    const gain = weapon ? clips[weapon][3] * 1.5 : key === 'eagle' ? 0.18 : 0.34;
+    play(
+      key,
+      gain * (drop ? 0.62 : pair ? 0.78 : 1),
+      pan,
+      drop ? 0.36 : 0.14,
+      lane,
+      drop ? 1.31 : rate,
+      'fx',
+      !drop,
+      drop ? 0.37 : hundred ? 1.58 : 0.76,
+      right ? 0.095 : 0,
+      v.kind === 'drain' ? -180 : weapon ? contacts[World.material(key)][3] : hundred ? 240 : 74,
+    );
+  }
   const runes = ['', 'tide', 'flame', 'halo', 'arrows', 'stun', 'chain'];
   const hearts = ['', 'tide', 'forge', 'arrows', 'pick'];
   // One cue per regional wave. Individual danger lanes use a separate warning.
@@ -23281,8 +23958,22 @@ const Sound = (() => {
     'magma', 'halo', 'kitsune', 'brine', 'dragonfire', 'wing', 'chrono', 'glacier', 'briar', 'orbit',
     'tide', 'cannon',
   ];
+  const guards = ['grunt', 'wolf', 'rock'];
+  const chiefs = ['roar', 'rift', 'flame', 'break'];
+  const lords = ['roar', 'thorn', 'tide', 'venom', 'rock', 'rift', 'ice', 'break', 'flame', 'moon'];
+  function regionCue(chapter) {
+    if (chapter < 10) return lords[chapter];
+    if (chapter < 32) return hazards[chapter - 10];
+    return World.weapons[chapter + 2]?.[6] || 'roar';
+  }
+  function bossCue(level) {
+    if (level.tier === 1) return guards[level.n % 3];
+    if (level.tier === 2) return chiefs[level.bossSprite - 12];
+    return regionCue(level.chapter);
+  }
   function bossRate(level) {
-    return 1.08 - level.tier * 0.085 - level.bossSprite * 0.0015;
+    // Differentiate the three ranks even when two chapters share a portrait.
+    return 1.13 - level.tier * 0.085 - level.bossSprite * 0.008 - level.chapter * 0.00055;
   }
   function battle(k, v, b) {
     if (!decoded || !settings?.fx || !settings.volumes.fx || muted || situation === 'pause') return;
@@ -23498,8 +24189,8 @@ const Sound = (() => {
         play('halo', 0.34, v, 0.5, 'sparkle', 1.96);
         break;
       case 'union':
-        play('bell', 0.43, 0, 0.5, 'union', 1.14);
-        play('halo', 0.31, 0, 0.5, 'unionecho', 1.67);
+        play('bell', 0.26, 0, 0.5, 'union', 1.14, 'fx', false, 0.56, 0.18);
+        // Both rewards have already sounded in their own lanes.
         break;
       case 'forged':
         play('anvil', 0.56, x, 0.5, 'forged', 0.84);
@@ -23599,7 +24290,7 @@ const Sound = (() => {
         break;
       case 'hazard': {
         const c = b.level.chapter;
-        const key = c >= 32 ? World.weapons[c + 2][6] : hazards[c - 10];
+        const key = regionCue(c);
         play(
           key,
           clips[key][3] || 0.17,
@@ -23617,24 +24308,26 @@ const Sound = (() => {
         shot(v, b);
         break;
       case 'ally':
-        play(allies[v], 0.095, x, 1.3, 'ally-' + v, 1.22, 'fx', false, 0.32);
+        play(allies[v], 0.095, v === 'echo' ? b.anchorX : x, 1.3, 'ally-' + v, 1.22, 'fx', false, 0.32);
         break;
       case 'impact':
         // Reject simultaneous pellets before looking up materials and tier.
         if (voices.size < 16 && ctx.currentTime - (recent.get('impact') ?? -10) >= impactInterval)
-          contact(v.p.kind, b, v.u);
+          contact(v.p.kind, b, v.u, v.p);
         break;
       case 'death': {
-        if (v.boss) break; // The following 'fall' owns the boss death cue.
-        const [name, gain, rate] = troops[v.type];
-        play(name, gain, v.x, 0.34, 'death', rate, 'fx', false, 0.82);
+        // The following 'fall' owns the boss death cue.
+        if (v.boss || voices.size >= 16 || ctx.currentTime - (recent.get('death') ?? -10) < 0.34) break;
+        const [name, gain, rate, , bend] = troops[v.type];
+        const speed = rate * inflection('death');
+        if (play(name, gain, v.x, 0.34, 'death', speed, 'fx', false, 0.82, 0, bend)) advance('death');
         break;
       }
       case 'hurt':
         play('break', 0.44, x, 0.35, 'hurt', 0.9, 'fx', true);
         break;
       case 'breach':
-        play('impact', 0.42, v.x, 0.34, 'breach', 0.64);
+        play('impact', 0.35, v.x, 0.34, 'breach', 0.74 * troops[v.type][3]);
         break;
       case 'block':
         play('stun', 0.19, x, 0.6, 'block', 1.21);
@@ -23643,37 +24336,66 @@ const Sound = (() => {
         const a = b.threats.at(-1);
         // Wide sweeps can reach the player even when their centre is far away.
         if (Math.abs(a.x - x) <= a.radius + 0.18) {
-          const rate = a.source?.boss ? 0.8 : a.source?.type === 2 ? 1.37 : a.source ? 1.1 : 0.94;
-          play('warning', 0.16, a.x, 0.53, 'danger', rate, 'fx', true, 0.51);
+          const boss = a.source?.boss;
+          const rate = boss ? bossRate(b.level) : a.source?.type === 2 ? 1.37 : a.source ? 1.1 : 0.94;
+          // The boss shortens its recovery time below 48% HP. A rising cue
+          // warns of that transition using the same single warning source.
+          const enraged = boss && a.source.hp < a.source.max * 0.48;
+          play('warning', 0.16, a.x, 0.53, 'danger', rate, 'fx', true, 0.51, 0, enraged ? 340 : 0);
         }
         break;
       }
       case 'land': {
-        const key = v.source?.boss ? 'quake' : v.source?.type === 2 ? 'bow' : v.source ? 'chain' : 'rock';
-        play(key, 0.17, v.x, 0.39, 'land', 1.24, 'fx', false, 0.48);
+        const boss = v.source?.boss;
+        const key = boss ? bossCue(b.level) : v.source?.type === 2 ? 'bow' : v.source ? 'chain' : 'rock';
+        play(
+          key,
+          0.17,
+          v.x,
+          0.39,
+          'land',
+          boss ? 1.18 * bossRate(b.level) : 1.24,
+          'fx',
+          false,
+          0.48,
+          0,
+          -135,
+        );
         break;
       }
       case 'coin':
         play('coin', 0.34, v.x, 0.28, 'coin', 1, 'fx', false, 0.65);
         break;
-      case 'gate': {
-        const name = v.kind === 'mul' && v.v === 100 ? 'arrows' : gates[v.kind];
-        const rate = v.kind === 'mul' ? 1.1 + Math.min(v.v, 5) * 0.075 : 1;
-        play(name, name === 'eagle' ? 0.18 : 0.34, x, 0.14, 'gate', rate, 'fx', true);
+      case 'gate':
+        pickup(v, b);
         break;
-      }
       case 'skill':
         skill(b);
         break;
       case 'ready':
         play('tick', 0.25, 0, 1, 'ready', 1.3, 'fx', true);
         break;
-      case 'boss':
-        play('horn', 0.43, 0, 1, 'boss', bossRate(b.level), 'fx', true);
-        play('roar', 0.23, 0, 1, 'roar', bossRate(b.level) * 0.94);
+      case 'boss': {
+        const rate = bossRate(b.level),
+          key = bossCue(b.level);
+        play('horn', 0.38, 0, 1, 'boss', rate, 'fx', true, 1.8);
+        play(
+          key,
+          clips[key][3] ? clips[key][3] * 1.65 : 0.23,
+          0,
+          1,
+          'roar',
+          rate,
+          'fx',
+          false,
+          1.28,
+          0.17,
+          -120,
+        );
         break;
+      }
       case 'fall':
-        play('slain', 0.34, v.x, 0, 'fall', bossRate(b.level), 'fx', true);
+        play('slain', 0.34, v.x, 0, 'fall', bossRate(b.level), 'fx', true, 1.85, 0, -90 * b.level.tier);
         break;
       case 'lost':
         play('rock', 0.44, x, 0, 'lost', 0.78, 'fx', true);
@@ -23754,6 +24476,29 @@ const Sound = (() => {
   };
   const prefersTouch = () =>
     navigator.maxTouchPoints > 0 || innerWidth < 600 || matchMedia('(pointer: coarse)').matches;
+  // Keep the thumb layout local to this screen. A cloud restore, a different
+  // account or an exported save must never change this device preference.
+  const layoutKey = 'dawn.controls.v1';
+  let leftHand = false,
+    largeButtons = false;
+  function setLayout() {
+    el.arena.classList.toggle('left-hand', leftHand);
+    el.arena.classList.toggle('large-buttons', largeButtons);
+  }
+  try {
+    const stored = window.localStorage.getItem(layoutKey);
+    leftHand = stored === 'left' || stored === 'left-large';
+    largeButtons = stored === 'right-large' || stored === 'left-large';
+  } catch {}
+  setLayout();
+  function storeLayout() {
+    setLayout();
+    try {
+      window.localStorage.setItem(layoutKey, (leftHand ? 'left' : 'right') + (largeButtons ? '-large' : ''));
+    } catch {
+      toast('Расположение кнопок сохранится до закрытия страницы.');
+    }
+  }
   let touch = prefersTouch();
   window.addEventListener('resize', () => {
     touch = prefersTouch();
@@ -26359,6 +27104,16 @@ const Sound = (() => {
           )
           .join('') +
         '</select></label>' +
+        '<label class="quality">Умение героя<select id="handControls">' +
+        '<option value="right">Справа</option><option value="left"' +
+        (leftHand ? ' selected' : '') +
+        '>Слева</option></select></label>' +
+        btn(
+          'sizeControls',
+          'Крупные кнопки боя<i></i>',
+          'setting',
+          'role="switch" aria-checked="' + largeButtons + '"',
+        ) +
         list +
         '</div>' +
         (paused
@@ -26405,7 +27160,11 @@ const Sound = (() => {
         Sound.play({ fx: 'bow', menu: 'open', ambient: 'march' }[key], 0.36, 0, 0.2, 'test', 1, key, true);
     } else if (e.target.id === 'effectTier') {
       previewTier = e.target.value === '' ? null : Number(e.target.value);
-      Sound.ui('toggle');
+      Sound.ui('tier', e.target.selectedIndex);
+    } else if (e.target.id === 'handControls') {
+      leftHand = e.target.value === 'left';
+      storeLayout();
+      Sound.ui('hand', Number(leftHand));
     } else if (e.target.id === 'regionJump') {
       jumpToChapter(Number(e.target.value));
     } else if (e.target.id === 'quality') {
@@ -26526,7 +27285,9 @@ const Sound = (() => {
       '<div class="guidetext lessons">' +
         controls +
         '<p>Отряд стреляет сам. Стойте напротив цели, чтобы нанести больше урона. Пропущенные орки отнимают здоровье.</p>' +
-        '<p><strong>Выйдите из красной полосы</strong> до удара. Чтобы применить умение, нажмите на значок героя справа внизу.</p>' +
+        '<p><strong>Выйдите из красной полосы</strong> до удара. Чтобы применить умение, нажмите на значок героя ' +
+        (leftHand ? 'слева' : 'справа') +
+        ' внизу. В настройках можно поменять сторону и увеличить кнопки боя на этом устройстве.</p>' +
         section(
           'С чего начать',
           '<p><strong>Выбирайте ворота.</strong> Встаньте слева или справа до того, как ворота дойдут до отряда. Золотой указатель отмечает выбор. Попадания повышают бонус лучников и уменьшают штраф красных ворот. Множитель действует на лучников. В каждой десятой битве последние ворота дают выбор между умножением числа лучников в 100 раз с градом стрел и щитом на 12 секунд.</p>' +
@@ -27114,7 +27875,9 @@ const Sound = (() => {
       else if (b.time < 7.8)
         hint = touch ? 'Ведите отряд пальцем влево и вправо' : 'Ведите отряд мышью, пальцем или стрелками';
       else if (b.time < 12 && b.skill <= 0)
-        hint = touch ? 'Нажмите на умение героя справа' : 'Умение героя · Пробел или кнопка справа';
+        hint =
+          (touch ? 'Нажмите на умение героя ' : 'Умение героя · Пробел или кнопка ') +
+          (leftHand ? 'слева' : 'справа');
       if (b.threats.length) hint = 'Выйдите из красной зоны!';
     }
     if (
@@ -27993,6 +28756,7 @@ const Sound = (() => {
         !available(screen === 'heroes', screen === 'heroes' ? heroes[id][2] : weapons[id][1])
         ? 'locked'
         : act,
+      id,
     );
     switch (act) {
       case 'banners':
@@ -28267,6 +29031,11 @@ const Sound = (() => {
           };
         settings();
         syncMusic();
+        break;
+      case 'sizeControls':
+        largeButtons = !largeButtons;
+        node.setAttribute('aria-checked', String(largeButtons));
+        storeLayout();
         break;
       case 'toggle': {
         const key = node.dataset.key;
