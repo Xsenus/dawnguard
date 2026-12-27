@@ -429,3 +429,25 @@ test('each regional boss has a distinct entrance, attack and an enrage warning',
   assert.notDeepEqual(warning(), normal);
   assert.equal(active.size, 1);
 });
+test('menu controls pan to the selected hand, reflect rank and distinguish map targets', async () => {
+  const { sound, play, active, save, sources } = await mixer('menu');
+  for (const action of ['cast', 'wall', 'dawn', 'air', 'tide', 'audition']) sound.ui(action);
+  assert.equal(sources.length, 0);
+  const cue = (action, i) => String(play(() => sound.ui(action, i), action));
+  cue('hand', 0);
+  assert.ok(sources.at(-1).pan > 0);
+  cue('hand', 1);
+  assert.ok(sources.at(-1).pan < 0);
+  const distinct = (action, ids) => assert.equal(new Set(ids.map((id) => cue(action, id))).size, ids.length);
+  distinct('tier', [0, 1, 2, 3, 4]);
+  distinct('pickLevel', [1, 10, 100]);
+  distinct('buy', [0, 1, 2, 3, 4]);
+  distinct('inspectRune', [0, 1, 2, 3, 4, 5, 6]);
+  distinct('inspectHeart', [0, 1, 2, 3, 4]);
+  const first = cue('buy', 0);
+  save.levels[0] = 77;
+  assert.notEqual(cue('buy', 0), first);
+  sound.update({ ...save, volumes: { ...save.volumes, menu: 0 } }, 'menu');
+  sound.ui('tier', 4);
+  assert.equal(active.size, 0);
+});

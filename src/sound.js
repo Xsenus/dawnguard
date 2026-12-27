@@ -545,6 +545,17 @@ const Sound = (() => {
     banners: 'equip',
     account: 'open',
     inspect: 'tick',
+    train: 'equip',
+    returnKit: 'close',
+    kitBack: 'close',
+    kitFilter: 'tick',
+    inspectSeal: 'forge',
+    inspectBanner: 'equip',
+    setBanner: 'pick',
+    tier: 'halo',
+    hand: 'equip',
+    board: 'open',
+    sync: 'open',
     heart: 'halo',
     engraving: 'forge',
     rune: 'stun',
@@ -575,30 +586,60 @@ const Sound = (() => {
     seals: 1.37,
     hearts: 1.32,
     inspect: 1.24,
+    train: 1.38,
+    returnKit: 0.79,
+    kitBack: 1.57,
+    board: 0.96,
+    sync: 1.4,
     pause: 0.71,
     resume: 1.29,
     toggle: 0.77,
     rune: 1.6,
   };
-  function ui(act) {
-    if (act === 'cast' || act === 'sound' || act === 'audition') return;
+  const upgrades = ['stun', 'bow', 'arrows', 'forge', 'halo'];
+  const battleActions = new Set(['cast', 'wall', 'dawn', 'air', 'tide', 'sound', 'audition']);
+  function ui(act, id) {
+    // Successful combat commands have their own cues. A generic tap would
+    // double every spell and would sound even on a missed command.
+    if (battleActions.has(act)) return;
     if (situation === 'menu') {
       pending++;
       stopPreview();
       recent.delete('test');
     }
-    const key = uiMap[act] || 'tick';
-    play(
-      key,
-      key === 'tick' || key === 'open' ? 0.46 : 0.34,
-      0,
-      0.045,
-      'ui',
-      uiRates[act] || 1,
-      'menu',
-      true,
-      0.68,
-    );
+    const index = Number.isInteger(id) && id >= 0 ? id : 0;
+    let key = uiMap[act] || 'tick',
+      rate = uiRates[act] || 1,
+      pan = 0,
+      bend = 0,
+      length = 0.56;
+    if (act === 'hand') {
+      pan = index === 1 ? -0.78 : 0.78;
+      rate = index === 1 ? 0.89 : 1.12;
+      length = 0.24;
+    } else if (act === 'tier') {
+      rate = index ? 1.29 - index * 0.13 : 1.46;
+      bend = index * 50;
+      length = 0.36;
+    } else if (act === 'pickLevel' || act === 'pickRecord') {
+      // The map marks commanders and regional bosses at tens and hundreds.
+      key = !index || index % 10 ? 'tick' : index % 100 ? 'equip' : 'horn';
+      rate = key === 'horn' ? 1.3 : 1.09;
+      length = 0.39;
+    } else if (act === 'buy') {
+      key = upgrades[index] || 'forge';
+      rate = 1.08 + (0.26 * (settings.levels[index] || 0)) / (World.upgrades[index]?.[3] || 1);
+      bend = 95;
+    } else if (act === 'inspectHeart' || act === 'heart' || act === 'inspectRune' || act === 'rune') {
+      key = (act === 'heart' || act === 'inspectHeart' ? hearts : runes)[index] || 'close';
+      rate = act === 'heart' || act === 'rune' ? 1.27 : 1;
+      length = 0.37;
+    } else if (act === 'inspect' || act === 'kitFilter' || act === 'inspectBanner' || act === 'inspectSeal') {
+      rate *= 0.9 + (index % 5) * 0.08;
+      length = 0.21;
+    }
+    const gain = key === 'tick' || key === 'open' ? 0.46 : key === 'horn' || key === 'flame' ? 0.2 : 0.34;
+    play(key, gain, pan, 0.045, 'ui', rate, 'menu', true, length, 0, bend);
   }
   // Short, material-specific contact distinct from the sustained launch sound.
   // Pitch follows the original projectile even if a gate has changed the weapon.
