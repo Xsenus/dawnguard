@@ -43,6 +43,10 @@ async function main() {
           ['boss', 96, 104],
           ['army', 0, 0],
           ['boss', 3, 4],
+          ['army', 41, 49],
+          ['boss', 34, 34],
+          ['army', 37, 33],
+          ['boss', 43, 29],
         ]) {
           const ctx = new OfflineAudioContext(2, rate * seconds, rate);
           const resume = ctx.resume.bind(ctx);
@@ -102,6 +106,9 @@ async function main() {
           const events = {};
           b.emit = (name, value) => {
             events[name] = (events[name] || 0) + 1;
+            if (name === 'impact' && value.bonus > 1) events.weak = (events.weak || 0) + 1;
+            if (name === 'ally' && (value === 'foxfire' || value === 'bounce'))
+              events.flank = (events.flank || 0) + 1;
             sound.battle(name, value, b);
           };
           const pauses = Array.from({ length: fps * seconds }, (_, i) => ctx.suspend(i / fps));
@@ -176,6 +183,8 @@ async function main() {
     for (const r of results) {
       console.log(r.mode, r.hero, r.weapon, {
         impacts: r.events.impact,
+        weak: r.events.weak || 0,
+        flank: r.events.flank || 0,
         total: r.total,
         maxVoices: r.maxVoices,
         commandVoices: r.commandVoices,
@@ -195,6 +204,8 @@ async function main() {
           r.commandVoices >= 4,
         'coverage',
       );
+      if (r.weapon === 33 || r.weapon === 49) assert.ok(r.events.flank > 0, 'side attacks');
+      if (r.weapon === 29 || r.weapon === 34) assert.ok(r.events.weak > 0, 'vulnerable boss');
       assert.ok(r.maxVoices >= 6 && r.maxVoices <= 22, 'active FX');
       assert.ok(
         r.burstPeak > 0.12 && r.rms > 0.01 && r.side > 0.001 && r.peak < 0.98 && r.clipped === 0,
