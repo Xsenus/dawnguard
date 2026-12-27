@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="application-version" content="1.32.5">
+  <meta name="application-version" content="1.32.6">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#071619">
   <meta name="description" content="Стражи Рассвета — фэнтезийная игра о защите ста двадцати шести земель. Выбирайте ворота, призывайте союзников и пройдите 12 600 битв.">
@@ -3752,7 +3752,7 @@ body.low #modal {
 }
 /* Separate rows for temporary actions and permanent spells. The labels under
    the rings need space too, including when a hero has a long skill name. */
-@media (max-width: 940px), (pointer: coarse) {
+@media (max-width: 940px), (pointer: coarse), (max-height: 550px) {
   #arena {
     --hud-top: max(12px, var(--safe-top));
     --hud-edge: max(12px, var(--safe-side));
@@ -4322,6 +4322,223 @@ body.low #modal {
   }
   #paper .filter-kit button {
     font-size: max(.8125rem, 13px);
+  }
+}
+
+/* Keep the campaign controls next to the selected part of a 100-battle map.
+   Use the panel width after insets and leave space for five-digit levels. */
+@media (max-width: 940px), (pointer: coarse),
+  (max-height: 550px) and (min-width: 460px) and (orientation: landscape) {
+  #paper[data-screen='map'] {
+    container: campaign / inline-size;
+    padding-bottom: 12px;
+  }
+  #paper .mapgrid {
+    position: relative;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    max-height: clamp(110px, 42vh, 500px);
+    max-height: clamp(110px, 100dvh - var(--safe-top) - var(--safe-bottom) - 388px, 500px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 5px 3px;
+    scroll-padding: 5px;
+    border-block: 1px solid #aa925459;
+    background: #05131b55;
+    gap: 4px;
+  }
+  #paper .mapgrid button {
+    font-size: max(.875rem, 14px);
+    white-space: nowrap;
+    line-height: 1.2;
+  }
+  #paper .mapgrid button small {
+    font-size: max(.75rem, 12px);
+    letter-spacing: 0;
+  }
+  #paper .maphead {
+    margin-bottom: 0;
+  }
+  #paper .maphead + p,
+  #paper .mapgrid + p,
+  #paper .maphead .hint {
+    text-wrap: pretty;
+    font-size: max(.875rem, 14px);
+    line-height: 1.36;
+    margin: 8px 0;
+  }
+  #paper[data-screen='map'] .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 8px;
+  }
+  #paper[data-screen='map'] .actions button {
+    min-width: 0;
+    font-size: max(.875rem, 14px);
+    padding: 5px;
+    text-wrap: balance;
+  }
+}
+@container campaign (width < 16.25rem) {
+  #paper .mapgrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container campaign (width < 13rem) {
+  #paper .mapgrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container campaign (width >= 32.5rem) {
+  #paper .mapgrid {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+}
+@media (max-height: 550px) and (min-width: 460px) and (orientation: landscape) {
+  #paper[data-screen='map'] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
+    align-items: start;
+  }
+  /* The desktop divider otherwise occupies the first cell on the right
+     and pushes the action buttons underneath the sticky map. */
+  #paper[data-screen='map'] > .rule {
+    display: none;
+  }
+  #paper[data-screen='map'] :is(.close, #modalTitle) {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  #paper[data-screen='map'] .close {
+    position: sticky;
+    top: 3px;
+    right: auto;
+    justify-self: end;
+    margin: 0;
+  }
+  #paper .mapgrid {
+    /* Keep multiples of five aligned on the right where they fit. */
+    grid-area: 2 / 1 / 6;
+    grid-template-columns: repeat(auto-fit, minmax(max(44px, 2.92rem, 17%), 1fr));
+    margin-top: 12px;
+    max-height: max(105px, 100dvh - max(10px, var(--safe-top)) - max(10px, var(--safe-bottom)) - 86px);
+    position: sticky;
+    top: 72px;
+  }
+  #paper[data-screen='map'] .maphead {
+    margin-top: 12px;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
+  #paper .maphead > div {
+    display: contents;
+  }
+  #paper .maphead select {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  #paper .maphead + p {
+    margin-bottom: 0;
+  }
+}
+
+/* Price, ownership and the free unlock threshold should remain readable
+   together, even when text is enlarged independently of the viewport. */
+@media (max-width: 940px), (pointer: coarse) {
+  #paper[data-screen='shop'] {
+    container: shop / inline-size;
+  }
+  #paper[data-screen='shop'] :is(.hint, .ad-control, .ad-control button, .offers .action),
+  #paper :is(.bundle, .offer) p {
+    font-size: max(.875rem, 14px);
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+  #paper :is(.ad-control, .earning, .bundle) small {
+    font-size: max(.8125rem, 13px);
+    line-height: 1.4;
+  }
+  #paper .ad-control button {
+    margin-inline: 0;
+  }
+  #paper .offers h3 {
+    font-size: max(1.25rem, 20px);
+    line-height: 1.14;
+    text-wrap: balance;
+  }
+  #paper .bundle .action {
+    white-space: normal;
+    min-width: 0;
+    flex-shrink: 0;
+    max-width: 100%;
+  }
+}
+@container shop (width < 41rem) {
+  #paper .offers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container shop (width < 26rem) {
+  #paper .offers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #paper .earning {
+    flex-wrap: wrap;
+  }
+  #paper .earning small {
+    white-space: normal;
+  }
+  #paper .offer .action {
+    min-width: 0;
+    margin-top: 2px;
+  }
+}
+@container shop (width < 19rem) {
+  #paper .offer,
+  #paper .bundle {
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 5px 9px;
+  }
+  #paper .offers :is(.sprite, .face, .pennant, .heart-icon) {
+    max-width: 100%;
+    grid-row: 1;
+    align-self: center;
+    margin-block: 0;
+  }
+  #paper .offers :is(.offer > p, .earning, .actions, article > .action, .bundle p, .bundle small) {
+    grid-column: 1 / -1;
+  }
+  #paper .bundle > div {
+    display: contents;
+  }
+}
+
+#paper .ad-rules {
+  max-width: 62ch;
+  margin: 4px auto;
+  border-block: 1px solid #aa925459;
+}
+#paper .ad-rules summary {
+  min-height: 44px;
+  padding: 11px 4px;
+  color: #ffe4a0;
+  font-size: max(.875rem, 14px);
+  line-height: 1.4;
+  text-wrap: balance;
+  cursor: pointer;
+}
+#paper .ad-rules[open] summary {
+  color: #9ff5db;
+}
+#paper .ad-rules small {
+  margin: 0 5px 12px;
+  text-align: left;
+  color: #d7e5df;
+  font-size: max(.875rem, 14px);
+  line-height: 1.48;
+}
+@media (max-width: 610px) {
+  #paper .offers {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>
@@ -11175,7 +11392,9 @@ const Battle = (({
       shot.life = shot.max = duration;
       u.incoming = (u.incoming || 0) + d;
       this.shots.push(shot);
-      if (origin !== 'hero' && origin !== 'sky') this.emit('ally', origin);
+      if (origin === 'sky') {
+        if (kind === 'foxfire' || kind === 'bounce') this.emit('ally', kind);
+      } else if (origin !== 'hero') this.emit('ally', origin);
     }
     foxFire(side, strength) {
       const u = this.choose(side * 0.71);
@@ -11523,46 +11742,48 @@ const Battle = (({
         u = this.choose();
         if (!u) return;
       }
-      const k = p.kind,
-        d =
-          p.d *
-          ((k === 'hoarfrost' && u.freeze > 0) || (k === 'umbra' && u.hp < u.max * 0.5)
-            ? 3
-            : (k === 'asp' || k === 'cinder') && u.dot > 0
+      // Resolve the target multiplier before this hit consumes a crystal
+      // or applies frost. Rendering and sound share this exact result.
+      const k = p.kind;
+      const weakness =
+        (k === 'hoarfrost' && u.freeze > 0) || (k === 'umbra' && u.hp < u.max * 0.5)
+          ? 3
+          : (k === 'asp' || k === 'cinder') && u.dot > 0
+            ? 2
+            : k === 'reef' && u.frost > 0
               ? 2
-              : k === 'reef' && u.frost > 0
-                ? 2
-                : k === 'iceaxe' && u.frost > 0
-                  ? 3
-                  : k === 'kitsune' && u.dot > 0
+              : k === 'iceaxe' && u.frost > 0
+                ? 3
+                : k === 'kitsune' && u.dot > 0
+                  ? 2
+                  : k === 'chrono' && u.freeze > 0
                     ? 2
-                    : k === 'chrono' && u.freeze > 0
-                      ? 2
-                      : k === 'magma' && u.dot > 0
-                        ? 3
-                        : k === 'brine' && u.frost > 0
-                          ? 2
-                          : k === 'raven' && u.hp < u.max * 0.5
+                    : k === 'magma' && u.dot > 0
+                      ? 3
+                      : k === 'brine' && u.frost > 0
+                        ? 2
+                        : k === 'raven' && u.hp < u.max * 0.5
+                          ? 3
+                          : k === 'ember' && u.type === 1
                             ? 3
-                            : k === 'ember' && u.type === 1
-                              ? 3
-                              : k === 'luna' && u.frost > 0
+                            : k === 'luna' && u.frost > 0
+                              ? 2
+                              : k === 'anchor' && u.type === 1
                                 ? 2
-                                : k === 'anchor' && u.type === 1
-                                  ? 2
-                                  : k === 'wing' && (u.type === 2 || u.type === 3)
+                                : k === 'wing' && (u.type === 2 || u.type === 3)
+                                  ? 3
+                                  : k === 'prism' && u.crystal
                                     ? 3
-                                    : k === 'prism' && u.crystal
+                                    : k === 'glacier' && u.frost > 0
                                       ? 3
-                                      : k === 'glacier' && u.frost > 0
-                                        ? 3
-                                        : k === 'fan' && u.dot > 0
-                                          ? 2
-                                          : k === 'reaper' && u.hp <= u.max * 0.35
-                                            ? 4
-                                            : k === 'cleaver' && u.hp <= u.max * 0.5
-                                              ? 3
-                                              : 1);
+                                      : k === 'fan' && u.dot > 0
+                                        ? 2
+                                        : k === 'reaper' && u.hp <= u.max * 0.35
+                                          ? 4
+                                          : k === 'cleaver' && u.hp <= u.max * 0.5
+                                            ? 3
+                                            : 1;
+      const d = p.d * weakness;
       if (k === 'foxfire' || k === 'iceaxe' || p.toll) this.solsticeHit(u, p, d);
       if (k === 'shamshir' || p.whirl) this.celestialHit(u, p, d);
       if (p.flood && !u.boss) {
@@ -11617,19 +11838,10 @@ const Battle = (({
       if (p.blossom || p.crush || k === 'dragonfire') this.dragonHit(u, p, d);
       if (k === 'nova') u.marks = ((u.marks || 0) + 1) % 3;
       if (k === 'madrepore' && !u.boss) u.x *= 0.8;
-      this.damage(
-        u,
-        d *
-          (k === 'madrepore' && abs(u.x) <= 0.3
-            ? 2
-            : k === 'fang' && u.hp < u.max * 0.4
-              ? 2
-              : k === 'nova' && !u.marks
-                ? 2.5
-                : 1),
-        k,
-      );
-      if (this.emit !== silent) this.emit('impact', { u, p });
+      const finishing = (k === 'madrepore' && abs(u.x) <= 0.3) || (k === 'fang' && u.hp < u.max * 0.4)
+        ? 2 : k === 'nova' && !u.marks ? 2.5 : 1;
+      this.damage(u, d * finishing, k);
+      if (this.emit !== silent) this.emit('impact', { u, p, bonus: weakness * finishing });
       if (k === 'venom' || k === 'flame' || k === 'sun') {
         u.dot += d * 0.42;
         u.burn = 2.15;
@@ -16570,6 +16782,52 @@ const Paint = (() => {
     }
     return art;
   }
+  // Prism and nova can both mark one enemy, including after a weapon gate.
+  // Read the combat state, so restoring a replay never needs a visual timer.
+  const markArt = [];
+  function targetMark(u, x, y, s, time, pixels) {
+    const n = (u.crystal ? 3 : 0) + (u.marks || 0);
+    let art = markArt[n];
+    if (!art) {
+      art = markArt[n] = document.createElement('canvas');
+      art.width = art.height = 72;
+      const q = art.getContext('2d');
+      q.translate(36, 36);
+      q.lineJoin = 'round';
+      if (u.crystal) {
+        q.drawImage(haloTexture('#ac57ff'), -36, -36, 72, 72);
+        const jewel = new Path2D('M0 -26 L18 -4 L0 21 L-18 -4Z');
+        q.strokeStyle = '#2c1445';
+        q.lineWidth = 12;
+        q.stroke(jewel);
+        q.fillStyle = '#9b35d7';
+        q.fill(jewel);
+        q.strokeStyle = '#ffdfff';
+        q.lineWidth = 4;
+        q.stroke(jewel);
+        q.fillStyle = '#fff6ff';
+        q.fill(new Path2D('M0 -20 L-13 -4 L0 12Z'));
+        q.fillStyle = '#5afaff';
+        q.fill(new Path2D('M1 -20 L12 -4 L1 -7Z'));
+      }
+      for (let i = 0; i < u.marks; i++) {
+        q.save();
+        q.translate((i - (u.marks - 1) / 2) * 25, u.crystal ? 22 : 0);
+        const star = new Path2D('M0 -14 L4 -4 L12 0 L4 4 L0 14 L-4 4 L-12 0 L-4 -4Z');
+        q.lineWidth = 8;
+        q.strokeStyle = '#41171c';
+        q.stroke(star);
+        q.fillStyle = '#ffdb59';
+        q.fill(star);
+        q.restore();
+      }
+    }
+    const edge = Math.min(34, Math.max(15, s * 0.53));
+    const dx = x + s * (u.boss ? 0.32 : 0.39) - edge / 2;
+    const dy = y - s * (u.boss ? 0.87 : 0.85) - edge / 2 + (time ? 1.6 * Math.sin(time * 6) : 0);
+    const k = pixels ? ratio : 1;
+    c.drawImage(art, dx * k, dy * k, edge * k, edge * k);
+  }
   function enemy(u, b, still, pixels = false) {
     const big = u.boss,
       l = b.level;
@@ -16598,6 +16856,7 @@ const Paint = (() => {
       soldier('horde', idx, sx, foot, s, aura | flash, pixels);
       if (!pixels && b.units.length <= (economy ? 10 : 24) && u.freeze <= 0) windup(u, b, idx, sx, foot, s, still);
       if (u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s, pixels);
+      if (u.crystal || u.marks) targetMark(u, x, y, s, still ? 0 : b.time, pixels);
       return;
     }
     if (big) {
@@ -16631,6 +16890,7 @@ const Paint = (() => {
         tile(sheet, idx, 0, 0, s * (1 + pull * 0.07));
         c.restore();
       }
+      if (u.crystal || u.marks) targetMark(u, x, y, s, still ? 0 : b.time, false);
       if (!still && u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * 2.4);
       return;
     }
@@ -16643,6 +16903,7 @@ const Paint = (() => {
     if (b.units.length <= (economy ? 10 : 24) && u.freeze <= 0) windup(u, b, idx, sx, foot, s, still);
     if (!still && u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * 9);
     if (u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
+    if (u.crystal || u.marks) targetMark(u, x, y, s, still ? 0 : b.time, false);
   }
   // Draw directly on the pixel grid in depth order. Preserve the final pixel
   // of health. The rim becomes taller at 25%, even without colour.
@@ -16922,6 +17183,183 @@ const Paint = (() => {
     c.drawImage(muzzle.stamp, x - r, y - 0.92 * r, 2 * r, (9 / 7) * r);
     c.globalAlpha = 1;
   }
+  // Each protection has its own silhouette. Bake the translucent shell,
+  // gemstones and solar rays once instead of rebuilding them on every tick.
+  const heroBarriers = [];
+  function barrierArt(sun, tier) {
+    const id = (sun ? 4 : 0) + tier;
+    if (heroBarriers[id]) return heroBarriers[id];
+    const art = document.createElement('canvas');
+    art.width = 288;
+    art.height = sun ? 152 : 288;
+    const q = art.getContext('2d');
+    q.translate(144, 144);
+    const tint = sun ? '#ffb33a' : '#52dcff';
+    const rim = sun ? '#fff3ae' : '#b0faff';
+    const grad = q.createRadialGradient(0, 0, 0, 0, 0, 116);
+    grad.addColorStop(0, tint + '06');
+    grad.addColorStop(0.73, tint + '24');
+    grad.addColorStop(0.94, tint + '74');
+    grad.addColorStop(1, tint + '27');
+    q.beginPath();
+    q.arc(0, 0, 116, Math.PI, sun ? 2 * Math.PI : 3 * Math.PI);
+    q.fillStyle = grad;
+    q.fill();
+    q.lineWidth = 3.5;
+    q.strokeStyle = rim;
+    q.stroke();
+    q.lineWidth = 2.4;
+    q.strokeStyle = tint;
+    for (let i = 0; i < (sun ? 8 : 16); i++) {
+      q.beginPath();
+      q.arc(0, 0, 108, Math.PI + 0.02, Math.PI + Math.PI / 8 - 0.02);
+      q.stroke();
+      q.rotate(Math.PI / 8);
+    }
+    const gem = new Path2D(sun ? 'M0 -141 L6 -117 L0 -104 L-6 -117Z' : 'M0 -126 L7 -116 L0 -101 L-7 -116Z');
+    for (let side = 0; side < 2; side++) {
+      q.save();
+      q.scale(side ? -1 : 1, sun ? -1 : 1);
+      q.rotate(1.55);
+      const n = (sun ? 3 : 1) + tier;
+      for (let i = 0; i < n; i++) {
+        q.fillStyle = i % 2 ? tint : '#fffcec';
+        q.fill(gem);
+        q.stroke(gem);
+        q.rotate(-1.22 / n);
+      }
+      q.restore();
+    }
+    return (heroBarriers[id] = art);
+  }
+  let reaction = '', struckAt = -10, force = 0;
+  function barrier(b, x, sy, s, time, tier, brace) {
+    const sun = b.dome > 0;
+    const power = brace * brace;
+    const r = s * (sun ? 1.47 : 1) * (1.24 + 0.013 * Math.sin(time * 4) + 0.12 * power);
+    const w = sun ? r : r * 0.85;
+    const y = sun ? sy : sy - s * 0.47;
+    const h = sun ? r * (152 / 144) : r * 2;
+    const art = barrierArt(sun, tier);
+    c.drawImage(art, x - w, y - r, 2 * w, h);
+    // A block pushes a second front through the attacking lane.
+    if (brace > 0) {
+      const k = 1.32 - 0.32 * brace;
+      c.globalAlpha = brace;
+      c.drawImage(art, x - w * k, y - r * k, 2 * w * k, h * k);
+      c.globalAlpha = 1;
+    }
+  }
+  // The old orbit drew every fourth plate exactly over the first. Keep
+  // a single count on the open flank, with separate stacked amber edges.
+  const plating = [];
+  function armour(b, x, y, width, s, crack) {
+    const count = b.plates;
+    const layers = Math.min(3, count);
+    let art = plating[layers];
+    if (!art) {
+      art = plating[layers] = document.createElement('canvas');
+      art.width = 96;
+      art.height = 112;
+      const q = art.getContext('2d');
+      q.translate(48, 46);
+      q.drawImage(haloTexture('#ffae27'), -48, -46, 96, 110);
+      const cell = new Path2D('M0 -38 L36 -18 L36 18 L0 38 L-36 18 L-36 -18Z');
+      q.lineWidth = 4;
+      for (let i = layers - 1; i >= 0; i--) {
+        q.save();
+        q.translate(0, i * 9);
+        q.fillStyle = i ? '#963a12' : '#321a10';
+        q.strokeStyle = i ? '#f49a2d' : '#ffdc6b';
+        q.fill(cell);
+        q.stroke(cell);
+        q.restore();
+      }
+      q.fillStyle = '#fff6c4';
+      q.fill(new Path2D('M-29 -17 L0 -33 L29 -17 L0 -25Z'));
+    }
+    const d = Math.max(26, s * 0.65);
+    const w = d * (1 + crack * 0.17);
+    const gap = width / 2 + 0.48 * d;
+    const px = x - gap < 0.6 * d ? x + gap : x - gap;
+    c.drawImage(art, px - 0.5 * w, y - w * 46 / 96, w, w * 112 / 96);
+    caption(count, px, y + 0.015 * w, Math.max(13, s * 0.29), 0.68 * w);
+  }
+  // Match a shoulder ornament to the actual skill. Each column in a row
+  // belongs to one hero in an expansion. Pick shape and pose together.
+  // Feathers, shields, ice, fire, waves, bolts, stars, leaves, gears and blades.
+  const spellStyles = [
+    'wSif', 'tbss', 'pwgi', 'gbfS', 'ftls', 'bips', 'twsb', 'pgfs',
+    'tSsp', 'gwgs', 'sfit', 'tlls', 'pgbf', 'ipgs', 'tfpb', 'wgsl',
+    'wifs', 'tgps', 'pgpi', 'wgib', 'ptlw', 'wpsg', 'Silw', 'pgps',
+    'tlwb', 'lgsl', 'gpsw', 'ppip', 'ppsl', 'ftbs',
+  ];
+  const skillGlyphs = {
+    w: 'M3 19 Q24 4 54 -44 Q51 -18 38 -7 L47 -12 Q35 5 23 7 L31 6 Q18 18 3 19Z',
+    S: 'M4 -16 L23 -34 L43 -21 Q44 12 23 25 Q8 21 4 -16Z M14 -10 L22 9 L34 -17 L22 -6Z',
+    i: 'M4 20 L34 -54 L40 -20 L23 14Z M27 21 L48 -16 L43 11Z',
+    f: 'M6 23 Q-5 -3 32 -42 Q16 -12 32 -9 L49 -27 Q47 13 28 24 L28 5 L17 23Z',
+    t: 'M4 12 Q14 -52 47 -26 Q26 -27 29 -6 Q34 8 48 -12 Q35 33 4 12Z',
+    b: 'M3 20 L22 -8 L14 -9 L44 -47 L34 -19 L45 -19 L18 22Z',
+    s: 'M7 0 L23 -7 L30 -34 L37 -7 L53 0 L37 6 L30 27 L23 6Z',
+    p: 'M4 21 Q0 -26 49 -38 Q45 14 14 16 L34 -17Z',
+    g: 'M5 -12 L15 -14 L13 -25 L26 -28 L30 -19 L40 -24 L47 -12 L40 -5 L49 0 L47 13 L34 14 L30 23 L17 20 L15 12 L5 10Z M16 -1 A10 10 0 1 0 36 -1 A10 10 0 1 0 16 -1Z',
+    l: 'M4 28 Q33 -2 39 -44 Q57 -11 4 28Z',
+  };
+  let lastMantle;
+  function castMantle(style, ink, tier) {
+    if (lastMantle?.style === style && lastMantle.colour === ink && lastMantle.tier === tier) return lastMantle.art;
+    const art = document.createElement('canvas');
+    art.width = art.height = 144;
+    const q = art.getContext('2d');
+    q.translate(9, 87);
+    q.drawImage(haloTexture(ink), -12, -84, 146, 141);
+    const glyph = new Path2D(skillGlyphs[style]);
+    const metal = q.createLinearGradient(0, -68, 0, 29);
+    metal.addColorStop(0, '#fffde3');
+    metal.addColorStop(0.38, ink);
+    metal.addColorStop(0.58, '#fffde6');
+    metal.addColorStop(1, '#21143b');
+    q.fillStyle = metal;
+    q.lineJoin = 'round';
+    for (let i = tier; i >= 0; i--) {
+      q.save();
+      q.translate(i * 19, i * 5);
+      q.rotate(-0.15 + 0.19 * i);
+      q.scale(1.28 - 0.18 * i, 1.28 - 0.18 * i);
+      q.globalAlpha = 1 - 0.14 * i;
+      q.fill(glyph, 'evenodd');
+      q.lineWidth = 3.6;
+      q.strokeStyle = '#1c183e9c';
+      q.stroke(glyph);
+      q.lineWidth = 1.7;
+      q.strokeStyle = ink;
+      q.stroke(glyph);
+      q.restore();
+    }
+    lastMantle = { art, style, colour: ink, tier };
+    return art;
+  }
+  function flourish(x, y, s, style, ink, tier, t) {
+    const art = castMantle(style, ink, tier);
+    const beat = Math.sin(t * Math.PI);
+    const w = s * (0.65 + beat * 0.36 + 0.05 * tier);
+    const flap = style === 'w' || style === 'p';
+    const thrust = style === 'l' || style === 'b';
+    const angle = flap ? Math.cos(t * 7) * 0.5 : thrust ? (0.5 - t) * 1.4 : 0.17 - beat * 0.31;
+    c.save();
+    c.globalAlpha = Math.min(1, 4 * beat);
+    c.translate(x, y - s * (0.48 + 0.37 * beat));
+    for (let i = 0; i < 2; i++) {
+      c.scale(-1, 1);
+      c.save();
+      c.translate(s * (0.2 + t * 0.37), 0);
+      c.rotate(angle);
+      c.drawImage(art, -w * 0.07, -w * 0.60, w, w);
+      c.restore();
+    }
+    c.restore();
+  }
   function friends(b, tier) {
     const y = squadDepth,
       x = screenX(b.x, y),
@@ -16941,6 +17379,8 @@ const Paint = (() => {
     oval(x, sy, s * 0.51, s * 0.15, ink, true);
     const sz = Math.min(unit * 0.85, step * 1.57);
     const time = reduced.matches ? 0 : b.time;
+    const speed = World.weapons[firedWeapon][3];
+    const recoil = reduced.matches ? 0 : Math.max(0, 1 - (b.time + aftermathTime - fireTime) * (3.4 + speed));
     drawRanks(amount, cols, step, sz, base, sy, time);
     if (b.mage || b.guard || b.dwarf) drawEscorts(b, x, sy, s, time, tier);
     if (b.counter > 0) {
@@ -16964,10 +17404,14 @@ const Paint = (() => {
           if (salvo > 0) light(px - side * 0.26 * s, sy - s * 0.73, s * (0.32 + kick), '#ffb04e', salvo);
         } else {
           c.save();
-          c.globalAlpha = 0.5;
-          c.globalCompositeOperation = 'lighter';
-          const id = b.hero;
-          tile(heroSheet(id), heroCell(id), px, sy - s * 0.1, s * 0.92);
+          // The mirror sends an ice shot with each volley. Face the
+          // twins in opposite directions and let them rise on release.
+          const lift = recoil * (0.12 + tier * 0.03);
+          c.translate(px, sy - s * (0.1 + lift));
+          c.scale(side, 1);
+          c.globalAlpha = 0.67 + 0.32 * recoil;
+          tile(heroSheet(b.hero), heroCell(b.hero), 0, 0, s * 0.92);
+          light(0, -s * 0.54, s * (0.48 + lift), '#8cdcff', 0.39 + recoil * 0.39);
           c.restore();
         }
       }
@@ -16985,29 +17429,6 @@ const Paint = (() => {
           0.88,
         );
       }
-    }
-    if (b.dome > 0) {
-      const r = s * 1.47;
-      c.save();
-      c.lineWidth = 1.5;
-      const grad = c.createRadialGradient(x, sy, 0, x, sy, r);
-      grad.addColorStop(0, '#ffb14200');
-      grad.addColorStop(0.9, '#ffcd522b');
-      grad.addColorStop(1, '#ffeb9280');
-      c.beginPath();
-      c.arc(x, sy, r, Math.PI, 2 * Math.PI);
-      c.fillStyle = grad;
-      c.fill();
-      c.strokeStyle = '#ffec97';
-      c.stroke();
-      for (let i = 0; i < 9; i++) {
-        const a = Math.PI + (i * Math.PI) / 8;
-        const dx = Math.cos(a),
-          dy = Math.sin(a);
-        line(x + r * dx, sy + r * dy, x + 1.12 * r * dx, sy + 1.12 * r * dy, '#fff2c7', 2);
-        light(x + r * dx, sy + r * dy, r * 0.22, '#ffba43', 0.65);
-      }
-      c.restore();
     }
     if (b.fox || b.focus > 0 || b.eclipse > 0) {
       const col = b.eclipse > 0 ? '#fa38c0' : b.focus > 0 ? '#50ffb5' : '#ff7923';
@@ -17029,16 +17450,18 @@ const Paint = (() => {
         line(x + dx, sy + dy, x + dx * 1.18, sy + dy * 1.18, tint, 2);
       }
     }
-    if (b.shield > 0 && b.dome <= 0) {
-      light(x, sy - 0.39 * s, s, '#75dbff', 0.46);
-      oval(x, sy - 0.5 * s, s * 0.84, s, '#96edff', true);
-    }
+    const elapsed = b.time + aftermathTime - struckAt;
+    const response = reduced.matches ? 0 : Math.max(0, 1 - elapsed * 3.1);
+    const brace = reaction === 'block' || reaction === 'parry' ? response : 0;
+    const stagger = reaction === 'hurt' ? response * response * force : 0;
+    if (b.shield > 0 || b.dome > 0) barrier(b, x, sy, s, time, tier, brace);
     // A faster weapon recovers sooner. All motion is clocked by the fight,
     // including the idle pose, so an interrupted game cannot advance it.
-    const speed = World.weapons[firedWeapon][3];
-    const recoil = reduced.matches ? 0 : Math.max(0, 1 - (b.time + aftermathTime - fireTime) * (3.4 + speed));
     const t = cast ? cast.age : 1;
-    const rise = !reduced.matches && t < 0.48 ? Math.sin((Math.PI * t) / 0.48) : 0;
+    const style = cast ? spellStyles[b.hero >> 2][b.hero % 4] : '';
+    const planted = style === 'S' || style === 'g';
+    const duration = planted ? 0.46 : style === 'w' || style === 's' ? 0.68 : 0.54;
+    const rise = !reduced.matches && t < duration ? Math.sin((Math.PI * t) / duration) : 0;
     const breath = Math.sin(time * (2.65 + (b.hero % 7) * 0.16)) * 0.015;
     const kick = recoil * (0.25 / speed + tier * 0.007 + volleyPower * 0.071);
     if (crestHero !== b.hero || crestWeapon !== b.weapon || crestTier !== tier) prepareCrest(b, tier, ink);
@@ -17047,8 +17470,10 @@ const Paint = (() => {
     c.globalAlpha = 0.25 + pulse * 0.65;
     c.drawImage(crest, x - glow, sy - s * 0.46 - glow * 0.8, glow * 2, glow * 1.286);
     c.globalAlpha = 1;
+    if (rise) flourish(x, sy, s, style, ink, tier, t / duration);
+    const lift = planted ? -0.055 : style === 'w' ? 0.16 : 0.10;
     c.save();
-    c.translate(x, sy + s * (kick - 0.14 * rise));
+    c.translate(x, sy + s * (kick - lift * rise + 0.17 * stagger));
     if (fallTime > 0 && !reduced.matches) {
       c.rotate(fallTime ** 2 * 1.22);
       c.globalAlpha = 1 - 0.6 * fallTime;
@@ -17056,7 +17481,12 @@ const Paint = (() => {
     if (!reduced.matches) {
       // Avoid rotating the full-resolution character atlas for idle breathing.
       if (lean || kick) c.rotate(lean * 0.105 + (b.hero & 1 ? -1 : 1) * kick * 0.54);
-      c.scale(1, 1 + breath - kick * 0.24);
+      if (stagger) c.rotate(-0.2 * stagger);
+      if (rise && !planted) {
+        const swing = style === 'l' || style === 'f' || style === 'b' ? 0.32 : 0.13;
+        c.rotate((b.hero & 1 ? -1 : 1) * swing * Math.sin(2 * Math.PI * t / duration));
+      }
+      c.scale(1 + 0.06 * brace, 1 + breath - kick * 0.24 - 0.14 * (brace + stagger));
     }
     const scaleHero = b.hero >= 8 ? 1.25 : b.hero >= 4 ? 1.28 : 1.03;
     tile(heroSheet(b.hero), heroCell(b.hero), 0, 0, s * scaleHero);
@@ -17089,6 +17519,7 @@ const Paint = (() => {
     const ty = squadLabelY();
     const tw = label.length * f * 0.7 + 19;
     const labelX = World.clamp(x, tw / 2 + 4, W - tw / 2 - 4);
+    if (b.plates) armour(b, labelX, ty, tw, s, reaction === 'plate' ? response : 0);
     // The squad number changes only on a pickup or a hit. Rasterise its type and border together.
     const tagW = Math.ceil((tw + 6) * ratio),
       tagH = Math.ceil((f * 1.4 + 6) * ratio);
@@ -17938,22 +18369,135 @@ const Paint = (() => {
   // Dense volleys repeatedly use the same few angles. Draw each casing at
   // device resolution once per angle. Isolated shots keep continuous rotation.
   const shellAngles = stampCache(64, 8 * 48 * 64);
+  // Tip artwork faces left. Wings fold around their shoulder and the plume
+  // streams behind the body. The shaft, flight direction and target all come
+  // from the live projectile, including the two falcons summoned from the sky.
+  const flights = { glacier: 0, prism: 1, thorn: 2, wing: 3, flame: 4, foxfire: 5, falcon: 6 };
+  const flightInk = ['#52dfff', '#cb87ff', '#81e53d', '#ffd360', '#ff6518', '#ff401e', '#f7a940'];
+  const flightFrames = [];
+  function flightTip(type, tier, pose) {
+    const key = type * 12 + tier * 3 + pose;
+    if (flightFrames[key]) return flightFrames[key];
+    const art = flightFrames[key] = document.createElement('canvas');
+    art.width = art.height = 96;
+    const q = art.getContext('2d');
+    const ink = flightInk[type];
+    const white = type === 0 ? '#e5ffff' : '#fffad6';
+    const dark = ['#104a89', '#632bb4', '#194b28', '#8e3d12', '#b62910', '#9c2118', '#633923'][type];
+    q.drawImage(haloTexture(ink), 0, 0, 96, 96);
+    q.translate(48, 48);
+    q.lineJoin = q.lineCap = 'round';
+    const shine = q.createLinearGradient(-24, -12, 17, 18);
+    shine.addColorStop(0, white);
+    shine.addColorStop(0.43, ink);
+    shine.addColorStop(1, dark);
+    const shape = (path, fill, stroke, width = 2) => {
+      const curve = new Path2D(path);
+      if (fill) {
+        q.fillStyle = fill;
+        q.fill(curve);
+      }
+      if (stroke) {
+        q.strokeStyle = stroke;
+        q.lineWidth = width;
+        q.stroke(curve);
+      }
+    };
+    for (const sign of [-1, 1]) {
+      q.save();
+      q.scale(1, sign);
+      if (type === 0) {
+        // Serrated ice and two floating splinters.
+        shape('M-34 0 L-4 12 L12 8 L25 0Z', shine, white);
+        shape('M-29 0 L-4 10 L-9 3 L21 0Z', sign > 0 ? dark : white);
+        shape('M-9 15 L16 12 L27 17 L3 18Z', ink, white, 1.5);
+      } else if (type === 1) {
+        shape('M-28 0 L-7 21 L13 16 L23 0Z', shine, '#ffe4ff');
+        shape('M-28 0 L-7 21 L-11 0Z M-11 0 L13 16 L6 0Z', sign > 0 ? '#8740df' : '#fff6ff');
+        shape('M-7 21 L6 0 L13 16 M-24 0 L22 0', null, '#ffc7ff', 2);
+        shape('M5 4 L24 0 L16 11Z', '#78f6ff');
+      } else if (type === 2) {
+        shape('M-33 0 Q-16 2 -2 14 L-5 7 Q14 9 30 1 L8 0Z', shine, '#d6ff80');
+        shape('M-20 1 L5 3 Q18 18 29 19 Q13 22 -6 6Z', '#46c357', '#efff9d', 1.7);
+        shape('M-7 1 Q15 4 25 0', null, '#f3ffa0', 2.5);
+      } else if (type === 5) {
+        const curl = [26, 18, 11][pose];
+        shape('M-13 3 Q9 ' + curl + ' 36 ' + (curl - 4) + ' Q17 1 1 1Z', shine, '#ffb72a');
+        shape('M-23 0 L-12 13 L14 22 L6 6 L16 0Z', '#ff4a1d', '#fff293');
+        shape('M-22 0 L-9 10 L2 10 L-3 3Z', white);
+        shape('M-15 3 L-1 8 L-8 9Z', dark);
+        shape('M0 11 L9 17 L5 9Z', '#ffdf50');
+      } else {
+        const phoenix = type === 4;
+        const falcon = type === 6;
+        q.save();
+        q.translate(-6, 3);
+        q.rotate([0.03, -0.29, -0.58][pose]);
+        if (phoenix) {
+          shape('M-10 -1 Q-16 16 -4 36 Q-3 23 10 34 L5 21 Q20 31 27 31 Q5 8 24 11 Q10 -3 -10 -1Z', shine, '#ffe67d');
+          shape('M-7 1 Q-12 16 -6 26 Q-4 9 12 23 Q2 9 12 11Z', '#fff9a6');
+        } else {
+          shape(falcon
+            ? 'M-6 0 L-16 20 L18 35 L7 21 L21 24 L13 12 L19 5 L4 0Z'
+            : 'M-9 0 Q-13 13 5 38 L9 24 L18 30 L16 19 L25 20 L13 4Z', shine, white);
+          shape('M-7 3 Q-8 18 6 26 L1 13 L13 18 L5 5Z', falcon ? dark : '#fff8b6');
+        }
+        q.restore();
+        shape('M5 2 L32 14 L22 4 L35 0 L8 0Z', phoenix ? '#ffe440' : ink, white, 1.5);
+        shape('M-25 0 Q-18 9 0 7 L18 0Z', falcon ? '#563225' : white, '#ffe686', 1.8);
+        shape('M-32 0 L-21 4 L-15 0Z', '#ffd647');
+      }
+      // Feathered darts, prisms and ice shards show rank even at rest.
+      for (let n = 0; n < tier; n++) {
+        q.fillStyle = n === 1 ? ink : white;
+        q.beginPath();
+        q.arc(12 + n * 9, (type < 3 ? 26 : 31) - n * 4, 3.2 - n * 0.3, 0, Math.PI * 2);
+        q.fill();
+      }
+      q.restore();
+    }
+    return art;
+  }
+  // Twenty-four headings for a dense formation. Single projectiles are
+  // drawn at their exact angle with articulated wings and a breathing tail.
+  const flockAngles = stampCache(72, 7 * 4 * 24 * 64);
+  function flight(type, time, x, y, dx, dy, dense, tier, size) {
+    const turn = Math.atan2(dy, dx);
+    const t = !dense && !reduced.matches && !economy ? time * (type === 4 ? 21 : 18) : 0;
+    const pose = type < 3 ? 0 : Math.abs(2 - (((t + 2) | 0) & 3));
+    const r = Math.max(12, size * (type < 3 ? 0.86 : 1.02)) * (1 + tier * 0.065);
+    const art = flightTip(type, tier, pose);
+    if (dense && r * ratio <= 64) {
+      const step = ((Math.round(turn * 12 / Math.PI) % 24) + 24) % 24;
+      const frame = (type * 4 + tier) * 24 + step;
+      return rotatedTip(flockAngles, art, frame, step * Math.PI / 12, r, x, y);
+    }
+    c.save();
+    c.translate(x, y);
+    c.rotate(turn);
+    const glint = t && type < 3 ? 1 + 0.11 * Math.sin(t) : 1;
+    c.drawImage(art, -r, -r * glint, 2 * r, 2 * r * glint);
+    c.restore();
+  }
   function denseShell(p, tier, turn, r, x, y) {
-    const radius = Math.ceil(r * ratio);
     const step = ((Math.round(turn * 24 / Math.PI) % 48) + 48) % 48;
     const frame = ((p.kind === 'cannon' ? 4 : 0) + tier) * 48 + step;
+    rotatedTip(shellAngles, shellTip(p.kind, tier), frame, step * Math.PI / 24, r, x, y);
+  }
+  function rotatedTip(cache, sprite, frame, turn, r, x, y) {
+    const radius = Math.ceil(r * ratio);
     const key = frame * 64 + radius - 1;
     const side = 2 * radius;
-    let image = shellAngles.data[key];
+    let image = cache.data[key];
     if (!image) {
       const art = typeof OffscreenCanvas === 'function'
         ? new OffscreenCanvas(side, side) : document.createElement('canvas');
       art.width = art.height = side;
       const q = art.getContext('2d');
       q.translate(radius, radius);
-      q.rotate(step * Math.PI / 24);
-      q.drawImage(shellTip(p.kind, tier), -radius, -radius, side, side);
-      image = shellAngles.store(key, art.transferToImageBitmap?.() || art);
+      q.rotate(turn);
+      q.drawImage(sprite, -radius, -radius, side, side);
+      image = cache.store(key, art.transferToImageBitmap?.() || art);
     }
     const tx = Math.round(x * ratio) - radius, ty = Math.round(y * ratio) - radius;
     if (ratio === 1) c.drawImage(image, tx, ty);
@@ -17971,52 +18515,9 @@ const Paint = (() => {
       c.rotate(turn);
       tile(editions[special >> 2], special >= 8 ? 8 + (special % 4) : special, 0, size * 0.46, size * 0.92);
       c.restore();
-    } else if (p.kind === 'foxfire') {
-      c.save();
-      c.translate(x, y);
-      c.rotate(Math.atan2(dy, dx));
-      light(0, 0, size, '#ff4400', 0.86);
-      for (const s of [-1, 1]) {
-        c.scale(1, -1);
-        c.fillStyle = s > 0 ? '#ffc42d' : '#fff9ac';
-        c.beginPath();
-        c.moveTo(-size * 0.35, 0);
-        c.lineTo(size * 0.17, -size * 0.26);
-        c.lineTo(size * 0.48, -size * 0.44);
-        c.lineTo(size * 0.33, 0);
-        c.fill();
-        c.fillStyle = '#ff431d';
-        c.fillRect(0, -size * 0.115, size * 0.14, size * 0.055);
-      }
-      c.restore();
-    } else if (p.kind === 'wing') {
-      const d = Math.hypot(dx, dy) || 1,
-        tx = (dx / d) * size,
-        ty = (dy / d) * size;
-      for (const side of [-1, 1])
-        line(
-          x - tx * 0.22,
-          y - ty * 0.22,
-          x + tx * 0.55 + side * ty * 0.22,
-          y + ty * 0.55 - side * tx * 0.22,
-          '#fffbc9',
-          2,
-        );
-    } else if (p.kind === 'glacier' || p.kind === 'prism') {
-      c.save();
-      c.translate(x, y);
-      c.rotate(Math.atan2(dy, dx));
-      c.fillStyle = p.kind === 'prism' ? '#ffcdff' : '#beffff';
-      c.beginPath();
-      c.moveTo(-size * 0.68, 0);
-      c.lineTo(0, -size * 0.16);
-      c.lineTo(size * 0.48, 0);
-      c.lineTo(0, size * 0.16);
-      c.closePath();
-      c.fill();
-      line(-size * 0.55, 0, size * 0.7, 0, p.kind === 'prism' ? '#a367ff' : '#2cbcfb', 2);
-      light(0, 0, size * 0.65, p.color, 0.66);
-      c.restore();
+    } else if (p.kind in flights || (p.kind === 'bounce' && p.origin === 'sky')) {
+      const type = p.kind === 'bounce' ? flights.falcon : flights[p.kind];
+      flight(type, time, x, y, dx, dy, dense, tier, size);
     } else if (p.kind === 'mortar' || p.kind === 'cannon') {
       const r = Math.max(10, size * (0.8 + tier * 0.045));
       const turn = Math.atan2(dy, dx);
@@ -18026,15 +18527,6 @@ const Paint = (() => {
       c.rotate(turn);
       c.drawImage(shellTip(p.kind, tier), -r, -r, r * 2, r * 2);
       c.restore();
-    } else if (p.kind === 'thorn') {
-      c.save();
-      c.translate(x, y);
-      c.rotate(Math.atan2(dy, dx));
-      oval(0, 0, size * 0.38, size * 0.075, '#caffad');
-      c.restore();
-    } else if (p.kind === 'flame' && p.origin === 'hero') {
-      light(x, y, size * 0.7, '#ff560d', 0.92);
-      tile('relics', 11, x, y + size * 0.3, size * 0.7);
     } else if (['moon', 'bounce', 'stun'].includes(p.kind) && p.origin === 'hero') {
       c.save();
       c.translate(x, y);
@@ -18347,10 +18839,11 @@ const Paint = (() => {
   // recent colours, including allies and projectiles fired before a gate.
   const contactArt = new Map();
   let lastContact;
-  function contactStamp(kind, colour, tier) {
-    if (lastContact?.kind === kind && lastContact.colour === colour && lastContact.tier === tier)
+  function contactStamp(kind, colour, tier, weakness = false) {
+    if (lastContact?.kind === kind && lastContact.colour === colour &&
+        lastContact.tier === tier && lastContact.weakness === weakness)
       return lastContact;
-    const key = kind + '/' + tier + '/' + colour;
+    const key = kind + '/' + tier + '/' + colour + (weakness ? '!' : '');
     lastContact = contactArt.get(key);
     if (lastContact) return lastContact;
     const material = World.material(kind);
@@ -18430,7 +18923,20 @@ const Paint = (() => {
     }
     const spin = material === 'moon' || material === 'bounce' || material === 'rift' || material === 'flame';
     const heavy = material === 'blast' || material === 'stun' || material === 'ice';
-    lastContact = { kind, stamp, colour, tier, spin, heavy };
+    if (weakness) {
+      // Split the ring into four facets so the weak-point strike survives
+      // downscaling. This costs no extra draw on the battlefield.
+      q.resetTransform();
+      q.translate(48, 48);
+      q.lineWidth = 4;
+      q.strokeStyle = kind === 'glacier' ? '#86eeff' : kind === 'prism' ? '#f699ff' : '#ffe155';
+      const facet = new Path2D('M-16 -32 L0 -45 L16 -32 M-4 -27 L0 -34 L4 -27Z');
+      for (let j = 0; j < 4; j++) {
+        q.stroke(facet);
+        q.rotate(Math.PI / 2);
+      }
+    }
+    lastContact = { kind, stamp, colour, tier, spin, heavy, weakness };
     if (contactArt.size >= 24) contactArt.delete(contactArt.keys().next().value);
     contactArt.set(key, lastContact);
     return lastContact;
@@ -18516,17 +19022,38 @@ const Paint = (() => {
   // lets a boss register a hit even during a wave of simultaneous deaths.
   const contacts = [];
   let activeHits = 0;
-  function contact(u, p, b) {
+  function contact(u, p, b, bonus, merge, cell = -1) {
+    // When the second bolt breaks the first bolt's crystal on the same tick,
+    // promote its pending stamp. A closed boss shield takes priority.
+    const weakness = bonus > 1 && !(u.boss && defence);
+    if (merge) {
+      if (!weakness && !(u.boss && defence)) return;
+      for (let i = activeHits - 1; i >= 0; i--) {
+        const hit = contacts[i];
+        if (hit.target !== u || hit.cell !== cell) continue;
+        // A second bonus on the same volley must not recolour an older
+        // flash from a different shot. Boss sparks merge across colours.
+        if (hit.art.weakness === weakness || (!u.boss && hit.art.colour !== p.color)) return;
+        hit.art = contactStamp(p.kind, p.color, hit.art.tier, weakness);
+        hit.age = 0;
+        hit.size = hit.base + (weakness ? 0.18 : 0);
+        return;
+      }
+      return;
+    }
     const limit = economy ? 6 : 20;
     if (activeHits >= limit + (u.boss ? 1 : 0)) return;
     const tier = b.previewTier ?? World.effectTier(b.level.n, b.base);
     const hit = (contacts[activeHits++] ??= {});
-    hit.art = contactStamp(p.kind, p.color, tier);
+    hit.target = u;
+    hit.cell = cell;
+    hit.art = contactStamp(p.kind, p.color, tier, weakness);
     hit.x = u.x;
     hit.y = u.y;
     hit.age = 0;
     hit.life = (hit.art.heavy ? 0.2 : 0.16) + tier * 0.02;
-    hit.size = (u.boss ? 0.78 : hit.art.heavy ? 0.57 : 0.46) + tier * 0.085 + charge(p) * 0.36;
+    hit.base = (u.boss ? 0.78 : hit.art.heavy ? 0.57 : 0.46) + tier * 0.085 + charge(p) * 0.36;
+    hit.size = hit.base + (weakness ? 0.18 : 0);
     hit.height = u.boss ? 1.24 : 0.46;
   }
   function drawContacts(dt, still) {
@@ -18536,7 +19063,10 @@ const Paint = (() => {
     for (let i = 0; i < activeHits; i++) {
       const hit = contacts[i];
       const age = (hit.age += dt) / hit.life;
-      if (age >= 1) continue;
+      if (age >= 1) {
+        hit.target = null;
+        continue;
+      }
       // Swap expired records to the tail for reuse without allocations.
       contacts[i] = contacts[count];
       contacts[count++] = hit;
@@ -18601,7 +19131,12 @@ const Paint = (() => {
         releases[v] = b.time;
       return;
     }
-    if (b.guard && (event === 'hurt' || event === 'block' || event === 'plate')) releases.guard = b.time;
+    if (event === 'hurt' || event === 'block' || event === 'plate' || event === 'parry') {
+      if (b.guard) releases.guard = b.time;
+      reaction = event;
+      struckAt = b.time;
+      if (event === 'hurt') force = Math.min(1, 0.38 + (v * 3) / b.maxHP);
+    }
     function ring(px, py, col, s = 1) {
       particles.push({ x: px, y: py, col, s, ring: true, life: 0.36, max: 0.36 });
     }
@@ -18764,7 +19299,7 @@ const Paint = (() => {
           defence = u.reserve <= 0 ? 2 : 1;
           deflectedAt = b.time;
         } else defence = 0;
-        if (u === lastBoss && b.time - lastSpark < 0.1) return;
+        if (u === lastBoss && b.time - lastSpark < 0.1) return contact(u, p, b, v.bonus, true);
         lastBoss = u;
         lastSpark = b.time;
       } else {
@@ -18773,12 +19308,14 @@ const Paint = (() => {
           row = Math.floor(u.y * 48);
         if (col >= 0 && col < 64 && row >= 0 && row < 48) {
           const slot = row * 64 + col;
-          if (impactColors[slot] === p.color && impactTimes[slot] > b.time) return;
+          if (impactColors[slot] === p.color && impactTimes[slot] > b.time)
+            return contact(u, p, b, v.bonus, true, slot);
           impactTimes[slot] = b.time + (economy ? 0.16 : 0.11);
           impactColors[slot] = p.color;
+          return contact(u, p, b, v.bonus, false, slot);
         }
       }
-      contact(u, p, b);
+      contact(u, p, b, v.bonus, false);
       return;
     }
     if (event === 'shot') {
@@ -19599,15 +20136,6 @@ const Paint = (() => {
       r = unit,
       t = reduced.matches ? 0 : b.time;
     c.save();
-    if (b.plates) {
-      for (let j = 0; j < b.plates; j++) {
-        const a = t * 2 + (j * Math.PI * 2) / 3,
-          px = x + Math.cos(a) * r * 0.78,
-          py = y + (Math.sin(a) * 0.24 - 0.48) * r;
-        light(px, py, 0.42 * r, '#ffb545', 0.82);
-        honeyCell(px, py, r * 0.24);
-      }
-    }
     if (b.grove > 0) {
       const cx = screenX(b.rootX, 0.81),
         w = half(0.81) * 0.34;
@@ -20238,7 +20766,9 @@ const Paint = (() => {
   function facetField(b) {
     const t = reduced.matches ? 0 : b.time,
       u = unit,
-      y = 0.745 * H;
+      // A cast can leave a gem and its reward directly above the hero.
+      // Keep every lane clear of the squad count and armour on short screens.
+      y = Math.min(0.745 * H, squadLabelY() - Math.max(13, squadLabelSize()) - 0.62 * u);
     c.save();
     if (b.facetFlash) {
       const f = 1 - b.facetFlash / 0.72;
@@ -24515,6 +25045,7 @@ const Paint = (() => {
     // layer order. Repainting at dt=0 then preserves the exact same pose.
     if (cast && (cast.age += dt * (b.shatter > 0 ? 3 : 1)) > 1.06) cast = null;
     const castBehindGate = b.gate && cast && cast.hero >= 44 && !b.boss;
+    const behindHero = cast?.hero === 1;
     if (castBehindGate) magic();
     if (b.gate) gate(b.gate, b, tier);
     if (b.hp <= 0) fallTime = Math.min(1, fallTime + dt / 0.6);
@@ -24522,13 +25053,14 @@ const Paint = (() => {
     if (b.echoLife > 0 || b.echoFlash > 0) echoLane(b);
     if (b.lotus > 0 || b.pack > 0 || b.feathers > 0 || b.copies) moonField(b);
     if (b.wallTime > 0) wallWave(b);
-    if (b.surf > 0 || b.plates || b.marked || b.grove > 0) groveField(b);
+    if (b.surf > 0 || b.marked || b.grove > 0) groveField(b);
     if (b.hero >= 36 && b.hero < 40) astralField(b);
     if (b.parryTime > 0 || b.parryWindow()) parryShield(b);
     if (b.boss?.hp > 0) enemy(b.boss, b, still);
     if (activeHits && b.boss) drawContacts(dt, still);
     if (defence && b.boss?.hp > 0) bossDefence(b, still);
     if (b.boss?.hp > 0 && (b.shatter > 0 || (b.canDawn() && b.interruptWindow()))) bossTarget(b, tier);
+    if (behindHero) magic();
     friends(b, tier);
     if (strikeCount) drawStrikes(dt, still);
     if (b.thread || b.loopFlash > 0) dreamThread(b);
@@ -24556,7 +25088,7 @@ const Paint = (() => {
       c.scale(0.7, 0.7);
       magic();
       c.restore();
-    } else if (!castBehindGate) magic();
+    } else if (!castBehindGate && !behindHero) magic();
     if (rewards.length) drawRewards(dt, still);
     if (steering && b.status === 'battle') destination(b);
     c.globalCompositeOperation = 'lighter';
@@ -24737,7 +25269,7 @@ const Paint = (() => {
     cast = null;
     lean = 0;
     fallTime = aftermathTime = 0;
-    fireTime = -10;
+    fireTime = struckAt = -10;
     for (const key in releases) releases[key] = -10;
     shakes = flash = 0;
   }
@@ -25222,6 +25754,7 @@ const Sound = (() => {
     bend = 0,
     destination = pan,
     travel = Infinity,
+    beats = 1,
   ) {
     if (
       muted ||
@@ -25254,6 +25787,7 @@ const Sound = (() => {
               bend,
               destination,
               travel,
+              beats,
             );
         });
       }
@@ -25299,6 +25833,13 @@ const Sound = (() => {
     if (group !== 'music' && amp.linearRampToValueAtTime) {
       amp.setValueAtTime(0, start);
       amp.linearRampToValueAtTime(level, start + 0.003);
+      // A returning crescent lands twice. Shrapnel rattles three times.
+      // Shape the same voice, with all peaks below the initial transient.
+      for (let i = 1; i < beats; i++) {
+        const accent = start + (seconds * 0.77 * i) / beats;
+        amp.linearRampToValueAtTime(level * 0.14, accent);
+        amp.linearRampToValueAtTime(level * (1 - 0.09 * i), accent + 0.005);
+      }
       amp.setValueAtTime(level, start + seconds - (sample ? 0.3 : Math.min(0.08, seconds * 0.4)));
       amp.linearRampToValueAtTime(0, start + seconds);
     } else amp.value = level;
@@ -25570,11 +26111,38 @@ const Sound = (() => {
     if (!test && played) advance('shot');
     return played;
   }
+  // Impacts with a recognisable attack of their own use a short excerpt
+  // from the existing bank. Other strikes share the material's transient.
+  // Source, level, speed, pitch bend, optional number of accents.
+  const strikes = {
+    flame: ['flame', 0.13, 1.24, -183],
+    foxfire: ['kitsune', 0.13, 1.29, 312],
+    glacier: ['glacier', 0.16, 0.92, 178],
+    prism: ['halo', 0.15, 1.18, 242],
+    wing: ['pierce', 0.13, 1.42, 165],
+    thorn: ['venom', 0.16, 0.95, -176],
+    moon: ['moon', 0.2, 0.78, 162, 2],
+    bounce: ['equip', 0.17, 0.98, 137],
+    stun: ['stun', 0.18, 0.83, -310],
+    mortar: ['rock', 0.2, 0.87, -276],
+    cannon: ['impact', 0.22, 1.16, -142],
+  };
+  const shrapnel = ['break', 0.18, 1.6, -224, 3];
+  const weakness = {
+    glacier: ['break', 0.2, 1.71, -351],
+    prism: ['ice', 0.19, 1.43, -271, 2],
+    wing: ['eagle', 0.2, 1.45, 202],
+  };
+  function strikeVoice(p, key, bonus) {
+    if (p.shrapnel) return shrapnel;
+    if (bonus > 1 && weakness[key]) return weakness[key];
+    return strikes[key] || contacts[hitMaterial(p, World.material(key))];
+  }
   // Resolve effects from the projectile that landed, never the current weapon.
   // An empowered hit replaces the normal contact instead of stacking a new voice.
   function hitMaterial(p, fallback) {
     if (p.scorch) return 'flame';
-    if (p.shrapnel || p.crush) return 'blast';
+    if (p.crush) return 'blast';
     if (p.honey || p.bind || p.aurora === 1 || p.aurora === 4) return 'ice';
     if (p.toll || p.blossom) return 'halo';
     if (p.surge || p.whirl || p.flood) return 'tide';
@@ -25587,21 +26155,27 @@ const Sound = (() => {
   }
   // Matches Combat.damage: only reduced damage makes the armour ring.
   const penetrating = new Set(['pierce', 'stun', 'lance', 'khopesh', 'trident']);
-  function contact(key, b, u, material, boost = 1) {
-    const test = !material;
+  function contact(key, b, u, voice, boost = 1, bonus = 1) {
+    const test = !voice;
     const pitch = clips[key === 'foxfire' ? 'flame' : key]?.[2] ?? 1;
-    const [sound, gain, rate, bend] = contacts[material || World.material(key)];
+    const guarded = u.boss && u.hp > 0 && u.open <= 0;
+    const [sound, gain, rate, bend, beats = 1] =
+      (guarded ? null : voice) || strikes[key] || contacts[World.material(key)];
+    const curve = strikes[key] ? bend : -Math.abs(bend);
     const t = tier(b),
       // A boss absorbs overflow once the open damage budget is gone.
       // Let the player hear the difference from a full-strength impact.
-      defended = u.boss && u.hp > 0 && u.open <= 0,
-      blocked = defended && u.reserve <= 0,
-      armour = defended || (u.type === 1 && !penetrating.has(key)),
+      blocked = guarded && u.reserve <= 0,
+      armour = guarded || (u.type === 1 && !penetrating.has(key)),
       targetPitch = u.boss ? bossRate(b.level) * (enraged(u) ? 0.72 : 0.82) : (troops[u.type]?.[3] ?? 1),
       // A volley may land after the next shot or a weapon change. Use the
       // launch snapshot. A shield that absorbed it keeps its own response.
       force = blocked ? 0 : 1 - 1 / Math.max(1, boost),
-      speed = rate * (0.65 + pitch * 0.35) * weight(b, t) * targetPitch * (1 - 0.19 * force),
+      // Vulnerability is resolved against the target before its frost,
+      // crystal or other status changes. Charge and weakness can coexist.
+      weak = guarded ? 0 : 1 - 1 / Math.max(1, bonus),
+      speed =
+        rate * (0.65 + pitch * 0.35) * weight(b, t) * targetPitch * (1 - 0.19 * force) * (1 + 0.33 * weak),
       killed = u.hp <= 0;
     const played = play(
       blocked ? 'rock' : armour ? 'forge' : sound,
@@ -25612,9 +26186,12 @@ const Sound = (() => {
       speed * (test ? 1 : inflection('impact')),
       'fx',
       test || !!u.boss,
-      (killed ? 0.12 : 0.15) + 0.04 * t + 0.065 * force,
+      (killed ? 0.12 : 0.15) + 0.04 * t + 0.065 * force + 0.09 * weak,
       test ? 0.235 : 0,
-      blocked ? -182 : armour ? -48 : -Math.abs(bend) * (0.7 + 0.17 * t + 0.63 * force),
+      blocked ? -182 : armour ? -48 + 310 * weak : curve * (0.7 + 0.17 * t + 0.63 * force + 0.85 * weak),
+      u.x,
+      Infinity,
+      armour ? 1 : beats,
     );
     if (!test && played) advance('impact');
   }
@@ -25644,6 +26221,9 @@ const Sound = (() => {
     34: 0.72,
     38: 0.76,
   };
+  // A curse follows the toughest survivor. The cast's existing accent
+  // travels to the first target. Later transfers share one quiet voice.
+  const curse = new WeakMap();
   function skill(b, test = false) {
     const h = b.hero,
       key = heroSounds[h],
@@ -25651,6 +26231,8 @@ const Sound = (() => {
       tone = weight(b, t) * (calls[h] || 1),
       accent = accents[h] || World.material(key),
       gain = clips[key][3] ? Math.min(0.6, clips[key][3] * 2.85) : key === 'arrows' ? 0.64 : 0.35;
+    const marked = !test && h === 34 && b.marked?.hp > 0 ? b.marked : null;
+    if (marked) curse.set(b, { unit: marked, next: b.time + 0.5 });
     if (play(key, gain, b.x, 0.15, test ? 'test' : 'skill', tone * 0.9, 'fx', true, 1.75 + t * 0.08))
       play(
         accent,
@@ -25663,6 +26245,8 @@ const Sound = (() => {
         test,
         0.24 + 0.05 * t,
         0.068 + t * 0.025,
+        marked ? (marked.boss ? -210 : 157) : 0,
+        marked?.x ?? b.x * 0.52,
       );
   }
   function preview(kind, id, save, level = save.next, previewTier) {
@@ -25704,6 +26288,8 @@ const Sound = (() => {
     dwarf: ['blast', 0.12, 0.84, -175, 0.08],
     turret: ['cannon', 0.125, 0.98, -212, 0],
     echo: ['prism', 0.115, 1.03, -125, 0.03],
+    foxfire: ['kitsune', 0.115, 0.89, 276, 0],
+    bounce: ['eagle', 0.095, 1.62, -225, 0],
   };
   function escort(origin, b) {
     if (voices.size >= 16) return;
@@ -25714,7 +26300,15 @@ const Sound = (() => {
     const t = tier(b);
     // Reinforcements deepen an existing attack. Echo and turret are effects,
     // not unit counts. Keep the audible sweep within the projectile flight.
-    const size = origin === 'echo' || origin === 'turret' ? 1 : Math.max(1, b[origin] || 1);
+    const flank = origin === 'foxfire' || origin === 'bounce';
+    // Opposite edges have independent cooldowns. Slightly offset the pitches
+    // so the two simultaneous samples do not collapse into one central voice.
+    // At the movement limit both falcons can launch on the same half
+    // of the field. Classify them relative to the hero, not the bridge.
+    const left = start < (b.x ?? 0);
+    const lane = flank ? (left ? 'flankLeft' : 'flankRight') : origin;
+    const sidePitch = flank ? (left ? 0.94 : 1.06) : 1;
+    const size = flank || origin === 'echo' || origin === 'turret' ? 1 : Math.max(1, b[origin] || 1);
     const mass = 1 - 1 / Math.sqrt(size);
     const stagger = p?.max ? Math.min(delay, p.max * 0.22) : delay;
     // Align the panner, leaving the full attack audible on very short flights.
@@ -25725,9 +26319,9 @@ const Sound = (() => {
       key,
       gain,
       start,
-      1.3,
-      origin,
-      speed * weight(b, t) * (1 - 0.24 * mass),
+      flank ? 0.48 : 1.3,
+      lane,
+      speed * sidePitch * weight(b, t) * (1 - 0.24 * mass),
       'fx',
       false,
       0.3 + t * 0.026,
@@ -25867,7 +26461,7 @@ const Sound = (() => {
       bossHit.owner = null;
       return;
     }
-    if (bossHit.owner === b) contact(bossHit.key, b, bossHit, bossHit.material, bossHit.boost);
+    if (bossHit.owner === b) contact(bossHit.key, b, bossHit, bossHit.voice, bossHit.boost, bossHit.bonus);
     bossHit.owner = null;
     if (!enabled) return;
     // Use the simulation's input windows, not wall-clock timers. A paused
@@ -25941,6 +26535,30 @@ const Sound = (() => {
         marks.beacon = b.beacon;
         marks.fieldNext = b.time + 0.35;
         play('bell', 0.21, b.beacon.x, 0, 'beaconNow', 0.89, 'fx', true, 0.27, 0, 221);
+      } else if (b.curse > 0 && b.marked?.hp > 0) {
+        const previous = curse.get(b);
+        const unit = b.marked;
+        if (previous?.unit === unit || previous?.next > b.time || voices.size >= 13) return;
+        const pitch = unit.boss ? bossRate(b.level) : (troops[unit.type]?.[3] ?? 1);
+        if (
+          play(
+            'raven',
+            0.2,
+            previous?.unit.x ?? b.x,
+            0,
+            'mark',
+            pitch * weight(b, tier(b)),
+            'fx',
+            false,
+            0.31,
+            0,
+            unit.boss ? -210 : 157,
+            unit.x,
+          )
+        ) {
+          curse.set(b, { unit, next: b.time + 0.75 });
+          marks.fieldNext = b.time + 0.32;
+        }
       }
     }
   }
@@ -26004,14 +26622,57 @@ const Sound = (() => {
         play('ice', 0.27, x, 0.34, 'rewind', 1.18);
         break;
       case 'meteor':
-        play('blast', 0.22, v.x, 0.3, 'meteor', 0.86);
+        play(
+          'blast',
+          0.22,
+          v.x,
+          0.3,
+          'meteor',
+          0.98 * weight(b, tier(b)) * (v.boss ? 0.84 : 1),
+          'fx',
+          false,
+          0.59,
+          0,
+          -207,
+        );
         break;
-      case 'slash':
-        play('jade', 0.35, x, 0.16, 'slash', 0.83);
+      case 'slash': {
+        // The sword crosses the bridge only when the hero switches sides.
+        const remaining = b.slashes ?? 3;
+        play(
+          'jade',
+          0.31,
+          -x,
+          0.16,
+          'slash',
+          (1.18 - 0.12 * remaining) * weight(b, tier(b)),
+          'fx',
+          remaining === 0,
+          0.26,
+          0,
+          remaining === 0 ? -263 : 183,
+          x,
+        );
         break;
-      case 'starlight':
-        play('halo', 0.19, v.x, 0.36, 'astral', 1.35);
+      }
+      case 'starlight': {
+        const stars = b.stars ?? 6;
+        play(
+          'halo',
+          0.19,
+          v.x,
+          0.36,
+          'astral',
+          (1.51 - 0.07 * stars) * weight(b, tier(b)),
+          'fx',
+          stars === 0,
+          0.28,
+          0,
+          stars === 0 ? -195 : 144,
+          x,
+        );
         break;
+      }
       case 'arrival':
         play(
           'halo',
@@ -26313,11 +26974,39 @@ const Sound = (() => {
         play('halo', 0.31, x, 0.5, 'clang', 1.69);
         break;
       case 'toll':
-        play('bell', 0.43, x, 0.52, 'toll', 1 + v * 0.19);
+        play(
+          'bell',
+          0.4,
+          x,
+          0.52,
+          'toll',
+          (1 + v * 0.19) * weight(b, tier(b)),
+          'fx',
+          v === 0,
+          0.73,
+          0,
+          v === 0 ? -159 : 112,
+        );
         break;
-      case 'sunbeam':
-        play('daystar', 0.22, v, 0.68, 'dawnlight', 1.54);
+      case 'sunbeam': {
+        // Returning inside the actual gate grants healing on each pulse.
+        const inside = Math.abs(v - x) <= 0.34;
+        const final = b.rays === 0;
+        play(
+          inside ? 'daystar' : 'sun',
+          0.22,
+          v,
+          0.68,
+          'dawnlight',
+          (inside ? 1.4 : 1.04) * weight(b, tier(b)) * (final ? 0.79 : 1),
+          'fx',
+          final,
+          final ? 0.48 : 0.31,
+          0,
+          inside ? 245 : -144,
+        );
         break;
+      }
       case 'interrupt':
         play('break', 0.41, v.x, 0.42, 'interrupt', bossRate(b.level), 'fx', true, 0.64, 0, -250);
         play('halo', 0.29, v.x, 0.42, 'shatter', 1.33, 'fx', false, 0.36, 0.08, 180, x);
@@ -26431,18 +27120,19 @@ const Sound = (() => {
         const material = World.material(v.kind);
         const [key, gain, speed, bend] = contacts[material];
         const pitch = clips[v.kind]?.[2] ?? 1;
+        const rank = tier(b);
         play(
           key,
           gain * 0.86,
           v.from.x,
           0.42,
           'arcJump',
-          speed * (0.88 + pitch * 0.31),
+          speed * (0.88 + pitch * 0.31) * weight(b, rank),
           'fx',
           false,
           0.22,
           0.039,
-          bend * 1.6,
+          bend * (1.6 + rank * 0.22),
           v.to.x,
         );
         break;
@@ -26463,13 +27153,18 @@ const Sound = (() => {
           bossHit.owner = b;
           bossHit.key = key;
           bossHit.boost = p.boost;
-          bossHit.material = hitMaterial(p, World.material(key));
+          bossHit.bonus = v.bonus;
+          bossHit.voice = strikeVoice(p, key, v.bonus);
           bossHit.x = u.x;
           bossHit.hp = u.hp;
           bossHit.max = u.max;
           bossHit.open = u.open;
           bossHit.reserve = u.reserve;
-        } else if (voices.size < 16) contact(key, b, u, hitMaterial(p, World.material(key)), p.boost);
+        } else if (voices.size < 16 && bossHit.owner !== b) {
+          // A later hit on a reinforcement cannot spend the cooldown
+          // reserved for this frame's deferred boss defence.
+          contact(key, b, u, strikeVoice(p, key, v.bonus), p.boost, v.bonus);
+        }
         break;
       }
       case 'death': {
@@ -26736,6 +27431,10 @@ const Sound = (() => {
   window.addEventListener('resize', () => {
     touch = prefersTouch();
     previousFingerX = null;
+    if (screen === 'map' && followMapChoice) {
+      const grid = el.paper.querySelector('.mapgrid');
+      if (grid) revealMapChoice(grid, grid.querySelector('.chosen'), grid.scrollTop);
+    }
   });
   let save = World.fresh(),
     level = 1,
@@ -26754,6 +27453,7 @@ const Sound = (() => {
     lootId,
     prevCounter = '',
     steering = null,
+    hudPress = null,
     lastTouch = -Infinity,
     skillButton = el.cast.querySelector('b');
   // Only short-lived success messages from the menu can be superseded by a
@@ -27394,7 +28094,6 @@ const Sound = (() => {
                   ? btn('quietToday', 'Продлить до 24 часов · бесплатно', 'action trial')
                   : '')
               : adSchedule() + btn('quietToday', 'Без рекламы на 24 часа · бесплатно', 'action trial')) +
-            '<small>Реклама отключается автоматически за звёзды. За 25 ★ — на 7 дней, за 50 ★ — на 14 дней, за 75 ★ — на 30 дней. Повторные бои проходят без рекламных пауз. За первую победу с одной звездой вы получите 20 минут без рекламы. Всегда действует самая длинная пауза. Первая победа на уровнях 5, 15, 25 и далее даёт 15 минут без рекламы. На каждом 10-м уровне — час, на каждом 100-м — сутки. Улучшите результат пройденного уровня и получите 10 минут без рекламы за каждую новую звезду.</small>' +
             (stars < World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
               ? '<small>До бесплатной паузы на неделю · ещё ' + (World.adWeekStars - stars) + ' ★</small>'
               : stars >= World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
@@ -27412,6 +28111,8 @@ const Sound = (() => {
               : stars >= World.adFortnightStars && stars < World.adMonthStars
                 ? '<small>До паузы на 30 дней · ещё ' + (World.adMonthStars - stars) + ' ★</small>'
                 : '') +
+            '<details class="ad-rules"><summary>Все условия пауз без рекламы</summary>' +
+            '<small>Реклама отключается автоматически за звёзды. За 25 ★ — на 7 дней, за 50 ★ — на 14 дней, за 75 ★ — на 30 дней. Повторные бои проходят без рекламных пауз. За первую победу с одной звездой вы получите 20 минут без рекламы. Всегда действует самая длинная пауза. Первая победа на уровнях 5, 15, 25 и далее даёт 15 минут без рекламы. На каждом 10-м уровне — час, на каждом 100-м — сутки. Улучшите результат пройденного уровня и получите 10 минут без рекламы за каждую новую звезду.</small></details>' +
             '</div>'
           : '') +
         limitsButton() +
@@ -28945,6 +29646,7 @@ const Sound = (() => {
     match = null;
     paused = false;
     steering = null;
+    hudPress = null;
     pressed.clear();
     el.arena.hidden = true;
     el.home.hidden = false;
@@ -28957,7 +29659,10 @@ const Sound = (() => {
     else if (access('map')) level = index * 100 + 1;
     map();
   }
-  function map() {
+  function map(keepPosition = false) {
+    // Replacing the list used to jump from the chosen row to the last row.
+    const previous = keepPosition ? el.paper.querySelector('.mapgrid')?.scrollTop : null;
+    const restoreFocus = keepPosition && document.activeElement?.dataset.act === 'pickLevel';
     const chapter = regions[currentChapter],
       freeMap = access('map');
     let cells = '';
@@ -28973,7 +29678,7 @@ const Sound = (() => {
               ? '<small class="expedition">' + '◆'.repeat(save.expeditions[n]) + '</small>'
               : ''),
         (i % 10 ? '' : 'elite ') + (n === level ? 'chosen' : ''),
-        'data-id="' +
+        (n === level ? 'aria-current="true" ' : '') + 'data-id="' +
           n +
           '" aria-label="Уровень ' +
           n +
@@ -29047,6 +29752,24 @@ const Sound = (() => {
           : '') +
         '</div>',
     );
+    const grid = el.paper.querySelector('.mapgrid');
+    const chosen = grid.querySelector('.chosen');
+    followMapChoice = true;
+    revealMapChoice(grid, chosen, previous);
+    // Keep an on-screen selection visible when the grid changes shape, but
+    // do not pull players back after they scrolled to browse another row.
+    if (chosen) grid.addEventListener('scroll', () => {
+      followMapChoice = chosen.offsetTop + chosen.offsetHeight > grid.scrollTop &&
+        chosen.offsetTop < grid.scrollTop + grid.clientHeight;
+    });
+    if (restoreFocus) chosen?.focus({ preventScroll: true });
+  }
+  let followMapChoice = true;
+  function revealMapChoice(grid, chosen, previous) {
+    if (!chosen || grid.scrollHeight <= grid.clientHeight) return;
+    const top = chosen.offsetTop, h = chosen.offsetHeight;
+    grid.scrollTop = previous != null && top >= previous && top + h <= previous + grid.clientHeight
+      ? previous : top - (grid.clientHeight - h) / 2;
   }
   let collectionFilter = 0;
   // Only for the collection and its isolated trials. Never persist an override in a save or replay.
@@ -30040,6 +30763,7 @@ const Sound = (() => {
     }
     match.early = !World.ranked(save);
     steering = null;
+    hudPress = null;
     pressed.clear();
     paused = false;
     prevCounter = '';
@@ -30730,6 +31454,7 @@ const Sound = (() => {
     airNext = tideNext = dawnNext = wallNext = castNext = false;
     paused = true;
     steering = null;
+    hudPress = null;
     pressed.clear();
     modal(
       'pause',
@@ -31407,7 +32132,7 @@ const Sound = (() => {
       case 'pickLevel':
         level = act === 'front' ? save.next : id;
         currentChapter = stage(level).chapter;
-        map();
+        map(act === 'pickLevel');
         el.paper.querySelector('.actions').scrollIntoView({ block: 'nearest' });
         break;
       case 'prev':
@@ -31553,11 +32278,20 @@ const Sound = (() => {
   el.arena.addEventListener('pointerdown', (e) => {
     if (isTouch(e) && instant.has(e.target.closest('button:disabled'))) beginSteering(e, true);
   }, true);
+  // A second finger can tap pause or sound while the first is steering.
+  // Implicit touch capture keeps e.target on the original button even
+  // outside its bounds. A slide off or cancellation must abandon the tap.
+  const overButton = (e, button) => button.contains(document.elementFromPoint(e.clientX, e.clientY));
   el.arena.addEventListener('pointermove', (e) => {
     if (e.target === el.field || e.pointerId === steering) pointer(e);
+    if (e.pointerId === hudPress?.id && !overButton(e, hudPress.button)) hudPress = null;
   }, true);
   const release = (e) => {
     if (e.pointerId === steering) steering = null;
+    if (e.pointerId !== hudPress?.id) return;
+    const { button } = hudPress;
+    hudPress = null;
+    if (e.type === 'pointerup' && screen === 'battle' && overButton(e, button)) button.click();
   };
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
     el.arena.addEventListener(name, release, true);
@@ -31565,12 +32299,22 @@ const Sound = (() => {
   // A mobile browser can synthesize a click on the pause dialog after the
   // field has become inert, even if it delivered pointerup to the canvas.
   // Stop compatibility mouse events at their source. Keep scrolling and
-  // native clicks everywhere else, including the pause and sound buttons.
+  // native clicks for single-finger taps on the pause and sound buttons.
   const preventTap = (e) => {
     if (e.cancelable) e.preventDefault();
   };
   el.field.addEventListener('touchstart', preventTap, { passive: false });
   el.field.addEventListener('contextmenu', preventTap);
+  const hudButtons = new Set(el.arena.querySelectorAll('[data-act=pause], [data-act=sound]'));
+  for (const button of hudButtons) {
+    button.addEventListener(
+      'touchstart',
+      (e) => {
+        if (hudPress?.button === button) preventTap(e);
+      },
+      { passive: false },
+    );
+  }
   for (const button of instant) {
     button.addEventListener('touchstart', preventTap, { passive: false });
     button.addEventListener('pointerdown', (e) => {
@@ -31585,6 +32329,12 @@ const Sound = (() => {
     'pointerdown',
     (e) => {
       arenaPress = isTouch(e) && el.arena.contains(e.target) ? e.target.closest('button') || el.field : null;
+      if (steering !== null && screen === 'battle' && hudButtons.has(arenaPress)) {
+        hudPress = { id: e.pointerId, button: arenaPress };
+        // The release handler owns this tap. As for field drags, never let
+        // a follow-up compatibility click toggle sound or enter a dialog.
+        arenaPress = el.field;
+      }
     },
     true,
   );
