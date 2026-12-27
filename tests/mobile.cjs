@@ -63,9 +63,14 @@ async function run(browser, url, width, height) {
   await page.waitForSelector('#arena:not([hidden])');
   await advance(50);
   await page.tap('[data-act=pause]');
-  const quit = await center('#paper [data-act=home]');
+  // In landscape the exit button can be below the fold. A false pass is
+  // possible if the touch misses the screen and blur alone pauses the game.
+  const exit = await center('#paper [data-act=home]');
+  const target = exit[1] < height ? exit : await center('#paper [data-act=resume]');
+  assert.ok(target[1] > 0 && target[1] < height, 'Expected a visible pause button');
   await page.tap('[data-act=resume]');
-  await send('Start', quit);
+  await send('Start', [target[0] - 4, target[1]]);
+  await send('Move', target);
   await advance(2);
   await blur();
   await send('End');
