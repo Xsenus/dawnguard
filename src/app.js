@@ -117,7 +117,11 @@
     steering = null,
     lastTouch = -Infinity,
     skillButton = el.cast.querySelector('b');
-  function toast(msg) {
+  // Only short-lived success messages from the menu can be superseded by a
+  // new battle. Network errors and saving warnings keep their normal lifetime.
+  let menuNotice = false;
+  function toast(msg, transient = false) {
+    menuNotice = transient;
     const t = $('#toast');
     t.style.display = 'block';
     t.textContent = msg;
@@ -1434,7 +1438,7 @@
         await cloud.connect(profile);
         commerce = await Cloud.request('shop');
         offers();
-        toast('Демонстрация завершена. Деньги не списаны.');
+        toast('Демонстрация завершена. Деньги не списаны.', true);
       } else {
         const pay = document.createElement('form');
         pay.method = 'POST';
@@ -3213,7 +3217,11 @@
       return;
     }
     clearTimeout(wait);
-    if ($('#toast').textContent === 'Загрузка поля боя…') $('#toast').style.display = 'none';
+    if (menuNotice || $('#toast').textContent === 'Загрузка поля боя…') {
+      clearTimeout(toastId);
+      $('#toast').style.display = 'none';
+      menuNotice = false;
+    }
     pending = false;
     practice = trial;
     level = target;
@@ -4437,7 +4445,7 @@
         store({ type: 'banner', value: id });
         Sound.ui(act, id);
         home();
-        toast('Выбрано · ' + styles[id]);
+        toast('Выбрано · ' + styles[id], true);
         break;
       case 'shop':
         loadShop();
@@ -4577,7 +4585,7 @@
       case 'sync':
         work(async () => {
           await cloud.reload();
-          if (!cloud.issue) toast('Сохранение обновлено');
+          if (!cloud.issue) toast('Сохранение обновлено', true);
         });
         break;
       case 'remote':
@@ -4729,7 +4737,7 @@
 
         store();
         home();
-        toast('Прогресс восстановлен');
+        toast('Прогресс восстановлен', true);
         break;
       case 'map':
         currentChapter = stage(level).chapter;
