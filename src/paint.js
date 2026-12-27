@@ -184,18 +184,23 @@ const Paint = (() => {
     Math.random(),
   ]);
   function size() {
-    W = innerWidth;
-    H = innerHeight;
+    const prevW = W, prevH = H, prevRatio = ratio;
+    W = Math.max(1, innerWidth);
+    H = Math.max(1, innerHeight);
     const pixels = economy ? 740000 : mode === 'high' ? 3600000 : 2000000;
     ratio = Math.min(devicePixelRatio || 1, economy ? 1 : 2, Math.sqrt(pixels / (W * H)));
     document.body.classList.toggle('low', economy);
+    if (W === prevW && H === prevH && ratio === prevRatio) return;
     for (const [el, ct] of [
       [field, c],
       [dust, dc],
     ]) {
       const scale = el === dust ? Math.min(ratio, 1, Math.sqrt(600000 / (W * H))) : ratio;
-      el.width = Math.round(W * scale);
-      el.height = Math.round(H * scale);
+      const width = Math.max(1, Math.round(W * scale));
+      const height = Math.max(1, Math.round(H * scale));
+      // Reassigning even an unchanged dimension clears the backing store.
+      if (el.width !== width) el.width = width;
+      if (el.height !== height) el.height = height;
       ct.setTransform(scale, 0, 0, scale, 0, 0);
     }
     unit = Math.min(W * 0.134, H * 0.094);
@@ -219,7 +224,11 @@ const Paint = (() => {
       e.ellipse(16, 16, 3, 5.6, 0.51, 0, Math.PI * 2);
       e.fill();
     }
-    for (const [x, y, r, k] of motes) {
+    // Keep an even ember density on a small display. A phone previously
+    // paid for the desktop's 88 overlapping glow sprites at every refresh.
+    const count = Math.min(economy ? 32 : 88, Math.max(18, Math.ceil((W * H) / (economy ? 15000 : 7800))));
+    for (let i = 0; i < count; i++) {
+      const [x, y, r, k] = motes[i];
       dc.globalAlpha = ((0.46 + 0.43 * Math.sin(t * 1.7 + x * 50)) * r) / 2;
       dc.drawImage(
         ember,
@@ -2545,7 +2554,43 @@ const Paint = (() => {
         c.stroke(m.ring);
       }
     if (pending) c.restore();
-    for (const a of hits) if (!combos || a.life <= 1.5) threat(a, b);
+    // A boss often sends a full fan on the same beat. Resolve the matching
+    // lanes as one path so their overlap never obscures a neighbouring cue.
+    // Later beats and moving casters keep independent charge and geometry.
+    for (let i = 0; i < hits.length;) {
+      const a = hits[i];
+      if (combos && a.life > 1.5) {
+        i++;
+        continue;
+      }
+      let end = i + 1;
+      while (end < hits.length) {
+        const next = hits[end];
+        if (next.source !== a.source || next.life !== a.life || next.max !== a.max) break;
+        end++;
+      }
+      const top = a.source?.y ?? 0;
+      const charge = 1 - a.life / (combos ? Math.min(1.5, a.max) : a.max);
+      const group = warningGroup(hits, i, end, top);
+      c.globalAlpha = 0.085 + charge * 0.19;
+      c.fillStyle = '#ff1800';
+      c.fill(group.strip);
+      c.globalAlpha = 1;
+      c.strokeStyle = '#ff5848';
+      c.lineWidth = 1;
+      c.stroke(group.strip);
+      const t = charge ** 1.8;
+      const y = screenY(0.84);
+      const py = screenY(top) * (1 - t) + y * t;
+      for (const lane of group.lanes) {
+        const { x, r, tile } = lane;
+        c.drawImage(tile.rim, x - tile.w, y - tile.y, tile.w * 2, tile.height);
+        if (charge > 0) oval(x, y, r * charge, unit * 0.27 * charge, '#ff4629b9');
+        const originX = a.source?.x ?? lane.aim;
+        attackHead(screenX(originX, top) * (1 - t) + x * t, py, a.source);
+      }
+      i = end;
+    }
   }
   // Mark the closest paired strike, never a later lane or an overlapping
   // hazard. Draw above the formation so the route is visible in a crowd.
@@ -2600,7 +2645,7 @@ const Paint = (() => {
       y = Math.ceil((h + 3) * ratio);
     const rim = document.createElement('canvas');
     rim.width = w * 2;
-    rim.height = y * 2;
+    rim.height = y + Math.ceil(Math.max(h + 3, unit * 0.34 + 16) * ratio);
     const q = rim.getContext('2d');
     q.translate(w, y);
     q.scale(ratio, ratio);
@@ -2620,58 +2665,65 @@ const Paint = (() => {
       q.lineTo(sign * (r - Math.min(7, r * 0.21)), 0);
       q.fill();
     }
-    art = { rim, w: w / ratio, y: y / ratio };
+    // Bake a bright warning diamond with a contrasting stroke into the rim.
+    // No font dependency or separate caption draw for each danger zone.
+    q.translate(0, unit * 0.34);
+    q.beginPath();
+    q.moveTo(0, -13);
+    q.lineTo(10, 0);
+    q.lineTo(0, 13);
+    q.lineTo(-10, 0);
+    q.closePath();
+    q.fillStyle = '#511313';
+    q.strokeStyle = '#ffb883';
+    q.lineWidth = 1.4;
+    q.fill();
+    q.stroke();
+    q.fillStyle = '#fff6db';
+    q.fillRect(-1.6, -6.5, 3.2, 8.5);
+    q.fillRect(-1.6, 4, 3.2, 3);
+    art = { rim, w: w / ratio, y: y / ratio, height: rim.height / ratio };
     if (landingRings.size >= 12) landingRings.delete(landingRings.keys().next().value);
     landingRings.set(key, art);
     return art;
   }
-  function threat(a, b) {
-    const x = screenX(a.x, 0.84),
-      y = screenY(0.84),
-      r = half(0.84) * a.radius;
-    const originX = a.source?.x ?? a.x,
-      originY = a.source?.y ?? 0;
-    // Long combos show a fine outline for later strikes. Only approaching
-    // hazards fill the road, so the current escape route stays visible.
-    const charge = 1 - a.life / (b.level.chapter >= 50 ? Math.min(1.5, a.max) : a.max);
-    const top = originY * H;
-    let marker = markers.get(a);
-    if (
-      !marker ||
-      marker.w !== W ||
-      marker.h !== H ||
-      marker.x !== x ||
-      marker.r !== r ||
-      marker.ratio !== ratio
-    ) {
-      marker = { x, r, w: W, h: H, ring: landingRing(r), top: null, ratio };
-      markers.set(a, marker);
+  function warningGroup(hits, start, end, top) {
+    const first = hits[start];
+    let group = markers.get(first);
+    // resolveThreats compacts its array in place. Validate the whole group,
+    // including lane order, before reusing a path on the following frame.
+    if (group && group.w === W && group.h === H && group.ratio === ratio && group.lanes.length === end - start) {
+      let valid = true;
+      for (let i = start; i < end; i++) {
+        const lane = group.lanes[i - start];
+        if (lane.aim !== hits[i].x || lane.radius !== hits[i].radius) {
+          valid = false;
+          break;
+        }
+      }
+      if (valid && group.top === top) return group;
+      if (!valid) group = null;
+    } else group = null;
+    if (!group) {
+      group = { w: W, h: H, ratio, lanes: [] };
+      for (let i = start; i < end; i++) {
+        const { x: aim, radius } = hits[i];
+        const r = half(0.84) * radius;
+        group.lanes.push({ aim, radius, x: screenX(aim, 0.84), r, tile: landingRing(r) });
+      }
+      markers.set(first, group);
     }
-    if (marker.top !== top) {
-      const strip = new Path2D();
-      strip.moveTo(screenX(a.x - a.radius, originY), top);
-      strip.lineTo(x - r, y);
-      strip.lineTo(x + r, y);
-      strip.lineTo(screenX(a.x + a.radius, originY), top);
+    const strip = new Path2D();
+    for (const { aim, radius, x, r } of group.lanes) {
+      strip.moveTo(screenX(aim - radius, top), screenY(top));
+      strip.lineTo(x - r, screenY(0.84));
+      strip.lineTo(x + r, screenY(0.84));
+      strip.lineTo(screenX(aim + radius, top), screenY(top));
       strip.closePath();
-      marker.top = top;
-      marker.strip = strip;
     }
-    c.globalAlpha = 0.085 + charge * 0.19;
-    c.fillStyle = '#ff1800';
-    c.fill(marker.strip);
-    c.globalAlpha = 1;
-    c.strokeStyle = '#ff5848';
-    c.lineWidth = 1;
-    c.stroke(marker.strip);
-    const tile = marker.ring;
-    c.drawImage(tile.rim, x - tile.w, y - tile.y, tile.w * 2, tile.y * 2);
-    oval(x, y, r * charge, unit * 0.27 * charge, '#ff4629b9');
-    caption('!', x, y + unit * 0.34, 24, 28);
-    const t = charge ** 1.8,
-      px = screenX(originX, originY) * (1 - t) + x * t,
-      py = top * (1 - t) + y * t;
-    attackHead(px, py, a.source);
+    group.top = top;
+    group.strip = strip;
+    return group;
   }
   const activeArcs = new Map(),
     bolts = [];

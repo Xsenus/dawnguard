@@ -241,6 +241,37 @@ async function main() {
     assert.deepEqual(cues, [4, 5, 4]);
     console.log('Dense volley ranks, spell heads and warning sources', cues);
 
+    // A cached strip must follow its caster, and survive reordered, shrinking
+    // and staggered groups. Compare the entire frame with fresh threat objects.
+    await page.evaluate(async () => {
+      const { pixels, battle } = visual;
+      const b = await battle(1, 0, 5);
+      b.shots = [];
+      const source = { x: 0.1, y: 0.18, type: 3 };
+      b.threats = [-0.38, 0, 0.38].map((x) => ({ x, radius: 0.15, max: 1.4, life: 0.73, source }));
+      Paint.paint(b, 0);
+      let previous = pixels();
+      dispatchEvent(new Event('resize'));
+      if (previous !== pixels()) throw Error('Unchanged viewport cleared a paused frame');
+      for (const change of [
+        () => (b.threats[1].radius = 0.24),
+        () => (source.y = 0.36),
+        () => (b.threats[1].life = 0.2),
+        () => (b.threats[1].life = b.threats[0].life),
+        () => b.threats.splice(1, 1),
+        () => (b.threats[1].x = 0.1),
+      ]) {
+        change();
+        Paint.paint(b, 0);
+        const frame = pixels();
+        if (previous === frame) throw Error('Warning did not respond to ' + change);
+        b.threats = b.threats.map((lane) => ({ ...lane }));
+        Paint.paint(b, 0);
+        if (pixels() !== frame) throw Error('Stale warning path after ' + change);
+        previous = frame;
+      }
+    });
+
     // Test the reward above the squad independently of moving drops, HUD
     // values and sound. Reduced motion must leave a static, readable badge.
     for (const mode of ['reduce', 'no-preference']) {

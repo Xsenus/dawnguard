@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-const previous = execFileSync('git', ['show', 'e104ae3:src/paint.js']);
+const previous = execFileSync('git', ['show', 'd91dbb4:src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -16,8 +16,9 @@ const server = createServer({ file: ':memory:', origin: '' });
     headless: true,
   });
   const reports = {};
+  const menu = [];
   const errors = [];
-  console.log('Mobile Canvas 390 × 844, DPR 2, 1.32.0 (e104ae3) and current');
+  console.log('Mobile Canvas 390 × 844, DPR 2, 1.32.1 (d91dbb4) and current');
   for (const i of [0, 1, 1, 0, 0, 1]) {
     const p = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -32,6 +33,19 @@ const server = createServer({ file: ':memory:', origin: '' });
     await p.addInitScript(() => (window.requestAnimationFrame = () => 1));
     await p.goto('http://127.0.0.1:' + server.address().port + '/');
     await p.waitForLoadState('networkidle');
+    menu[i] = await p.evaluate(() => {
+      const dust = document.querySelector('#dust').getContext('2d');
+      const counts = [];
+      for (const quality of ['high', 'low']) {
+        Paint.quality(quality);
+        let draws = 0;
+        dust.drawImage = () => draws++;
+        Paint.idle(100000 + counts.length);
+        delete dust.drawImage;
+        counts.push(draws);
+      }
+      return counts;
+    });
     const report = await p.evaluate(async () => {
       let seed = 4421;
       Math.random = () => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -162,11 +176,13 @@ const server = createServer({ file: ':memory:', origin: '' });
         return (s[8] + s[9]) / 2;
       }),
     );
+  console.log('Home embers, high and economy', menu);
+  assert.deepEqual(menu, [[88, 88], [43, 22]]);
   assert.deepEqual(errors, []);
   assert.ok(reports.dense.draws[1] <= reports.idle.draws[1] + 85);
-  assert.ok(reports.chain.ops[1] < reports.chain.ops[0], 'Batch charged spell tips');
-  assert.ok(reports.warnings.ops[1] < reports.warnings.ops[0], 'Pre-render the hazard rim');
-  assert.ok(reports['hits-128'].ops[1] < reports['hits-128'].ops[0] / 2, 'Bound repeated impacts');
+  assert.ok(reports.chain.ops[1] <= reports.chain.ops[0], 'Retain batched charged spell tips');
+  assert.ok(reports.warnings.ops[1] <= reports.warnings.ops[0] - 16, 'Batch synchronized lanes and captions');
+  assert.ok(reports['hits-128'].ops[1] <= reports['hits-128'].ops[0], 'Bound repeated impacts');
   await browser.close();
   server.close();
 })().catch((err) => {
