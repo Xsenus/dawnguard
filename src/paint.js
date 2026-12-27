@@ -1919,7 +1919,7 @@ const Paint = (() => {
     if (ink) c.stroke();
     for (let i = 0; i < n; i++) {
       const v = trails[i];
-      projectile(v.p, time, v.x, v.y, v.dx, v.dy, true);
+      projectile(v.p, time, v.x, v.y, v.dx, v.dy, true, tier);
       v.p = null;
     }
   }
@@ -2050,9 +2050,64 @@ const Paint = (() => {
       const k = (unit * 0.44) / (Math.sqrt(dx * dx + dy * dy) || 1);
       line(x, y, x + dx * k, y + dy * k, p.color, Math.max(2, unit * 0.053));
     }
-    projectile(p, time, x, y, dx, dy, false);
+    projectile(p, time, x, y, dx, dy, false, tier);
   }
-  function projectile(p, time, x, y, dx, dy, dense) {
+  // Once trails converge, draw the glow and the spell emblem together.
+  // Limit the cache across successive weapons, ranks and training sessions.
+  const spellTips = new Map();
+  let lastTip;
+  function spellTip(kind, color, tier) {
+    if (lastTip?.kind === kind && lastTip.color === color && lastTip.tier === tier) return lastTip.art;
+    const key = kind + '/' + tier + '/' + color;
+    lastTip = spellTips.get(key);
+    if (lastTip) return lastTip.art;
+    const art = document.createElement('canvas');
+    art.width = art.height = 64;
+    const q = art.getContext('2d');
+    q.drawImage(haloTexture(color), 0, 0, 64, 64);
+    q.translate(32, 32);
+    q.fillStyle = '#fffde4';
+    q.strokeStyle = '#fffbe6';
+    q.lineJoin = 'round';
+    q.lineWidth = 2.5;
+    q.beginPath();
+    if (kind === 'chain') {
+      q.moveTo(6, -17);
+      q.lineTo(-10, 2);
+      q.lineTo(-2, 2);
+      q.lineTo(-5, 16);
+      q.lineTo(11, -3);
+      q.lineTo(2, -3);
+      q.closePath();
+      q.fill();
+    } else if (kind === 'ice') {
+      q.moveTo(0, -16);
+      q.lineTo(10, 0);
+      q.lineTo(0, 16);
+      q.lineTo(-10, 0);
+      q.closePath();
+      q.stroke();
+      q.fillRect(-2, -8, 4, 16);
+    } else {
+      q.arc(0, 0, kind === 'sun' ? 8 : 5, 0, Math.PI * 2);
+      q.fill();
+      if (kind === 'rift' || kind === 'blast') {
+        q.beginPath();
+        q.ellipse(0, 0, 14, kind === 'rift' ? 7 : 14, -0.8, 0, Math.PI * 2);
+        q.stroke();
+      }
+    }
+    const rays = (kind === 'sun' ? 4 : 0) + tier * 2;
+    for (let n = 0; n < rays; n++) {
+      q.rotate((2 * Math.PI) / rays);
+      q.fillRect(16, -1.5, 3 + tier, 3);
+    }
+    if (spellTips.size >= 24) spellTips.delete(spellTips.keys().next().value);
+    lastTip = { kind, color, tier, art };
+    spellTips.set(key, lastTip);
+    return art;
+  }
+  function projectile(p, time, x, y, dx, dy, dense, tier) {
     const size = unit * 0.44;
     const special = specials[p.kind];
     if (special && p.origin === 'hero') {
@@ -2161,12 +2216,8 @@ const Paint = (() => {
       }
       c.restore();
     } else {
-      light(x, y, unit * 0.24, p.color, 0.84);
-      if (!economy && (p.kind === 'rift' || p.kind === 'ice' || p.kind === 'blast')) {
-        c.lineWidth = 1.6;
-        oval(x, y, unit * 0.1, unit * 0.1, p.color, true);
-      }
-      oval(x, y, 2.4, 2.4, '#ffffe8');
+      const r = Math.max(9, unit * (0.214 + 0.015 * tier));
+      c.drawImage(spellTip(p.kind, p.color, tier), x - r, y - r, r * 2, r * 2);
     }
   }
   // A telegraph stays on its lane while the charge animates. Rebuild only
@@ -2174,25 +2225,40 @@ const Paint = (() => {
   const markers = new WeakMap();
   // Cache the warning head with its bright core. Avoid two canvas blend
   // transitions plus a new ellipse for each incoming strike in each frame.
-  let warningHead;
-  function attackHead(px, py) {
-    if (!warningHead) {
+  const warningHeads = [];
+  function attackHead(px, py, source) {
+    const kind = !source ? 0 : source.boss ? 1 : source.type === 2 ? 2 : 3;
+    if (!warningHeads[kind]) {
       const texture = document.createElement('canvas');
       texture.width = texture.height = 96;
       const ctx = texture.getContext('2d');
       ctx.globalAlpha = 0.78;
       ctx.drawImage(haloTexture('#ff4a00'), 0, 0, 96, 96);
       ctx.globalAlpha = 1;
-      ctx.fillStyle = '#ffecac';
-      ctx.beginPath();
-      ctx.ellipse(48, 48, 7.5, 11.2, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fffdf6';
-      ctx.fillRect(46, 39, 4, 15);
-      warningHead = texture;
+      ctx.translate(48, 48);
+      ctx.fillStyle = '#fff0b0';
+      if (kind === 1) {
+        ctx.fill(new Path2D('M-16 -10 L-6 -4 L0 -18 L6 -4 L16 -10 L11 8 L0 15 L-11 8 Z'));
+        ctx.fillStyle = '#cc2e19';
+        ctx.fill(new Path2D('M0 -7 L5 0 L0 8 L-5 0 Z'));
+      } else if (kind === 2) {
+        ctx.fill(new Path2D('M0 17 L-11 -7 L-2 -2 L-2 -18 L2 -18 L2 -2 L11 -7 Z'));
+      } else {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 7.5, 11.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (kind === 3) {
+          ctx.strokeStyle = '#ffb583';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, 15, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      warningHeads[kind] = texture;
     }
     const r = unit * 0.48;
-    c.drawImage(warningHead, px - r, py - r, r * 2, r * 2);
+    c.drawImage(warningHeads[kind], px - r, py - r, r * 2, r * 2);
   }
   // Distant warnings do not move along the bridge. Build each outline once
   // and group the dashed strokes under a single canvas state change.
@@ -2273,6 +2339,43 @@ const Paint = (() => {
     }
     c.restore();
   }
+  // Cache the stationary rim at screen resolution. The fill advances each frame.
+  // The actual horizontal radius remains the one tested by resolveThreats.
+  const landingRings = new Map();
+  function landingRing(r) {
+    const h = unit * 0.27;
+    const key = [r, h, ratio].join('/');
+    let art = landingRings.get(key);
+    if (art) return art;
+    const w = Math.ceil((r + 3) * ratio),
+      y = Math.ceil((h + 3) * ratio);
+    const rim = document.createElement('canvas');
+    rim.width = w * 2;
+    rim.height = y * 2;
+    const q = rim.getContext('2d');
+    q.translate(w, y);
+    q.scale(ratio, ratio);
+    q.beginPath();
+    q.ellipse(0, 0, r, h, 0, 0, Math.PI * 2);
+    q.fillStyle = '#ed260961';
+    q.fill();
+    q.lineWidth = 2;
+    q.strokeStyle = '#ff9067';
+    q.stroke();
+    // Gold notches mark the exact two edges even against orange scenery.
+    q.fillStyle = '#fff2a5';
+    for (const sign of [-1, 1]) {
+      q.beginPath();
+      q.moveTo(sign * r, -h * 0.5);
+      q.lineTo(sign * r, h * 0.5);
+      q.lineTo(sign * (r - Math.min(7, r * 0.21)), 0);
+      q.fill();
+    }
+    art = { rim, w: w / ratio, y: y / ratio };
+    if (landingRings.size >= 12) landingRings.delete(landingRings.keys().next().value);
+    landingRings.set(key, art);
+    return art;
+  }
   function threat(a, b) {
     const x = screenX(a.x, 0.84),
       y = screenY(0.84),
@@ -2284,10 +2387,15 @@ const Paint = (() => {
     const charge = 1 - a.life / (b.level.chapter >= 50 ? Math.min(1.5, a.max) : a.max);
     const top = originY * H;
     let marker = markers.get(a);
-    if (!marker || marker.w !== W || marker.h !== H || marker.x !== x || marker.r !== r) {
-      const ring = new Path2D();
-      ring.ellipse(x, y, r, unit * 0.27, 0, 0, Math.PI * 2);
-      marker = { x, r, w: W, h: H, ring, top: null };
+    if (
+      !marker ||
+      marker.w !== W ||
+      marker.h !== H ||
+      marker.x !== x ||
+      marker.r !== r ||
+      marker.ratio !== ratio
+    ) {
+      marker = { x, r, w: W, h: H, ring: landingRing(r), top: null, ratio };
       markers.set(a, marker);
     }
     if (marker.top !== top) {
@@ -2307,17 +2415,14 @@ const Paint = (() => {
     c.strokeStyle = '#ff5848';
     c.lineWidth = 1;
     c.stroke(marker.strip);
-    c.fillStyle = '#ed260961';
-    c.fill(marker.ring);
-    c.lineWidth = 2.5;
-    c.strokeStyle = '#ff9569';
-    c.stroke(marker.ring);
+    const tile = marker.ring;
+    c.drawImage(tile.rim, x - tile.w, y - tile.y, tile.w * 2, tile.y * 2);
     oval(x, y, r * charge, unit * 0.27 * charge, '#ff4629b9');
     caption('!', x, y + unit * 0.34, 24, 28);
     const t = charge ** 1.8,
       px = screenX(originX, originY) * (1 - t) + x * t,
       py = top * (1 - t) + y * t;
-    attackHead(px, py);
+    attackHead(px, py, a.source);
   }
   const activeArcs = new Map(),
     bolts = [];
@@ -2355,9 +2460,13 @@ const Paint = (() => {
   // Render the same material that is heard on contact. Cache only the most
   // recent colours, including allies and projectiles fired before a gate.
   const contactArt = new Map();
+  let lastContact;
   function contactStamp(kind, colour, tier) {
-    const cached = contactArt.get(kind);
-    if (cached?.colour === colour && cached.tier === tier) return cached;
+    if (lastContact?.kind === kind && lastContact.colour === colour && lastContact.tier === tier)
+      return lastContact;
+    const key = kind + '/' + tier + '/' + colour;
+    lastContact = contactArt.get(key);
+    if (lastContact) return lastContact;
     const material = World.material(kind);
     const stamp = document.createElement('canvas');
     stamp.width = stamp.height = 96;
@@ -2435,10 +2544,10 @@ const Paint = (() => {
     }
     const spin = material === 'moon' || material === 'bounce' || material === 'rift' || material === 'flame';
     const heavy = material === 'blast' || material === 'stun' || material === 'ice';
-    const art = { stamp, colour, tier, spin, heavy };
-    if (contactArt.size >= 12 && !cached) contactArt.delete(contactArt.keys().next().value);
-    contactArt.set(kind, art);
-    return art;
+    lastContact = { kind, stamp, colour, tier, spin, heavy };
+    if (contactArt.size >= 24) contactArt.delete(contactArt.keys().next().value);
+    contactArt.set(key, lastContact);
+    return lastContact;
   }
   // Snapshot coordinates, never the pooled projectile. One reserved slot
   // lets a boss register a hit even during a wave of simultaneous deaths.

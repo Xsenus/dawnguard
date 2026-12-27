@@ -83,6 +83,41 @@ async function main() {
     });
     assert.deepEqual(arsenal, [W.heroes.length, W.weapons.length]);
 
+    // Fix the flight path and the colour so only the warning source or the
+    // projectile emblem can change. Inspect just the field above the squad.
+    const cues = await page.evaluate(async () => {
+      const { pixels, battle } = visual;
+      const b = await battle(1, 0, 5);
+      const [shot] = b.shots;
+      b.shots = Array.from({ length: 12 }, (_, i) => ({ ...shot, startX: (i - 5.5) * 0.13 }));
+      const ranks = new Set(),
+        emblems = new Set(),
+        warnings = new Set();
+      for (let tier = 0; tier < 4; tier++) {
+        b.previewTier = tier;
+        Paint.paint(b, 0);
+        ranks.add(pixels(50, 350, 290, 135));
+      }
+      for (const kind of ['chain', 'ice', 'sun', 'rift', 'blast']) {
+        for (const p of b.shots) p.kind = kind;
+        Paint.paint(b, 0);
+        emblems.add(pixels(50, 350, 290, 135));
+      }
+      b.shots = [];
+      for (const source of [null, { boss: true }, { type: 2 }, { type: 3 }]) {
+        if (source) Object.assign(source, { x: 0, y: 0 });
+        b.threats = [{ x: 0, radius: 0.21, life: 0.7, max: 1.4, source }];
+        Paint.paint(b, 0);
+        warnings.add(pixels(150, 145, 90, 120));
+        const frame = pixels();
+        Paint.paint(b, 0);
+        if (pixels() !== frame) throw Error('Paused warning changed');
+      }
+      return [ranks.size, emblems.size, warnings.size];
+    });
+    assert.deepEqual(cues, [4, 5, 4]);
+    console.log('Dense volley ranks, spell heads and warning sources', cues);
+
     // Keep the hero, projectile position, time and backdrop fixed. Only
     // material, actual projectile colour and presentation rank may vary.
     const impact = await page.evaluate(async () => {
@@ -163,7 +198,10 @@ async function main() {
     });
     assert.equal(impact.combinations, W.weapons.length * 4);
     assert.equal(impact.shapes, 14);
-    assert.deepEqual(impact.budgets, [[1, 20, 21, 0], [1, 6, 7, 0]]);
+    assert.deepEqual(impact.budgets, [
+      [1, 20, 21, 0],
+      [1, 6, 7, 0],
+    ]);
 
     for (const reducedMotion of ['no-preference', 'reduce']) {
       await page.emulateMedia({ reducedMotion });
