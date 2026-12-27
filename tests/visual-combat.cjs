@@ -83,6 +83,140 @@ async function main() {
     });
     assert.deepEqual(arsenal, [W.heroes.length, W.weapons.length]);
 
+    // Keep the hero, projectile position, time and backdrop fixed. Only
+    // material, actual projectile colour and presentation rank may vary.
+    const impact = await page.evaluate(async () => {
+      const { battle, pixels, ctx } = visual;
+      const b = await battle(1, 0, 0);
+      b.shots.length = 0;
+      const target = { x: 0, y: 0.4, type: 0 };
+      const crop = () => pixels(134, 250, 122, 103);
+      Paint.clear();
+      Paint.paint(b, 0);
+      const blank = crop();
+      const art = new Set(),
+        groups = new Map();
+      for (const w of World.weapons) {
+        const kind = w[6];
+        groups.set(World.material(kind), kind);
+        const ranks = new Set();
+        for (let rank = 0; rank < 4; rank++) {
+          b.previewTier = rank;
+          Paint.clear();
+          const p = { kind, color: w[5] };
+          Paint.fx('impact', { u: target, p }, b, false);
+          // Battle immediately reuses projectile records after a strike.
+          p.kind = 'bow';
+          p.color = '#000000';
+          Paint.paint(b, 0.071);
+          const frame = crop();
+          if (frame === blank) throw Error('Missing contact ' + kind);
+          ranks.add(frame);
+          art.add(frame);
+        }
+        if (ranks.size !== 4) throw Error('Missing contact ranks ' + kind);
+      }
+      const shapes = new Set();
+      for (const kind of groups.values()) {
+        Paint.clear();
+        Paint.fx('impact', { u: target, p: { kind, color: '#ffc350' } }, b, false);
+        Paint.paint(b, 0.071);
+        const frame = crop();
+        shapes.add(frame);
+        Paint.paint(b, 0);
+        if (frame !== crop()) throw Error('Paused contact changed ' + kind);
+        Paint.paint(b, 0.11);
+        if (frame === crop()) throw Error('Frozen contact ' + kind);
+        Paint.paint(b, 0.1);
+        if (crop() !== blank) throw Error('Stale contact ' + kind);
+      }
+      const budgets = [];
+      for (const quality of ['high', 'low']) {
+        Paint.quality(quality);
+        const count = () => {
+          const blit = ctx.drawImage;
+          let draws = 0;
+          ctx.drawImage = function (...args) {
+            draws++;
+            return blit.apply(this, args);
+          };
+          try {
+            Paint.paint(b, 0);
+            return draws;
+          } finally {
+            delete ctx.drawImage;
+          }
+        };
+        Paint.clear();
+        const idle = count();
+        const fire = (u) => Paint.fx('impact', { u, p: { kind: 'bow', color: '#ffeeaa' } }, b, false);
+        for (let i = 0; i < 80; i++) fire(target);
+        const overlap = count() - idle;
+        for (let i = 0; i < 100; i++) fire({ x: (i % 10) * 0.1, y: 0.12 + Math.floor(i / 10) * 0.06 });
+        const army = count() - idle;
+        for (let i = 0; i < 8; i++) fire({ ...target, boss: true });
+        const boss = count() - idle;
+        Paint.clear();
+        budgets.push([overlap, army, boss, count() - idle]);
+      }
+      return { combinations: art.size, shapes: shapes.size, budgets };
+    });
+    assert.equal(impact.combinations, W.weapons.length * 4);
+    assert.equal(impact.shapes, 14);
+    assert.deepEqual(impact.budgets, [[1, 20, 21, 0], [1, 6, 7, 0]]);
+
+    for (const reducedMotion of ['no-preference', 'reduce']) {
+      await page.emulateMedia({ reducedMotion });
+      const { crowns, hit } = await page.evaluate(async () => {
+        Paint.quality('high');
+        const { battle, pixels, ctx } = visual;
+        const b = await battle(World.limit, 0, 3);
+        b.shots.length = 0;
+        Paint.clear();
+        const hit = [];
+        const blit = ctx.drawImage;
+        // The glint can fade in reduced motion, but must not expand or spin.
+        ctx.drawImage = function (source, ...args) {
+          if (source.width === 96 && source.height === 96)
+            hit.push([args[2], ctx.getTransform().a, ctx.getTransform().b]);
+          return blit.call(this, source, ...args);
+        };
+        try {
+          const p = { kind: 'moon', color: '#ffc350' };
+          Paint.fx('impact', { u: { x: 0.1, y: 0.4 }, p }, b, true);
+          Paint.paint(b, 0.04);
+          Paint.paint(b, 0.06);
+        } finally {
+          delete ctx.drawImage;
+        }
+        b.spawnBoss();
+        b.boss.hp = 0;
+        b.boss.y = 0.48;
+        Paint.clear();
+        Paint.paint(b, 0);
+        const area = () => pixels(0, 170, 390, 390);
+        const empty = area();
+        const frames = new Set();
+        for (let rank = 0; rank < 4; rank++) {
+          b.previewTier = rank;
+          Paint.fx('death', b.boss, b, true);
+          Paint.paint(b, 0.32);
+          const key = area();
+          frames.add(key);
+          Paint.paint(b, 0);
+          if (area() !== key) throw Error('Paused boss changed');
+          Paint.paint(b, 0.52);
+          if (area() !== empty) throw Error('Boss still visible behind results');
+          Paint.clear();
+        }
+        return { crowns: [frames.size, frames.has(empty)], hit };
+      });
+      assert.deepEqual(crowns, reducedMotion === 'reduce' ? [1, true] : [4, false]);
+      assert.equal(hit.length, 2);
+      if (reducedMotion === 'reduce') assert.deepEqual(hit[0], hit[1]);
+      else assert.notDeepEqual(hit[0], hit[1]);
+    }
+
     // Exclude drifting, chapter-specific particles from tracer comparisons.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const tiers = await page.evaluate(async () => {
@@ -184,7 +318,9 @@ async function main() {
     console.log(
       'Combat visuals:',
       ...arsenal,
-      'unique hero and projectile frames, 4 ranks, dense volleys, pause and reduced motion',
+      'unique hero and projectile frames,',
+      impact.combinations,
+      'ranked impacts, 14 materials, boss defeats, dense volleys, pause and reduced motion',
     );
   } finally {
     await browser?.close();
