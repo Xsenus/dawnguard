@@ -8,15 +8,19 @@ const { join, resolve } = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { version } = require('../package.json');
 const output = resolve(__dirname, '../docs/publishing/qa/' + version.replaceAll('.', '') + '-effects.mp4');
-// Repeat the bow formation and movement for a direct comparison. The
-// practice scenes shorten the wait for reinforcements, never their timers.
+// Keep launch and contact in view by sampling the weapon scenes at half speed.
+// The defence scenes return to real time and frame the squad more closely.
 const scenes = [
-  ...[0, 70].map((strength) => ({ kind: 'bow', frames: 75, level: 1, hero: 0, weapon: 0, strength })),
-  { kind: 'wounds', frames: 90, level: 401, hero: 2, weapon: 5, strength: 70 },
-  { kind: 'signal', frames: 165, level: 40, hero: 1, weapon: 1, strength: 35 },
-  { kind: 'strike', frames: 105, level: 801, hero: 0, weapon: 0, strength: 70 },
-  { kind: 'cargo', frames: 150, level: 12201, hero: 119, weapon: 127, strength: 70 },
-  { kind: 'boss', frames: 180, level: 100, hero: 3, weapon: 9, strength: 70 },
+  ...[0, 70].map((strength) => ({ kind: 'phoenix', frames: 90, level: 25, hero: 3, weapon: 11, strength })),
+  { kind: 'prism', frames: 105, level: 1301, hero: 26, weapon: 34, strength: 70 },
+  { kind: 'glacier', frames: 105, level: 401, hero: 21, weapon: 29, strength: 70 },
+  { kind: 'wing', frames: 105, level: 501, hero: 25, weapon: 33, strength: 70 },
+  { kind: 'fox', frames: 120, level: 24, hero: 16, weapon: 49, strength: 70 },
+  { kind: 'shield', frames: 120, level: 5, hero: 1, weapon: 7, strength: 45 },
+  ...[9, 30].map((plates) => ({
+    kind: 'armour', frames: 75, level: 801, hero: 33, weapon: 1, strength: 70, plates,
+  })),
+  { kind: 'dome', frames: 105, level: 20, hero: 15, weapon: 1, strength: 70 },
 ];
 const frames = scenes.reduce((total, scene) => total + scene.frames, 0);
 async function render(out) {
@@ -40,7 +44,7 @@ async function render(out) {
     await p.goto('http://127.0.0.1:' + server.address().port, { waitUntil: 'networkidle' });
     await p.evaluate(
       async ({ code, version, scenes, frames }) => {
-        let seed = 51;
+        let seed = 52;
         Math.random = () => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
         document.querySelector('#home').hidden = true;
         document.querySelector('#arena').hidden = false;
@@ -84,20 +88,23 @@ async function render(out) {
           detail,
           start = 0,
           chapter = 0,
-          cargo = 0;
+          returned = 0;
         const seen = new Set();
         const emit = (k, v) => {
           seen.add(k);
-          if (k === 'shot') seen.add('boost' + Math.round(b.shotBoost));
-          if (k === 'cargo') cargo = v;
-          if (k === 'death') {
-            if (v.freeze > 0) seen.add('ice');
-            if (v.dot > 0) seen.add('fire');
-          }
           Paint.fx(k, v, b, true);
           const before = voices;
           audio.battle(k, v, b);
-          if (voices > before) seen.add('heard-' + k);
+          const heard = voices > before;
+          if (heard) seen.add('heard-' + k);
+          if (k === 'impact') {
+            // Record the resolved weakness, not just a projectile passing
+            // over a vulnerable unit. The mixer can throttle a busy volley.
+            const hit = v.p.kind + (v.bonus === 3 ? '-triple' : '');
+            if (v.p.kind === 'bow' && v.p.origin === 'sky') returned++;
+            seen.add(hit);
+            if (heard) seen.add('heard-' + hit);
+          }
         };
         const wash = q.createLinearGradient(0, 0, 0, H);
         wash.addColorStop(0, '#000b14f9');
@@ -108,110 +115,78 @@ async function render(out) {
           await stops[i];
           if (Math.abs(ctx.currentTime - i / 30) > 128 / 48000 + 1e-6)
             throw Error('Audio frame drift at ' + i);
-          const { kind, level: n, hero, weapon, strength, frames: length } = scenes[chapter];
+          const { kind, level: n, hero, weapon, strength, frames: length, plates } = scenes[chapter];
           const t = i - start;
+          const defence = kind === 'shield' || kind === 'armour' || kind === 'dome';
           if (t === 0) {
             seen.clear();
+            returned = 0;
             const save = { ...World.fresh(), hero, weapon, next: n };
             save.levels[0] = strength;
-            if (kind === 'strike') save.engraving = 55;
-            if (kind === 'cargo') {
-              save.engraving = 56;
-              save.relic = 123;
-            }
             Paint.clear();
             await Paint.prepare(n, save, undefined, true);
             b = new Battle(n, save);
             b.emit = emit;
-            b.followers = kind === 'bow' ? 18 : kind === 'wounds' ? 4 : 9;
+            b.followers = 6;
             b.gate = null;
             b.drops = [];
             b.choices = [];
             b.schedule = null;
             b.time = 1;
             b.shield = 0;
-            b.skill = 12;
+            b.skill = 0;
+            b.notified = true;
+            b.plates = plates || 0;
+            b.shot = defence ? 0.3 : kind === 'phoenix' ? 0.66 : 0.14;
+            // Open with a third volley. Foxes fly in from the far end of
+            // the lane, ahead of the additional fire from Ren's skill.
+            if (kind === 'fox') b.volley = 2;
             b.nextSeed = b.nextPearl = b.nextBeacon = b.waveTimer = Infinity;
-            if (kind === 'boss') {
-              head = b.level.boss;
-              detail = 'ЗАЛП РАССВЕТА     ·     СРЫВ АТАКИ';
-              audio.update(setup, 'boss');
-              b.startDrill();
-              b.light = 100;
-              // Start near the end of a practice duel. The volley,
-              // interrupt and final hit all run through normal combat.
-              Object.assign(b.boss, {
-                max: 12000,
-                hp: 3900,
-                open: 1000,
-                reserve: 350,
-                y: 0.43,
-                speed: 0,
-                attack: 1.15,
-              });
-            } else {
-              const first = b.units[0];
-              // Wounded flanks let the same lightning chain demonstrate
-              // both the falling ice and the rising embers on defeat.
-              const health =
-                kind === 'wounds' ? [0.69, 0.17, 0.48, 0.39, 0.19] : [0.85, 0.49, 0.15, 0.68, 0.26];
-              const max = kind === 'wounds' ? 620 : kind === 'strike' ? 2400 : 10000;
-              b.units = Array.from({ length: 15 }, (_, j) => ({
-                ...first,
-                id: j,
-                x: ((j % 5) - 2) * 0.36,
-                y: 0.26 + Math.floor(j / 5) * 0.136,
-                t: 0,
-                type: j % 9,
-                hp: max * health[j % 5],
-                max,
-                speed: 0.023,
-                attack: 6,
-              }));
-              if (kind === 'bow') {
-                const rank = ['I', 'II', 'III', 'IV'][World.effectTier(n, b.base)];
-                head = World.weapons[weapon][0];
-                detail = 'РАНГ  ' + rank + '     ·     СИЛА  ' + strength;
-              } else if (kind === 'wounds') {
-                head = 'Огонь и лёд';
-                detail = 'ГЛАС ГРОМА     ·     ЦЕПНАЯ МОЛНИЯ';
-                for (const [j, u] of b.units.entries()) {
-                  if (j % 5 < 2) u.freeze = 4;
-                  if (j % 5 >= 3) {
-                    u.burn = 4;
-                    u.dot = 1;
-                  }
-                }
-              } else if (kind === 'signal') {
-                head = 'Сигнальные огни';
-                detail = 'ПОДКРЕПЛЕНИЕ     ·     ОРЛЫ И МАГИ';
-                b.nextBeacon = b.time;
-              } else {
-                head = 'Дирижабль';
-                detail =
-                  kind === 'strike' ? 'ВОЗДУШНЫЙ УДАР     ·     СИЛА  ×8' : 'ФЛОТИЛИЯ     ·     СЕРДЦЕ МАШИНЫ';
-                b.nextFlight = b.time;
-              }
-            }
+            const rank = ['I', 'II', 'III', 'IV'][World.effectTier(n, b.base)];
+            const h = World.heroes[hero];
+            head = defence ? (plates ? 'Запас брони' : h[3]) : World.weapons[weapon][0];
+            detail = h[0].toUpperCase() + '     ·     РАНГ  ' + rank + (defence ? '' : '     ·     ЗАМЕДЛЕНО');
+            const first = b.units[0];
+            const cols = defence ? 3 : 5;
+            // Each formation has enough health for a second hit. In the
+            // close-ups the central archer aims at the player with a warning.
+            // Start the two armour shots with different stockpiles.
+            b.units = Array.from({ length: (defence ? 2 : 3) * cols }, (_, j) => ({
+              ...first,
+              id: j,
+              x: (j % cols - (cols - 1) / 2) * 0.35,
+              y: kind === 'fox'
+                ? 0.22 + Math.floor(j / cols) * 0.079
+                : (defence ? 0.523 : 0.245) + Math.floor(j / cols) * (defence ? 0.11 : 0.12),
+              t: 0,
+              type: kind === 'wing' || (defence && j === 1) ? 2 : (j + 4) % 9,
+              hp: 3000,
+              max: 3000,
+              speed: 0.021,
+              attack: 6,
+            }));
           }
-          if (kind === 'signal') {
-            if (t === 78) b.nextBeacon = b.time;
-            b.move(t < 38 ? 0 : t < 117 ? -0.73 : 0.73);
-          } else if (kind === 'boss') {
-            b.move(t < 44 ? -0.52 : b.boss.x);
-            if (t === 73 && !b.dawnShot()) throw Error('Missed interrupt');
+          if (defence) {
+            if (kind === 'shield' && t === 51) b.skillCast();
+            if (kind === 'dome' && t === 11) b.skillCast();
+            if (
+              (kind === 'shield' && (t === 1 || t === 66)) ||
+              (kind === 'armour' && t === 3) ||
+              (kind === 'dome' && t === 26)
+            ) b.warn(0, 0.22, 1.14, 29, b.units[1]);
           } else {
-            b.move(0.61 * Math.sin(Math.min(t, 96) / 14));
-            if (kind === 'strike' && t === 60 && !b.bombard()) throw Error('Missed airship');
+            if ((kind === 'phoenix' && t === 8) || (kind === 'fox' && t === 28)) b.skillCast();
+            b.move(0.39 * Math.sin(Math.max(0, t - 28) / 18));
           }
           b.tick(1 / 60);
-          b.tick(1 / 60);
-          const before = voices;
+          if (defence) b.tick(1 / 60);
           audio.cues(b, true);
-          if (kind === 'signal' && b.beacon && voices > before) seen.add('bell' + b.beacons);
-          Paint.paint(b, 1 / 30);
-          q.drawImage(realm, 0, 0, W, H);
-          q.drawImage(field, 0, 0, W, H);
+          Paint.paint(b, defence ? 1 / 30 : 1 / 60);
+          const zoom = defence ? 1.58 : 1;
+          const left = W * (1 - zoom) / 2;
+          const top = H * (1 - zoom);
+          q.drawImage(realm, left, top, W * zoom, H * zoom);
+          q.drawImage(field, left, top, W * zoom, H * zoom);
           q.fillStyle = wash;
           q.fillRect(0, 0, W, H);
           q.textAlign = 'center';
@@ -224,24 +199,15 @@ async function render(out) {
           q.fillStyle = '#ffdf98';
           q.fillText(detail, W / 2, 141, W - 44);
           let caption = '';
-          if (kind === 'bow') caption = 'Каждый четвёртый залп  ×2';
-          if (kind === 'wounds') caption = 'Красная полоса у тяжелораненых';
-          if (kind === 'signal') {
-            if (t < 78) caption = b.beacons ? 'Прибыли два орла' : 'К огню слева';
-            else caption = b.beacons === 2 ? 'Два мага и защитный щит' : 'К огню справа';
-          }
-          if (kind === 'strike')
-            caption = b.airFired ? 'Удар по ' + b.airHits + ' целям' : 'Дождитесь центра моста';
-          if (kind === 'cargo')
-            caption = cargo ? 'Груз доставлен   +' + cargo + ' пластин' : 'Пропустите залп дирижабля';
-          if (kind === 'boss') {
-            if (b.status === 'won') caption = 'Босс повержен';
-            else if (b.interrupts) caption = 'Атака сорвана';
-            else if (b.interruptWindow() && Math.abs(b.x - b.boss.x) <= b.dawnWidth) {
-              seen.add('aim');
-              caption = 'Цель в прицеле';
-            } else caption = 'Босс готовит удар';
-          }
+          if (kind === 'phoenix') caption = 'Пламя феникса   ·   Сила ' + strength;
+          if (kind === 'prism') caption = 'Метка   ·   Повторный удар ×3';
+          if (kind === 'glacier') caption = 'По замедленным целям ×3';
+          if (kind === 'wing') caption = 'По лучникам ×3';
+          if (kind === 'fox') caption = 'Лисий огонь   ·   Атака с флангов';
+          if (kind === 'shield') caption = seen.has('skill') ? 'Щит отражает удар' : 'Удар без защиты';
+          if (kind === 'armour')
+            caption = plates === b.plates ? 'Броня примет удар' : 'Потрачена одна пластина';
+          if (kind === 'dome') caption = seen.has('block') ? 'Ответный залп из 12 стрел' : 'Под защитой купола';
           q.font = '600 30px Golos';
           q.fillStyle = '#ffedbb';
           q.fillText(caption, W / 2, H - 115, W - 44);
@@ -255,20 +221,18 @@ async function render(out) {
           }
           if (t === length - 1) {
             const required = {
-              bow: ['impact', 'boost1', 'boost2'],
-              wounds: ['impact', 'heard-chain', 'fire', 'ice'],
-              signal: ['heard-signal', 'bell0', 'bell1', 'heard-beacon', 'ally'],
-              strike: ['arrival', 'heard-airStrike', 'death'],
-              cargo: ['arrival', 'heard-cargo'],
-              boss: ['warn', 'aim', 'heard-dawn', 'heard-interrupt', 'heard-fall'],
+              phoenix: ['heard-skill', 'heard-flame'],
+              prism: ['heard-prism', 'heard-prism-triple'],
+              glacier: ['heard-glacier', 'heard-glacier-triple'],
+              wing: ['heard-wing-triple', 'bounce'],
+              fox: ['heard-skill', 'heard-flame', 'heard-foxfire'],
+              shield: ['heard-hurt', 'heard-skill', 'heard-block'],
+              armour: ['heard-plate', 'bow'],
+              dome: ['heard-skill', 'heard-block', 'bow'],
             };
             for (const event of required[kind]) if (!seen.has(event)) throw Error(kind + ' missing ' + event);
-            if (kind === 'signal' && (b.beacons !== 2 || b.eagle < 2 || b.mage < 2))
-              throw Error('Missing reinforcements');
-            if (kind === 'strike' && b.airHits !== 9) throw Error('Airship missed the centre columns');
-            if (kind === 'cargo' && cargo !== 9) throw Error('Missing cargo');
-            if (kind === 'boss' && (b.status !== 'won' || b.interrupts !== 1))
-              throw Error('Incomplete duel');
+            if ((plates || kind === 'dome') && returned !== 12) throw Error('Incomplete counterattack');
+            if (plates && b.plates !== plates - 1) throw Error('Incorrect armour count');
             start += length;
             chapter++;
           }
