@@ -129,8 +129,16 @@ async function main() {
     // Include the seal underneath the panel, not just the two text lines.
     for (const [width, height] of [[390, 844], [653, 280], [280, 653], [720, 720], [1366, 768]]) {
       await page.setViewportSize({ width, height });
+      // setViewportSize can resolve before the resize listener runs. RAF
+      // is frozen here, so explicitly wait for the real backing store.
+      await page.evaluate(() => Paint.quality('high'));
+      await page.waitForFunction(([w, h]) => {
+        const c = document.querySelector('#field');
+        const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(3600000 / (w * h)));
+        return innerWidth === w && innerHeight === h &&
+          c.width === Math.round(w * ratio) && c.height === Math.round(h * ratio);
+      }, [width, height], { polling: 20 });
       const gap = await page.evaluate(async () => {
-        Paint.quality('high');
         Paint.clear();
         const save = World.fresh();
         await Paint.prepare(1, save);
