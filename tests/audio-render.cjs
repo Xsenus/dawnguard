@@ -46,7 +46,7 @@ async function main() {
         // Preserve the audition measurements while exercising real combat
         // contours, impact materials and the directional control selector.
         const auditions = samples.length;
-        const b = { x: 0, level: World.stage(World.limit), base: 6.6 };
+        const b = { x: 0, level: World.stage(World.limit), base: 6.6, status: 'battle', threats: [] };
         for (const [action, items] of [
           ['equipHero', World.heroes],
           ['equipWeapon', World.weapons],
@@ -90,7 +90,10 @@ async function main() {
           const u = { boss: true, x: 0, max: 100, hp, open, reserve };
           samples.push({
             name: 'armour-' + hp,
-            fire: () => sound.battle('impact', { u, p: { kind: 'bow' } }, b),
+            fire: () => {
+              sound.battle('impact', { u, p: { kind: 'bow' } }, b);
+              sound.cues(b);
+            },
           });
         }
         for (const origin of ['mage', 'eagle', 'echo', 'dwarf', 'turret']) {
@@ -157,7 +160,10 @@ async function main() {
           samples.push({ name, fire: () => sound.battle('death', u, b) });
           samples.push({
             name: 'hit-' + name,
-            fire: () => sound.battle('impact', { u, p: { kind: 'bow' } }, b),
+            fire: () => {
+              sound.battle('impact', { u, p: { kind: 'bow' } }, b);
+              sound.cues(b);
+            },
           });
         }
         for (const n of [1, 10, 100, World.limit]) {

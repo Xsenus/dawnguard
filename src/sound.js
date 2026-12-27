@@ -384,6 +384,8 @@ const Sound = (() => {
   function update(save, state) {
     if (state !== situation || document.hidden || save.muted || !save.fx) pending++;
     if (state === 'army' && situation !== 'army') recent.clear();
+    if (state !== situation || document.hidden || save.muted || !save.fx || !save.volumes.fx)
+      bossHit.owner = null;
     settings = save;
     situation = state;
     muted = document.hidden || save.muted;
@@ -798,11 +800,10 @@ const Sound = (() => {
   }
   // Matches Combat.damage: only reduced damage makes the armour ring.
   const penetrating = new Set(['pierce', 'stun', 'lance', 'khopesh', 'trident']);
-  function contact(key, b, u, p) {
-    const test = !p,
-      material = World.material(key);
+  function contact(key, b, u, material) {
+    const test = !material;
     const pitch = clips[key === 'foxfire' ? 'flame' : key]?.[2] ?? 1;
-    const [sound, gain, rate, bend] = contacts[test ? material : hitMaterial(p, material)];
+    const [sound, gain, rate, bend] = contacts[material || World.material(key)];
     const t = tier(b),
       // A boss absorbs overflow once the open damage budget is gone.
       // Let the player hear the difference from a full-strength impact.
@@ -820,7 +821,7 @@ const Sound = (() => {
       test ? 'testTail' : 'impact',
       speed * (test ? 1 : inflection('impact')),
       'fx',
-      test,
+      test || !!u.boss,
       (killed ? 0.12 : 0.15) + 0.04 * t,
       test ? 0.235 : 0,
       blocked ? -182 : armour ? -48 : -Math.abs(bend) * (0.7 + 0.17 * t),
@@ -1013,6 +1014,71 @@ const Sound = (() => {
   function bossRate(level) {
     // Differentiate the three ranks even when two chapters share a portrait.
     return 1.13 - level.tier * 0.085 - level.bossSprite * 0.008 - level.chapter * 0.00055;
+  }
+  // A frame can contain several physics steps. Snapshot the last boss hit
+  // before armour regenerates and Combat returns the projectile to its pool.
+  const bossHit = { boss: true, owner: null };
+  const reminders = new WeakMap();
+  const warned = new WeakSet();
+  function cues(b) {
+    if (
+      !decoded ||
+      !settings?.fx ||
+      !settings.volumes.fx ||
+      muted ||
+      (situation !== 'army' && situation !== 'boss') ||
+      b.status !== 'battle'
+    ) {
+      bossHit.owner = null;
+      return;
+    }
+    if (bossHit.owner === b) contact(bossHit.key, b, bossHit, bossHit.material);
+    bossHit.owner = null;
+    if (!settings.tips) return;
+    // Use the simulation's input windows, not wall-clock timers. A paused
+    // run keeps its latches, a new practice battle gets its own set.
+    let marks = reminders.get(b);
+    if (!marks) {
+      marks = { drum: -1, tide: -1, parry: null, target: false, next: 0 };
+      reminders.set(b, marks);
+    }
+    let urgent = false,
+      imminent = null,
+      bossAttack = false;
+    for (const a of b.threats) {
+      if (a.source && a.source === b.boss) bossAttack = true;
+      if (a.life < 1.1) urgent = true;
+      if (a.life <= 0.61 && Math.abs(a.x - b.x) < a.radius && (!imminent || a.life < imminent.life))
+        imminent = a;
+    }
+    if (!bossAttack) marks.target = false;
+    if (!b.drumLife) marks.drum = -1;
+    if (!b.tideLife) marks.tide = -1;
+    if (marks.next > b.time) return;
+    if (imminent && b.parryWindow()) {
+      if (marks.parry !== imminent && imminent.life > 0.09) {
+        marks.parry = imminent;
+        marks.next = b.time + 0.45;
+        play('forge', 0.31, b.x, 0, 'parryNow', 1.68, 'fx', true, 0.22, 0, 180);
+      }
+    } else if (bossAttack && b.canDawn() && b.interruptWindow() && Math.abs(b.x - b.boss.x) <= b.dawnWidth) {
+      if (!marks.target && (!imminent || imminent.life > 0.15)) {
+        marks.target = true;
+        marks.next = b.time + 0.42;
+        play('sun', 0.24, b.boss.x, 0, 'interruptNow', 1.42, 'fx', true, 0.32, 0, 265);
+      }
+    } else if (imminent && imminent.life > 0.24 && !b.canWall() && !warned.has(imminent)) {
+      // Moving into an already announced lane can bypass the initial warning.
+      warned.add(imminent);
+      if (play('warning', 0.15, imminent.x, 0.76, 'danger', 1.52, 'fx', true, 0.23, 0, -166))
+        marks.next = b.time + 0.28;
+    } else if (!urgent && b.drumLife > 0 && b.inTime() && marks.drum !== b.gateIndex) {
+      marks.drum = b.gateIndex;
+      play('impact', 0.29, 0, 0, 'drumNow', 1.35, 'fx', true, 0.18, 0, 110);
+    } else if (!urgent && b.tideLife > 0.15 && b.fullTide() && marks.tide !== b.gateIndex) {
+      marks.tide = b.gateIndex;
+      play('tide', 0.26, 0, 0, 'tideNow', 1.42, 'fx', true, 0.32, 0, 234);
+    }
   }
   function battle(k, v, b) {
     if (!decoded || !settings?.fx || !settings.volumes.fx || muted || situation === 'pause') return;
@@ -1416,11 +1482,27 @@ const Sound = (() => {
       case 'ally':
         escort(v, b);
         break;
-      case 'impact':
-        // Reject simultaneous pellets before looking up materials and tier.
-        if (voices.size < 16 && ctx.currentTime - (recent.get('impact') ?? -10) >= impactInterval)
-          contact(v.p.origin === 'turret' ? 'cannon' : v.p.kind, b, v.u, v.p);
+      case 'impact': {
+        const { p, u } = v;
+        if (u.boss && u.hp <= 0) {
+          // 'fall' owns the final hit, including a lethal follow-up pellet.
+          bossHit.owner = null;
+          break;
+        }
+        if (ctx.currentTime - (recent.get('impact') ?? -10) < impactInterval) break;
+        const key = p.origin === 'turret' ? 'cannon' : p.kind;
+        if (u.boss) {
+          bossHit.owner = b;
+          bossHit.key = key;
+          bossHit.material = hitMaterial(p, World.material(key));
+          bossHit.x = u.x;
+          bossHit.hp = u.hp;
+          bossHit.max = u.max;
+          bossHit.open = u.open;
+          bossHit.reserve = u.reserve;
+        } else if (voices.size < 16) contact(key, b, u, hitMaterial(p, World.material(key)));
         break;
+      }
       case 'death': {
         // The following 'fall' owns the boss death cue.
         if (v.boss || voices.size >= 16 || ctx.currentTime - (recent.get('death') ?? -10) < 0.34) break;
@@ -1468,7 +1550,8 @@ const Sound = (() => {
           // stationary on the unsafe lane, never on a distant boss sprite.
           const caster = !boss && a.source;
           const windup = caster ? (archer ? -155 : 221) : angry ? 340 : 0;
-          play('warning', 0.16, caster?.x ?? a.x, 0.53, 'danger', rate, 'fx', true, 0.51, 0, windup, a.x);
+          if (play('warning', 0.16, caster?.x ?? a.x, 0.53, 'danger', rate, 'fx', true, 0.51, 0, windup, a.x))
+            warned.add(a);
         }
         break;
       }
@@ -1536,6 +1619,7 @@ const Sound = (() => {
         break;
       }
       case 'fall':
+        bossHit.owner = null;
         play('slain', 0.34, v.x, 0, 'fall', bossRate(b.level), 'fx', true, 1.85, 0, -90 * b.level.tier);
         break;
       case 'lost':
@@ -1546,5 +1630,5 @@ const Sound = (() => {
   function finish(won) {
     play(won ? 'victory' : 'defeat', won ? 0.56 : 0.4, 0, 0, 'finish', 1, 'music', true);
   }
-  return { init, update, ui, battle, finish, play, preview, heroSounds };
+  return { init, update, ui, battle, cues, finish, play, preview, heroSounds };
 })();

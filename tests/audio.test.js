@@ -649,7 +649,10 @@ test('boss armour, rage, interruption and dodging track the observed combat stat
   b.x = 0.56;
   u.x = -0.69;
   const fire = () => {
-    const [voice] = play(() => b.strike({ u, kind: 'bow', origin: 'hero', d: 1 }), 'strike');
+    const [voice] = play(() => {
+      b.strike({ u, kind: 'bow', origin: 'hero', d: 1 });
+      sound.cues(b);
+    }, 'strike');
     assert.equal(active.size, 1);
     return String(voice);
   };
@@ -744,4 +747,132 @@ test('combat volley strength drives every launcher, from counters to the fivefol
   const max = fire();
   assert.ok(basic[1] > third[1] && third[1] > max[1]);
   assert.ok(Math.abs(b.shotBoost - 5) < 1e-8);
+});
+test('command windows follow game time, suppress repeats after pause, and reset per practice run', async () => {
+  const { sound, save, sources, clock, active } = await mixer();
+  const cues = (b) => {
+    for (let i = 0; i < 100; i++) sound.cues(b);
+  };
+  const b = new Battle(100, save);
+  b.drumLife = 1.21;
+  cues(b);
+  assert.equal(sources.length, 0);
+  b.drumLife = 1.2;
+  cues(b);
+  assert.equal(sources.length, 1);
+  sound.update(save, 'pause');
+  clock.currentTime += 30;
+  sound.update(save, 'army');
+  cues(b);
+  assert.equal(active.size, 0);
+  b.drumLife = 0;
+  b.tideLife = 1.01;
+  cues(b);
+  assert.equal(sources.length, 1);
+  b.tideLife = 1;
+  cues(b);
+  assert.equal(sources.length, 2);
+  assert.notDeepEqual(sources[0].signature, sources[1].signature);
+  const c = new Battle(100, save);
+  c.tideLife = 1;
+  save.tips = false;
+  cues(c);
+  assert.equal(sources.length, 2);
+  save.tips = true;
+  cues(c);
+  assert.equal(sources.length, 3);
+  c.cells = 3;
+  c.warn(0, 0.2, 0.41, 7, null);
+  cues(c);
+  assert.equal(sources.length, 3);
+  c.resolveThreats(0.02);
+  cues(c);
+  assert.equal(sources.length, 4);
+  assert.ok(c.raiseWall());
+  assert.equal(c.parries, 1);
+  c.time = 1;
+  c.threats.length = 0;
+  c.startDrill();
+  c.light = 100;
+  c.boss.x = 0.56;
+  c.warn(0.6, 0.3, 1, 7, c.boss);
+  c.x = 0;
+  cues(c);
+  assert.equal(sources.length, 4);
+  c.x = 0.42;
+  cues(c);
+  assert.equal(sources.length, 5);
+  assert.ok(sources.at(-1).pan > 0);
+  assert.ok(c.dawnShot());
+  assert.equal(c.interrupts, 1);
+});
+test('late entry into a danger lane warns once and never repeats an audible wind-up', async () => {
+  const { sound, save, sources, clock } = await mixer();
+  const b = new Battle(1, save, (k, v) => sound.battle(k, v, b));
+  b.x = -0.65;
+  b.warn(0.6, 0.28, 1, 8, null);
+  assert.equal(sources.length, 0);
+  b.resolveThreats(0.42);
+  sound.cues(b);
+  assert.equal(sources.length, 0);
+  b.x = 0.55;
+  sound.cues(b);
+  assert.equal(sources.length, 1);
+  b.time = 1;
+  clock.currentTime = 1;
+  sound.cues(b);
+  assert.equal(sources.length, 1);
+  b.threats.length = 0;
+  b.warn(0.6, 0.28, 1, 7, null);
+  clock.currentTime = 2;
+  b.resolveThreats(0.45);
+  sound.cues(b);
+  assert.equal(sources.length, 2);
+});
+test('one boss contact keeps final defence, ignores pooled projectile reuse, never leaks into another match or over a fall', async () => {
+  const { sound, save, play, sources, active } = await mixer('boss');
+  save.tips = false;
+  const b = new Battle(100, save);
+  b.spawnBoss();
+  const u = b.boss,
+    p = { kind: 'bow' };
+  const hit = () => sound.battle('impact', { u, p }, b);
+  const cue = (fn) =>
+    play(() => {
+      fn();
+      sound.cues(b);
+    }, 'boss')[0];
+  u.open = u.reserve = 0;
+  const blocked = cue(hit);
+  assert.deepEqual(
+    cue(() => {
+      u.open = 1;
+      hit();
+      u.open = 0;
+      u.reserve = 1;
+      hit();
+      u.reserve = 0;
+      hit();
+      p.kind = 'cannon';
+      u.open = 10;
+    }),
+    blocked,
+  );
+  const n = sources.length;
+  hit();
+  sound.cues(new Battle(100, save));
+  sound.cues(b);
+  sound.update(save, 'pause');
+  sound.update(save, 'boss');
+  sound.cues(b);
+  assert.equal(sources.length, n);
+  assert.equal(active.size, 0);
+  play(() => {
+    hit();
+    u.hp = 0;
+    sound.battle('fall', u, b);
+    hit();
+    sound.cues(b);
+  }, 'fall');
+  assert.equal(active.size, 1);
 });
