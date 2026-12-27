@@ -2014,6 +2014,81 @@ const Paint = (() => {
     c.drawImage(art, px - 0.5 * w, y - w * 46 / 96, w, w * 112 / 96);
     caption(count, px, y + 0.015 * w, Math.max(13, s * 0.29), 0.68 * w);
   }
+  // Match a shoulder ornament to the actual skill. Each column in a row
+  // belongs to one hero in an expansion. Pick shape and pose together.
+  // Feathers, shields, ice, fire, waves, bolts, stars, leaves, gears and blades.
+  const spellStyles = [
+    'wSif', 'tbss', 'pwgi', 'gbfS', 'ftls', 'bips', 'twsb', 'pgfs',
+    'tSsp', 'gwgs', 'sfit', 'tlls', 'pgbf', 'ipgs', 'tfpb', 'wgsl',
+    'wifs', 'tgps', 'pgpi', 'wgib', 'ptlw', 'wpsg', 'Silw', 'pgps',
+    'tlwb', 'lgsl', 'gpsw', 'ppip', 'ppsl', 'ftbs',
+  ];
+  const skillGlyphs = {
+    w: 'M3 19 Q24 4 54 -44 Q51 -18 38 -7 L47 -12 Q35 5 23 7 L31 6 Q18 18 3 19Z',
+    S: 'M4 -16 L23 -34 L43 -21 Q44 12 23 25 Q8 21 4 -16Z M14 -10 L22 9 L34 -17 L22 -6Z',
+    i: 'M4 20 L34 -54 L40 -20 L23 14Z M27 21 L48 -16 L43 11Z',
+    f: 'M6 23 Q-5 -3 32 -42 Q16 -12 32 -9 L49 -27 Q47 13 28 24 L28 5 L17 23Z',
+    t: 'M4 12 Q14 -52 47 -26 Q26 -27 29 -6 Q34 8 48 -12 Q35 33 4 12Z',
+    b: 'M3 20 L22 -8 L14 -9 L44 -47 L34 -19 L45 -19 L18 22Z',
+    s: 'M7 0 L23 -7 L30 -34 L37 -7 L53 0 L37 6 L30 27 L23 6Z',
+    p: 'M4 21 Q0 -26 49 -38 Q45 14 14 16 L34 -17Z',
+    g: 'M5 -12 L15 -14 L13 -25 L26 -28 L30 -19 L40 -24 L47 -12 L40 -5 L49 0 L47 13 L34 14 L30 23 L17 20 L15 12 L5 10Z M16 -1 A10 10 0 1 0 36 -1 A10 10 0 1 0 16 -1Z',
+    l: 'M4 28 Q33 -2 39 -44 Q57 -11 4 28Z',
+  };
+  let lastMantle;
+  function castMantle(style, ink, tier) {
+    if (lastMantle?.style === style && lastMantle.colour === ink && lastMantle.tier === tier) return lastMantle.art;
+    const art = document.createElement('canvas');
+    art.width = art.height = 144;
+    const q = art.getContext('2d');
+    q.translate(9, 87);
+    q.drawImage(haloTexture(ink), -12, -84, 146, 141);
+    const glyph = new Path2D(skillGlyphs[style]);
+    const metal = q.createLinearGradient(0, -68, 0, 29);
+    metal.addColorStop(0, '#fffde3');
+    metal.addColorStop(0.38, ink);
+    metal.addColorStop(0.58, '#fffde6');
+    metal.addColorStop(1, '#21143b');
+    q.fillStyle = metal;
+    q.lineJoin = 'round';
+    for (let i = tier; i >= 0; i--) {
+      q.save();
+      q.translate(i * 19, i * 5);
+      q.rotate(-0.15 + 0.19 * i);
+      q.scale(1.28 - 0.18 * i, 1.28 - 0.18 * i);
+      q.globalAlpha = 1 - 0.14 * i;
+      q.fill(glyph, 'evenodd');
+      q.lineWidth = 3.6;
+      q.strokeStyle = '#1c183e9c';
+      q.stroke(glyph);
+      q.lineWidth = 1.7;
+      q.strokeStyle = ink;
+      q.stroke(glyph);
+      q.restore();
+    }
+    lastMantle = { art, style, colour: ink, tier };
+    return art;
+  }
+  function flourish(x, y, s, style, ink, tier, t) {
+    const art = castMantle(style, ink, tier);
+    const beat = Math.sin(t * Math.PI);
+    const w = s * (0.65 + beat * 0.36 + 0.05 * tier);
+    const flap = style === 'w' || style === 'p';
+    const thrust = style === 'l' || style === 'b';
+    const angle = flap ? Math.cos(t * 7) * 0.5 : thrust ? (0.5 - t) * 1.4 : 0.17 - beat * 0.31;
+    c.save();
+    c.globalAlpha = Math.min(1, 4 * beat);
+    c.translate(x, y - s * (0.48 + 0.37 * beat));
+    for (let i = 0; i < 2; i++) {
+      c.scale(-1, 1);
+      c.save();
+      c.translate(s * (0.2 + t * 0.37), 0);
+      c.rotate(angle);
+      c.drawImage(art, -w * 0.07, -w * 0.60, w, w);
+      c.restore();
+    }
+    c.restore();
+  }
   function friends(b, tier) {
     const y = squadDepth,
       x = screenX(b.x, y),
@@ -2033,6 +2108,8 @@ const Paint = (() => {
     oval(x, sy, s * 0.51, s * 0.15, ink, true);
     const sz = Math.min(unit * 0.85, step * 1.57);
     const time = reduced.matches ? 0 : b.time;
+    const speed = World.weapons[firedWeapon][3];
+    const recoil = reduced.matches ? 0 : Math.max(0, 1 - (b.time + aftermathTime - fireTime) * (3.4 + speed));
     drawRanks(amount, cols, step, sz, base, sy, time);
     if (b.mage || b.guard || b.dwarf) drawEscorts(b, x, sy, s, time, tier);
     if (b.counter > 0) {
@@ -2056,10 +2133,14 @@ const Paint = (() => {
           if (salvo > 0) light(px - side * 0.26 * s, sy - s * 0.73, s * (0.32 + kick), '#ffb04e', salvo);
         } else {
           c.save();
-          c.globalAlpha = 0.5;
-          c.globalCompositeOperation = 'lighter';
-          const id = b.hero;
-          tile(heroSheet(id), heroCell(id), px, sy - s * 0.1, s * 0.92);
+          // The mirror sends an ice shot with each volley. Face the
+          // twins in opposite directions and let them rise on release.
+          const lift = recoil * (0.12 + tier * 0.03);
+          c.translate(px, sy - s * (0.1 + lift));
+          c.scale(side, 1);
+          c.globalAlpha = 0.67 + 0.32 * recoil;
+          tile(heroSheet(b.hero), heroCell(b.hero), 0, 0, s * 0.92);
+          light(0, -s * 0.54, s * (0.48 + lift), '#8cdcff', 0.39 + recoil * 0.39);
           c.restore();
         }
       }
@@ -2105,10 +2186,11 @@ const Paint = (() => {
     if (b.shield > 0 || b.dome > 0) barrier(b, x, sy, s, time, tier, brace);
     // A faster weapon recovers sooner. All motion is clocked by the fight,
     // including the idle pose, so an interrupted game cannot advance it.
-    const speed = World.weapons[firedWeapon][3];
-    const recoil = reduced.matches ? 0 : Math.max(0, 1 - (b.time + aftermathTime - fireTime) * (3.4 + speed));
     const t = cast ? cast.age : 1;
-    const rise = !reduced.matches && t < 0.48 ? Math.sin((Math.PI * t) / 0.48) : 0;
+    const style = cast ? spellStyles[b.hero >> 2][b.hero % 4] : '';
+    const planted = style === 'S' || style === 'g';
+    const duration = planted ? 0.46 : style === 'w' || style === 's' ? 0.68 : 0.54;
+    const rise = !reduced.matches && t < duration ? Math.sin((Math.PI * t) / duration) : 0;
     const breath = Math.sin(time * (2.65 + (b.hero % 7) * 0.16)) * 0.015;
     const kick = recoil * (0.25 / speed + tier * 0.007 + volleyPower * 0.071);
     if (crestHero !== b.hero || crestWeapon !== b.weapon || crestTier !== tier) prepareCrest(b, tier, ink);
@@ -2117,8 +2199,10 @@ const Paint = (() => {
     c.globalAlpha = 0.25 + pulse * 0.65;
     c.drawImage(crest, x - glow, sy - s * 0.46 - glow * 0.8, glow * 2, glow * 1.286);
     c.globalAlpha = 1;
+    if (rise) flourish(x, sy, s, style, ink, tier, t / duration);
+    const lift = planted ? -0.055 : style === 'w' ? 0.16 : 0.10;
     c.save();
-    c.translate(x, sy + s * (kick - 0.14 * rise + 0.17 * stagger));
+    c.translate(x, sy + s * (kick - lift * rise + 0.17 * stagger));
     if (fallTime > 0 && !reduced.matches) {
       c.rotate(fallTime ** 2 * 1.22);
       c.globalAlpha = 1 - 0.6 * fallTime;
@@ -2127,6 +2211,10 @@ const Paint = (() => {
       // Avoid rotating the full-resolution character atlas for idle breathing.
       if (lean || kick) c.rotate(lean * 0.105 + (b.hero & 1 ? -1 : 1) * kick * 0.54);
       if (stagger) c.rotate(-0.2 * stagger);
+      if (rise && !planted) {
+        const swing = style === 'l' || style === 'f' || style === 'b' ? 0.32 : 0.13;
+        c.rotate((b.hero & 1 ? -1 : 1) * swing * Math.sin(2 * Math.PI * t / duration));
+      }
       c.scale(1 + 0.06 * brace, 1 + breath - kick * 0.24 - 0.14 * (brace + stagger));
     }
     const scaleHero = b.hero >= 8 ? 1.25 : b.hero >= 4 ? 1.28 : 1.03;
@@ -9585,6 +9673,7 @@ const Paint = (() => {
     // layer order. Repainting at dt=0 then preserves the exact same pose.
     if (cast && (cast.age += dt * (b.shatter > 0 ? 3 : 1)) > 1.06) cast = null;
     const castBehindGate = b.gate && cast && cast.hero >= 44 && !b.boss;
+    const behindHero = cast?.hero === 1;
     if (castBehindGate) magic();
     if (b.gate) gate(b.gate, b, tier);
     if (b.hp <= 0) fallTime = Math.min(1, fallTime + dt / 0.6);
@@ -9599,6 +9688,7 @@ const Paint = (() => {
     if (activeHits && b.boss) drawContacts(dt, still);
     if (defence && b.boss?.hp > 0) bossDefence(b, still);
     if (b.boss?.hp > 0 && (b.shatter > 0 || (b.canDawn() && b.interruptWindow()))) bossTarget(b, tier);
+    if (behindHero) magic();
     friends(b, tier);
     if (strikeCount) drawStrikes(dt, still);
     if (b.thread || b.loopFlash > 0) dreamThread(b);
@@ -9626,7 +9716,7 @@ const Paint = (() => {
       c.scale(0.7, 0.7);
       magic();
       c.restore();
-    } else if (!castBehindGate) magic();
+    } else if (!castBehindGate && !behindHero) magic();
     if (rewards.length) drawRewards(dt, still);
     if (steering && b.status === 'battle') destination(b);
     c.globalCompositeOperation = 'lighter';
