@@ -118,6 +118,70 @@ async function main() {
     assert.deepEqual(cues, [4, 5, 4]);
     console.log('Dense volley ranks, spell heads and warning sources', cues);
 
+    // Test the reward above the squad independently of moving drops, HUD
+    // values and sound. Reduced motion must leave a static, readable badge.
+    for (const mode of ['reduce', 'no-preference']) {
+      await page.emulateMedia({ reducedMotion: mode });
+      const report = await page.evaluate(async () => {
+        const { battle, pixels } = visual;
+        const b = await battle(1, 0, 0);
+        b.shots.length = 0;
+        const crop = () => pixels(99, 460, 192, 143);
+        Paint.clear();
+        Paint.paint(b, 0);
+        const blank = crop();
+        const art = new Set();
+        let moving = 0;
+        for (const kind of [
+          'coin',
+          'heal',
+          'mage',
+          'eagle',
+          'guard',
+          'dwarf',
+          'ward',
+          'rain',
+          'drain',
+          'speed',
+          'power',
+          'add',
+          'mul',
+          'weapon',
+        ]) {
+          Paint.clear();
+          Paint.fx(kind === 'coin' ? 'coin' : 'gate', { kind, v: 1 }, b, false);
+          Paint.paint(b, 0.13);
+          const frame = crop();
+          if (frame === blank) throw Error('Missing reward ' + kind);
+          art.add(frame);
+          Paint.paint(b, 0);
+          if (crop() !== frame) throw Error('Paused reward moved ' + kind);
+          Paint.paint(b, 0.15);
+          if (frame !== crop()) moving++;
+          Paint.paint(b, 0.5);
+          if (crop() !== blank) throw Error('Expired reward visible ' + kind);
+        }
+        const options = [
+          { kind: 'mage', v: 1 },
+          { kind: 'guard', v: 3 },
+        ];
+        b.gate = { paired: true, options };
+        for (const v of options) Paint.fx('gate', v, b, false);
+        b.gate = null;
+        Paint.paint(b, 0.17);
+        const pair = [pixels(114, 465, 60, 130), pixels(216, 465, 60, 130)];
+        Paint.clear();
+        Paint.paint(b, 0);
+        return [
+          art.size,
+          moving,
+          pair[0] !== pixels(114, 465, 60, 130),
+          pair[1] !== pixels(216, 465, 60, 130),
+        ];
+      });
+      assert.deepEqual(report, [14, mode === 'reduce' ? 0 : 14, true, true]);
+    }
+
     // Keep the hero, projectile position, time and backdrop fixed. Only
     // material, actual projectile colour and presentation rank may vary.
     const impact = await page.evaluate(async () => {

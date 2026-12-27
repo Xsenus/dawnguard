@@ -57,6 +57,12 @@ async function main() {
         }
         for (const choice of [0, 1])
           samples.push({ name: 'hand-' + choice, fire: () => sound.ui('hand', choice) });
+        for (const kind of ['coin', 'heal', 'mage', 'eagle', 'guard', 'dwarf']) {
+          samples.push({
+            name: 'drop-' + kind,
+            fire: () => sound.battle(kind === 'coin' ? 'coin' : 'gate', { kind, v: 1, x: 0 }, b),
+          });
+        }
         for (const multiplier of [2, 3, 5, 100])
           samples.push({
             name: 'gate-' + multiplier,
@@ -144,6 +150,7 @@ async function main() {
     const handRight = results.find((s) => s.name === 'hand-0');
     assert.ok(handLeft.l > handLeft.r * 2 && handRight.r > handRight.l * 2);
     assert.equal(new Set(results.slice(auditions - 4, auditions).map((s) => s.l)).size, 4);
+    assert.equal(new Set(results.filter(({ name }) => name.startsWith('drop-')).map((s) => s.l)).size, 6);
     for (const { name, peak, onset } of results) {
       assert.ok(peak >= 0.01 && peak < 1, name + ' invalid peak ' + peak);
       assert.ok(onset > 0.001, name + ' missing attack ' + onset);

@@ -1659,6 +1659,114 @@ const Paint = (() => {
     const bob = o.kind === 'mage' ? pulse * 0.075 : o.kind === 'guard' ? pulse * 0.026 : Math.abs(pulse) * 0.065;
     tile('guard', cell, x, y + s * ((flying ? 0.36 : 0.46) - bob), s * (flying ? 1.02 : 0.9));
   }
+  // After a pickup, keep its shape legible above the squad even when the
+  // player cannot hear the cue. A pair opens left and right in sound order.
+  // Bake each gilded emblem once. Effects hold no live references to a gate.
+  const prizes = {
+    coin: ['#ffcc54', 'M0 -19 A19 19 0 1 1 -0.01 -19 M0 -12 L8 0 L0 12 L-8 0 Z'],
+    heal: ['#66f7aa', 'M-6 -19 H6 V-6 H19 V6 H6 V19 H-6 V6 H-19 V-6 H-6 Z'],
+    mage: ['#ce99ff', 'M0 -22 L6 -6 L18 0 L6 5 L0 21 L-6 5 L-18 0 L-6 -6 Z M13 -18 V-10 M9 -14 H17'],
+    eagle: [
+      '#ffed99',
+      'M0 16 L-8 6 L-16 4 L-12 0 L-21 -6 L-16 -7 L-23 -15 L-7 -9 L0 -2 L7 -9 L23 -15 L16 -7 L21 -6 L12 0 L16 4 L8 6 Z',
+    ],
+    guard: ['#84dfff', 'M0 -20 L17 -14 Q17 10 0 20 Q-17 10 -17 -14 Z M0 -13 V12 M-9 -4 H9'],
+    dwarf: ['#ff9950', 'M-16 -2 L1 -19 L15 -5 L-2 12 Z M-2 5 L-16 19 M-10 -7 L4 7'],
+    ward: ['#89ffff', 'M0 -20 L18 -10 V10 L0 20 L-18 10 V-10 Z M0 -11 L8 0 L0 11 L-8 0 Z'],
+    rain: [
+      '#fff383',
+      'M-14 -18 V6 L-19 0 M-14 6 L-9 0 M0 -8 V18 L-5 12 M0 18 L5 12 M14 -18 V6 L9 0 M14 6 L19 0',
+    ],
+    drain: ['#ff7864', 'M-18 -14 L0 4 L18 -14 M-18 0 L0 18 L18 0'],
+    speed: ['#7dfcd9', 'M-18 -15 L-3 0 L-18 15 M-1 -15 L14 0 L-1 15'],
+    power: ['#ffbe63', 'M-14 14 L-5 5 M-11 -1 L1 11 M-5 5 L-3 -5 L17 -17 L8 2 Z'],
+    add: ['#83ffff', 'M0 -18 V18 M-18 0 H18'],
+    mul: ['#ffdf78', 'M-14 -14 L14 14 M-14 14 L14 -14'],
+    weapon: ['#e3acff'],
+  };
+  function prizeStamp([tint, path]) {
+    const art = document.createElement('canvas');
+    art.width = art.height = 96;
+    const q = art.getContext('2d');
+    q.drawImage(haloTexture(tint), 0, 0, 96, 96);
+    q.translate(48, 48);
+    q.lineJoin = q.lineCap = 'round';
+    const rim = q.createLinearGradient(0, -30, 0, 30);
+    rim.addColorStop(0, '#fffde0');
+    rim.addColorStop(0.5, tint);
+    rim.addColorStop(1, '#ce923c');
+    q.strokeStyle = rim;
+    q.fillStyle = '#091528f5';
+    q.lineWidth = 3;
+    q.beginPath();
+    q.arc(0, 0, 30, 0, Math.PI * 2);
+    q.fill();
+    q.stroke();
+    if (path) {
+      q.lineWidth = 3.8;
+      q.stroke(new Path2D(path));
+    }
+    return art;
+  }
+  const rewards = [];
+  function reward(v, b) {
+    const art = prizes[v.kind];
+    if (!art) return;
+    if (rewards.length === 3) rewards.shift();
+    const pair = !Number.isFinite(v.x) && b.gate?.paired && b.atUnion() && b.gate.options.includes(v);
+    const side = pair ? (v === b.gate.options[0] ? -1 : 1) : 0;
+    const weapon = v.kind === 'weapon';
+    rewards.push({
+      art: (art.stamp ??= prizeStamp(art)),
+      kind: v.kind,
+      x: b.x,
+      side,
+      age: 0,
+      weapon: weapon ? v.v : null,
+      label: weapon ? '' : v.kind === 'coin' ? '+' + v.v : Battle.label(v)[0],
+    });
+  }
+  function drawRewards(dt, still) {
+    let count = 0;
+    const size = World.clamp(unit * 0.94, 31, 66);
+    for (const p of rewards) {
+      p.age += dt;
+      const t = p.age / 0.62;
+      if (t >= 1) continue;
+      rewards[count++] = p;
+      const lift = still ? 0.55 : t * (2 - t);
+      const pulse = still ? 0 : Math.sin(t * Math.PI);
+      const x = World.clamp(screenX(p.x, 0.8) + p.side * size * (0.85 + lift * 0.45), size, W - size);
+      let y = H * 0.78 - size * (1.3 + lift);
+      let w = 1,
+        angle = 0,
+        zoom = 1;
+      if (!still) {
+        if (p.kind === 'coin') w = 0.26 + 0.74 * Math.abs(Math.cos(t * Math.PI * 2));
+        if (p.kind === 'heal') zoom += 0.17 * pulse * Math.sin(t * 11);
+        if (p.kind === 'eagle') y -= size * 0.44 * pulse;
+        if (p.kind === 'mage') angle = lift * Math.PI * 2;
+        if (p.kind === 'dwarf') angle = -pulse * Math.sin(t * 10) * 0.65;
+        if (p.kind === 'guard') y += size * 0.24 * pulse;
+        if (p.kind === 'speed') angle = -pulse * 0.28;
+        if (p.kind === 'drain' || p.kind === 'rain') y += size * (2 * lift - 1);
+        if (p.kind === 'weapon' || p.kind === 'power') angle = -0.65 * (1 - lift);
+        if (p.kind === 'mul' || p.kind === 'ward') zoom += 0.24 * pulse;
+      }
+      c.save();
+      c.globalAlpha = Math.min(1, 4 * (1 - t));
+      c.translate(x, y);
+      if (p.label) caption(p.label, 0, -size * 0.56, Math.max(13, size * 0.35), size * 1.4);
+      c.rotate(angle);
+      c.scale(w * zoom, zoom);
+      c.drawImage(p.art, -size / 2, -size / 2, size, size);
+      const i = p.weapon;
+      if (i !== null)
+        tile(weaponSheet(i), i >= 16 ? 8 + (i % 4) : i >= 12 ? i - 8 : i, 0, size * 0.24, size * 0.52);
+      c.restore();
+    }
+    rewards.length = count;
+  }
   const specials = {
     tide: 4,
     fang: 5,
@@ -2824,9 +2932,12 @@ const Paint = (() => {
       ring(b.x, 0.78, col, 1.3);
     }
     if (event === 'gate' || event === 'coin') {
-      const tint = loot[v.kind]?.tint;
-      burst(b.x, 0.77, tint || '#7effda', 40);
-      ring(b.x, 0.83, tint || '#9bffd5', 2.2);
+      reward(v, b);
+      if (!reduced.matches) {
+        const tint = prizes[v.kind]?.[0] || '#7effda';
+        burst(b.x, 0.77, tint, Number.isFinite(v.x) ? 6 : 12);
+        ring(b.x, 0.83, tint, 1.45);
+      }
     }
     if (event === 'reclaim') {
       ring(v, 0.82, '#ffec92', 1.72);
@@ -8154,6 +8265,7 @@ const Paint = (() => {
       magic();
       c.restore();
     } else if (!castBehindGate) magic();
+    if (rewards.length) drawRewards(dt, still);
     c.globalCompositeOperation = 'lighter';
     // Additive sparks of a common colour can share one path at each of eight
     // brightness levels. Keep their true sizes and trajectories. Reuse the linked
@@ -8297,6 +8409,7 @@ const Paint = (() => {
     arcs = 0;
     activeArcs.clear();
     activeHits = 0;
+    rewards.length = 0;
     contacts.length = 0;
     impactColors.fill(null);
     lastBoss = null;
