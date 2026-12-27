@@ -560,6 +560,7 @@ test('confirmed gear uses its own single attack and sensitivity has three speeds
     ['equipWeapon', World.weapons],
     ['equipHero', World.heroes],
     ['movement', [0, 1, 2]],
+    ['soundHints', [0, 1]],
   ]) {
     const sounds = new Set();
     for (const i of items.keys()) {
@@ -992,4 +993,26 @@ test('crowds preserve commands, status deaths, and distinguish a missed explosiv
   assert.equal(sources.length, n);
   sound.battle('breach', { type: 7, x: 0.21 }, b);
   assert.equal(sources.length, n + 1);
+});
+
+test('device hints override screen tips and respect mute and the battle mixer', async () => {
+  const { sound, save, sources } = await mixer();
+  const b = new Battle(100, save);
+  b.drumLife = 1.2;
+  sound.cues(b, false);
+  assert.equal(sources.length, 0);
+  save.tips = false;
+  save.muted = true;
+  sound.update(save, 'army');
+  sound.cues(b, true);
+  assert.equal(sources.length, 0);
+  save.muted = false;
+  save.volumes.fx = 0;
+  sound.update(save, 'army');
+  sound.cues(b, true);
+  assert.equal(sources.length, 0);
+  save.volumes.fx = 80;
+  sound.update(save, 'army');
+  sound.cues(b, true);
+  assert.equal(sources.length, 1);
 });

@@ -52,6 +52,7 @@ async function main() {
           ['equipHero', World.heroes],
           ['equipWeapon', World.weapons],
           ['movement', [0, 1, 2]],
+          ['soundHints', [0, 1]],
         ])
           for (const id of items.keys())
             samples.push({ name: action + '-' + id, fire: () => sound.ui(action, id) });

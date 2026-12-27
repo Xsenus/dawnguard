@@ -661,6 +661,11 @@ const Sound = (() => {
       pan = index === 1 ? -0.78 : 0.78;
       rate = index === 1 ? 0.89 : 1.12;
       length = 0.24;
+    } else if (act === 'soundHints') {
+      key = 'bell';
+      rate = index ? 1.24 : 0.88;
+      bend = index ? 195 : -160;
+      length = 0.26;
     } else if (act === 'movement') {
       key = 'bounce';
       rate = 0.82 + index * 0.18;
@@ -1061,7 +1066,7 @@ const Sound = (() => {
   const bossHit = { boss: true, owner: null };
   const reminders = new WeakMap();
   const warned = new WeakSet();
-  function cues(b) {
+  function cues(b, enabled = settings?.tips) {
     if (
       !decoded ||
       !settings?.fx ||
@@ -1075,7 +1080,7 @@ const Sound = (() => {
     }
     if (bossHit.owner === b) contact(bossHit.key, b, bossHit, bossHit.material);
     bossHit.owner = null;
-    if (!settings.tips) return;
+    if (!enabled) return;
     // Use the simulation's input windows, not wall-clock timers. A paused
     // run keeps its latches, a new practice battle gets its own set.
     let marks = reminders.get(b);

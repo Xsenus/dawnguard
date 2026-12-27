@@ -68,6 +68,11 @@
   // account or an exported save must never change this device preference.
   const layoutKey = 'dawn.controls.v1';
   const movementKey = 'dawn.movement.v1';
+  const soundHintsKey = 'dawn.soundHints.v1';
+  // Follow the existing tips setting until the player chooses a different
+  // audio preference on this device. Never overwrite a cloud profile.
+  let soundHints;
+
   const movementLabels = ['По касанию', 'Сдвиг', 'Быстрый сдвиг'];
   let movement = 0;
   let previousFingerX = null;
@@ -81,6 +86,8 @@
     const stored = window.localStorage.getItem(layoutKey);
     leftHand = stored === 'left' || stored === 'left-large';
     largeButtons = stored === 'right-large' || stored === 'left-large';
+    const hints = window.localStorage.getItem(soundHintsKey);
+    if (hints === '1' || hints === '0') soundHints = hints === '1';
     const mode = window.localStorage.getItem(movementKey);
     if (mode === '1' || mode === '2') movement = Number(mode);
   } catch {}
@@ -2691,11 +2698,19 @@
         '</div>',
     );
   }
+  function setSoundHints(value) {
+    soundHints = value;
+    try {
+      window.localStorage.setItem(soundHintsKey, value ? '1' : '0');
+    } catch {
+      toast('Звуковые подсказки настроены до закрытия страницы.');
+    }
+  }
   function settings() {
     const list = [
       ['muted', 'Без звука'],
       ['shake', 'Тряска камеры'],
-      ['tips', 'Подсказки в бою'],
+      ['tips', 'Подсказки на экране'],
     ]
       .map(([k, t]) =>
         btn(
@@ -2765,6 +2780,12 @@
           'role="switch" aria-checked="' + largeButtons + '"',
         ) +
         list +
+        btn(
+          'soundHints',
+          'Звуковые подсказки<i></i>',
+          'setting',
+          'role="switch" aria-checked="' + (soundHints ?? save.tips) + '"',
+        ) +
         '</div>' +
         (paused
           ? '<div class="actions">' + btn('close', 'К паузе', 'action primary') + '</div>'
@@ -2944,6 +2965,7 @@
       '<div class="guidetext lessons">' +
         controls +
         '<p>Отряд стреляет сам. Стойте напротив цели, чтобы нанести больше урона. Пропущенные орки отнимают здоровье.</p>' +
+        '<p><strong>Звуковые подсказки.</strong> Прислушайтесь к сигналу для парирования, срыва атаки босса, удара в барабан и прилива. На этом устройстве их можно отключить в настройках отдельно от подсказок на экране.</p>' +
         '<p><strong>Выйдите из красной полосы</strong> до удара. Чтобы применить умение, нажмите на значок героя ' +
         (leftHand ? 'слева' : 'справа') +
         ' внизу. В настройках можно поменять сторону и увеличить кнопки боя на этом устройстве.</p>' +
@@ -4414,7 +4436,7 @@
   }
   // These actions can be declined or fail an affordability check. Play the
   // equipment cue only once the player has accepted the change.
-  const confirmedCues = new Set(['buy', 'relic', 'heart', 'engraving', 'rune', 'setBanner']);
+  const confirmedCues = new Set(['buy', 'relic', 'heart', 'engraving', 'rune', 'setBanner', 'soundHints']);
   document.addEventListener('click', (e) => {
     const node = e.target.closest('button');
     if (!node || node.disabled || pending || screen === 'ending') return;
@@ -4706,6 +4728,11 @@
         settings();
         syncMusic();
         break;
+      case 'soundHints':
+        setSoundHints(!(soundHints ?? save.tips));
+        node.setAttribute('aria-checked', String(soundHints));
+        Sound.ui('soundHints', Number(soundHints));
+        break;
       case 'sizeControls':
         largeButtons = !largeButtons;
         node.setAttribute('aria-checked', String(largeButtons));
@@ -4713,6 +4740,9 @@
         break;
       case 'toggle': {
         const key = node.dataset.key;
+        // A visible switch must not silently change a second one. Detach
+        // the defaults the first time either setting is edited.
+        if (key === 'tips' && soundHints === undefined) setSoundHints(save.tips);
         save[key] = !save[key];
 
         node.setAttribute('aria-checked', String(save[key]));
@@ -5082,7 +5112,7 @@
         if (match.status === 'battle' && run.steps % 600 === 0) checkpoint();
         acc -= dt;
       }
-      Sound.cues(match);
+      Sound.cues(match, soundHints);
       Paint.paint(match, paintElapsed, steering !== null && save.tips);
       paintElapsed = 0;
       if (match.status !== 'battle' || now - lastHud >= 32) {

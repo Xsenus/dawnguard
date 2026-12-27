@@ -94,6 +94,12 @@ async function run(browser, url, width, height) {
   assert.equal(await page.inputValue('#handControls'), 'right');
   await page.locator('#handControls').selectOption('left');
   await page.tap('[data-act=sizeControls]');
+  const hint = page.locator('#paper [data-act=soundHints]');
+  assert.equal(await hint.getAttribute('aria-checked'), 'true');
+  await hint.tap();
+  assert.equal(await hint.getAttribute('aria-checked'), 'false');
+  assert.equal(await page.evaluate(() => localStorage.getItem('dawn.soundHints.v1')), '0');
+  assert.equal(await page.locator('[data-key=tips]').getAttribute('aria-checked'), 'true');
   await page.tap('#paper [data-act=close]');
   assert.deepEqual(await checkpoint(), before);
   assert.equal(await page.evaluate(() => localStorage.getItem('dawn.controls.v1')), 'left-large');
@@ -221,7 +227,11 @@ async function run(browser, url, width, height) {
   await page.tap('[data-act=pause]');
   const end = await checkpoint();
   await page.tap('#paper [data-act=settings]');
+  assert.equal(await hint.getAttribute('aria-checked'), 'false');
   await page.tap('#paper [data-key=tips]');
+  await hint.tap();
+  assert.equal(await hint.getAttribute('aria-checked'), 'true');
+  assert.equal(await page.locator('[data-key=tips]').getAttribute('aria-checked'), 'false');
   await page.tap('#paper [data-act=close]');
   await page.tap('#paper [data-act=resume]');
   const off = await markers();
