@@ -104,8 +104,9 @@ async function main() {
           ctx.drawImage = function (src, ...args) {
             const size = args[2] / (390 * 0.134);
             if (src.width === 108 && (Math.abs(size - 0.78) < 0.01 || Math.abs(size - 0.74) < 0.01)) {
-              const centre = new DOMPoint(args[0] + args[2] / 2, args[1] + args[3] / 2)
-                .matrixTransform(ctx.getTransform());
+              const centre = new DOMPoint(args[0] + args[2] / 2, args[1] + args[3] / 2).matrixTransform(
+                ctx.getTransform(),
+              );
               if (centre.x < args[2] / 2 || centre.x + args[2] / 2 > 390)
                 throw Error('Clipped escort at ' + b.x);
               positions.add(Math.round(centre.x) + '/' + Math.round(centre.y / 18));
@@ -168,7 +169,7 @@ async function main() {
             Paint.paint(b, 0);
             const baseline = draws;
             for (let i = 0; i < 135; i++)
-              Paint.fx('breach', { x: (i % 7 - 3) * 0.24, y: 0.81, type: i % 9 }, b, false);
+              Paint.fx('breach', { x: ((i % 7) - 3) * 0.24, y: 0.81, type: i % 9 }, b, false);
             Paint.paint(b, 0);
             counts.push(draws - baseline * 2);
           } finally {
@@ -216,7 +217,11 @@ async function main() {
         Paint.clear();
         // These impacts occur on the very same frame. Even when the sparks
         // coalesce, breaking through the second armour pool must be visible.
-        for (const [open, reserve] of [[1, 1], [0, 1], [0, 0]]) {
+        for (const [open, reserve] of [
+          [1, 1],
+          [0, 1],
+          [0, 0],
+        ]) {
           Object.assign(b.boss, { open, reserve });
           Paint.fx('impact', { u: b.boss, p: { kind: 'bow', color: '#ffdf84' } }, b, false);
           Paint.paint(b, 0);
