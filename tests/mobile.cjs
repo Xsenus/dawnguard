@@ -160,8 +160,66 @@ async function run(browser, url, width, height) {
   await advance(2);
   await page.tap('[data-act=pause]');
   assert.ok((await checkpoint()).steps > run.steps, 'intentional exit resumes same battle');
+  // Changing grip on a small phone must not turn an isolated tap into a
+  // command. Compare actual recorded targets, including a saturated reversal.
+  const baseline = await checkpoint();
+  let last = baseline.moves.at(-1)?.[1] ?? 0;
+  let previous;
+  for (const mode of [1, 2]) {
+    const saved = await checkpoint();
+    await page.tap('#paper [data-act=settings]');
+    assert.equal(await page.inputValue('#moveControls'), String(mode - 1));
+    await page.selectOption('#moveControls', String(mode));
+    await page.tap('#paper [data-act=close]');
+    assert.deepEqual(await checkpoint(), saved);
+    await page.tap('[data-act=resume]');
+    const y = height * 0.53;
+    const sign = last >= 0 ? -1 : 1;
+    const pos = width * (sign === -1 ? 0.73 : 0.27);
+    await send('Start', [width - pos, y]);
+    await advance(2);
+    await send('End');
+    await send('Start', [pos, y]);
+    await send('Start', [pos, y], [width * 0.52, y, 2]);
+    await advance(2);
+    await send('Move', [pos + sign * width * 0.07, y], [width * 0.46, y, 2]);
+    await advance(2);
+    await send('Cancel');
+    await page.tap('[data-act=pause]');
+    const current = await checkpoint();
+    assert.equal(
+      current.moves.length,
+      saved.moves.length + 1,
+      'taps and second contacts never redirect a drag',
+    );
+    const next = current.moves.at(-1)[1];
+    const delta = sign * (next - last);
+    assert.ok(delta > 120000 && delta < 460000, 'drag moved along the correct axis');
+    if (previous) assert.ok(Math.abs(delta - previous * 2) < 1000, 'fast mode doubles the drag distance');
+    previous = delta;
+    last = next;
+  }
+  assert.equal(await page.evaluate(() => localStorage.getItem('dawn.movement.v1')), '2');
+  await page.tap('[data-act=resume]');
+  const y = height * 0.51;
+  await send('Start', [width * 0.15, y]);
+  await send('Move', [width * 0.88, y]);
+  await advance(2);
+  await send('Move', [width * 0.83, y]);
+  await advance(2);
+  await send('End');
+  await page.tap('[data-act=pause]');
+  const end = await checkpoint();
+  assert.equal(end.moves.at(-2)[1], 860000);
+  assert.ok(end.moves.at(-1)[1] < 700000, 'reverse immediately from clamped edge');
+  assert.equal(require('../src/replay').restore(end, require('../src/world').fresh()).status, 'battle');
   assert.deepEqual(errors, []);
-  console.log(channel || 'web', width, height, 'touch, pause, two fingers, cancel and resume passed');
+  console.log(
+    channel || 'web',
+    width,
+    height,
+    'touch, pause, two fingers, cancel, resume, relative drag and regrip passed',
+  );
   await page.close();
 }
 async function main() {

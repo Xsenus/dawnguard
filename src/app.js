@@ -67,6 +67,10 @@
   // Keep the thumb layout local to this screen. A cloud restore, a different
   // account or an exported save must never change this device preference.
   const layoutKey = 'dawn.controls.v1';
+  const movementKey = 'dawn.movement.v1';
+  const movementLabels = ['По касанию', 'Сдвиг', 'Быстрый сдвиг'];
+  let movement = 0;
+  let previousFingerX = null;
   let leftHand = false,
     largeButtons = false;
   function setLayout() {
@@ -77,6 +81,8 @@
     const stored = window.localStorage.getItem(layoutKey);
     leftHand = stored === 'left' || stored === 'left-large';
     largeButtons = stored === 'right-large' || stored === 'left-large';
+    const mode = window.localStorage.getItem(movementKey);
+    if (mode === '1' || mode === '2') movement = Number(mode);
   } catch {}
   setLayout();
   function storeLayout() {
@@ -90,6 +96,7 @@
   let touch = prefersTouch();
   window.addEventListener('resize', () => {
     touch = prefersTouch();
+    previousFingerX = null;
   });
   let save = World.fresh(),
     level = 1,
@@ -2696,6 +2703,20 @@
         '<option value="right">Справа</option><option value="left"' +
         (leftHand ? ' selected' : '') +
         '>Слева</option></select></label>' +
+        '<label class="quality">Движение<select id="moveControls" aria-label="Движение пальцем">' +
+        movementLabels
+          .map(
+            (label, index) =>
+              '<option value="' +
+              index +
+              '"' +
+              (movement === index ? ' selected' : '') +
+              '>' +
+              label +
+              '</option>',
+          )
+          .join('') +
+        '</select></label>' +
         btn(
           'sizeControls',
           'Крупные кнопки боя<i></i>',
@@ -2749,6 +2770,14 @@
     } else if (e.target.id === 'effectTier') {
       previewTier = e.target.value === '' ? null : Number(e.target.value);
       Sound.ui('tier', e.target.selectedIndex);
+    } else if (e.target.id === 'moveControls') {
+      movement = e.target.selectedIndex;
+      Sound.ui('movement', movement);
+      try {
+        window.localStorage.setItem(movementKey, String(movement));
+      } catch {
+        toast('Управление сохранится до закрытия страницы.');
+      }
     } else if (e.target.id === 'handControls') {
       leftHand = e.target.value === 'left';
       storeLayout();
@@ -2876,6 +2905,9 @@
         '<p><strong>Выйдите из красной полосы</strong> до удара. Чтобы применить умение, нажмите на значок героя ' +
         (leftHand ? 'слева' : 'справа') +
         ' внизу. В настройках можно поменять сторону и увеличить кнопки боя на этом устройстве.</p>' +
+        (touch
+          ? '<p><strong>Движение.</strong> «По касанию» ведёт отряд к пальцу. В режиме «Сдвиг» коснитесь поля в любом месте и двигайте палец. Можно отпустить его и начать с другой точки. «Быстрый сдвиг» удваивает отклик.</p>'
+          : '') +
         section(
           'С чего начать',
           '<p><strong>Выбирайте ворота.</strong> Встаньте слева или справа до того, как ворота дойдут до отряда. Золотой указатель отмечает выбор. Попадания повышают бонус лучников и уменьшают штраф красных ворот. Множитель действует на лучников. В каждой десятой битве последние ворота дают выбор между умножением числа лучников в 100 раз с градом стрел и щитом на 12 секунд.</p>' +
@@ -3461,7 +3493,11 @@
     if (save.tips && level <= 3) {
       if (b.time < 3.6) hint = '←  Выберите ворота  →';
       else if (b.time < 7.8)
-        hint = touch ? 'Ведите отряд пальцем влево и вправо' : 'Ведите отряд мышью, пальцем или стрелками';
+        hint = touch
+          ? movement
+            ? 'Сдвигайте палец по полю'
+            : 'Ведите отряд пальцем влево и вправо'
+          : 'Ведите отряд мышью, пальцем или стрелками';
       else if (b.time < 12 && b.skill <= 0)
         hint =
           (touch ? 'Нажмите на умение героя ' : 'Умение героя · Пробел или кнопка ') +
@@ -4762,13 +4798,24 @@
       if (e.pointerId !== steering) return;
       touch = true;
       lastTouch = performance.now();
+      if (movement) {
+        // Increment from the previous point, so dragging back from either
+        // clamp responds immediately. Keep absolute targets in the replay.
+        if (previousFingerX !== null)
+          match.move(match.target + (Paint.aim(e.clientX) - Paint.aim(previousFingerX)) * movement);
+        previousFingerX = e.clientX;
+        return;
+      }
     } else if (steering !== null || performance.now() - lastTouch < 350) return;
     match.move(Paint.aim(e.clientX));
   }
   el.field.addEventListener('pointerdown', (e) => {
     if (screen !== 'battle' || steering !== null) return;
     if (initialized) Sound.init();
-    if (isTouch(e)) steering = e.pointerId;
+    if (isTouch(e)) {
+      steering = e.pointerId;
+      previousFingerX = null;
+    }
     if (e.isTrusted && !el.field.hasPointerCapture?.(e.pointerId)) {
       // A WebView may already have cancelled a contact while gaining focus.
       try {
