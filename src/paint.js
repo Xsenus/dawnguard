@@ -916,8 +916,8 @@ const Paint = (() => {
       w = r * 0.91;
     const h = Math.min(Math.max(54, u * 1.42), H * 0.17);
     // Both halves share the same drifting trail geometry.
-    const trails = new Path2D();
-    for (let j = 0; j < (economy ? 3 : 7); j++) {
+    const trails = reduced.matches ? null : new Path2D();
+    for (let j = 0; trails && j < (economy ? 3 : 7); j++) {
       const f = (j * 0.147 + b.time * 0.89) % 1;
       const px = w * 0.5 - 3 - Math.sin(j * 19 + b.time) * 4,
         py = -h * f * 0.9 - 1.6;
@@ -949,7 +949,7 @@ const Paint = (() => {
       gatePanel(w, h, base, lightCol, lit);
       line(-w / 2, -3, w / 2, -3, lightCol, 1);
       c.fillStyle = '#fff7cd';
-      c.fill(trails);
+      if (trails) c.fill(trails);
       if (b.seals) {
         const center = (i ? 1 : -1) * r * (Battle.sealX - 0.49);
         const margin = Battle.sealRadius * r;
@@ -1085,28 +1085,45 @@ const Paint = (() => {
             ? 'mythic'
             : 'lords';
   }
+  // Cadence, vertical lift, lateral shift and defeat animation for World.troops.
+  // The same stride drives both axes. No second trigonometric pass or sprite
+  // transform is needed, even for an entire mixed regiment.
+  const marches = [
+    { rate: 10, lift: 0.068, sway: 0.012, fall: 0.32, tint: '#ffce72' }, // Orc
+    { rate: 7, lift: 0.032, sway: 0.035, fall: 0.39, tint: '#d3e2ef' }, // Shield bearer
+    { rate: 8.6, lift: 0.05, sway: 0.02, fall: 0.3, tint: '#ffd7a3' }, // Archer
+    { rate: 4.2, lift: 0.09, sway: 0.013, fall: 0.42, tint: '#e0a2ff' }, // Shaman
+    { rate: 16, lift: 0.11, sway: 0.024, fall: 0.23, tint: '#e2ffac' }, // Warg
+    { rate: 5.9, lift: 0.045, sway: 0.04, fall: 0.45, tint: '#ffc692' }, // Crusher
+    { rate: 13, lift: 0.081, sway: 0.037, fall: 0.28, tint: '#ff8b67' }, // Berserker
+    { rate: 11, lift: 0.076, sway: 0.025, fall: 0.25, tint: '#ff993a' }, // Sapper
+    { rate: 5.1, lift: 0.039, sway: 0.052, fall: 0.5, tint: '#a4e7ff' }, // Troll
+  ];
+  const bossMarch = { rate: 10, lift: 0.016, sway: 0, fall: 0.8, tint: '#ffce72' };
   function enemy(u, b, still) {
     const big = u.boss,
       l = b.level;
-    let s =
+    const s =
       unit *
       scale(u.y) *
       (big ? 2.55 + 0.45 * l.tier : u.type === 8 || u.type === 5 ? 1.24 : u.type === 4 ? 0.75 : 0.96);
     const x = screenX(u.x, u.y),
       y = screenY(u.y);
     if (!big && (x + s < 0 || x - s > W || y < -s * 0.35 || y - s * 1.5 > H)) return;
-    const phase = still || u.freeze > 0 ? 0 : b.time * (u.type === 4 ? 16 : 10) + u.id * 7;
-    const step = Math.abs(Math.sin(phase));
+    const march = big ? bossMarch : marches[u.type];
+    const phase = still || u.freeze > 0 ? 0 : b.time * march.rate + u.id * 7;
+    const step = Math.sin(phase);
+    const sx = x + s * march.sway * step;
     const idx = big ? l.bossSprite : u.type ? u.type + 3 : Math.floor(phase * 0.68) % 4;
     const aura = (u.frost > 0 || u.freeze > 0 ? 1 : 0) | (u.dot > 0 ? 2 : 0);
     // Normal troops use a single cached stamp. Avoid all boss, lighting and
     // animation setup below for the crowds that dominate late levels.
     const compact = !big && s * ratio <= 112;
-    const elevation = step * s * (big ? 0.016 : 0.068);
-    const recoil = Math.max(0, u.flash) * s;
+    const elevation = Math.abs(step) * s * march.lift;
+    const recoil = still ? 0 : Math.max(0, u.flash) * s;
     if (compact) {
       const flash = !still && u.flash > 0 ? (u.flash > 0.035 ? 8 : 4) : 0;
-      soldier('horde', idx, x, y - elevation - recoil * 0.92, s, aura | flash);
+      soldier('horde', idx, sx, y - elevation - recoil * 0.92, s, aura | flash);
       if (u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
       return;
     }
@@ -1243,7 +1260,7 @@ const Paint = (() => {
       tile(sheet, idx, 0, 0, s * (1 + wind * 0.08));
       c.restore();
       if (winding) light(x, y - s * 0.48, s * 0.57, '#ff440d', wind * 0.26);
-    } else tile(sheet, idx, x, y - elevation - recoil * 0.92, s);
+    } else tile(sheet, idx, sx, y - elevation - recoil * 0.92, s);
     if (!still && u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * (big ? 2.4 : 9));
     if (!big && u.hp < u.max * 0.98 && s > 22) healthBar(u, x, y, s);
   }
@@ -1317,6 +1334,11 @@ const Paint = (() => {
     if (ratio === 1) c.drawImage(ranks, x, y);
     else c.drawImage(ranks, x / ratio, y / ratio, ranks.width / ratio, ranks.height / ratio);
   }
+  const escorts = [
+    { kind: 'mage', cell: 4, lift: 0.068, rate: 3.8 },
+    { kind: 'guard', cell: 5, lift: 0.02, rate: 6 },
+    { kind: 'dwarf', cell: 7, lift: 0.038, rate: 9 },
+  ];
   function friends(b) {
     const y = 0.836,
       x = screenX(b.x, y),
@@ -1335,15 +1357,18 @@ const Paint = (() => {
     c.lineWidth = 2;
     oval(x, sy, s * 0.51, s * 0.15, ink, true);
     const sz = Math.min(unit * 0.85, step * 1.57);
-    drawRanks(amount, cols, step, sz, base, sy, b.time);
-    for (const [j, key] of ['mage', 'guard', 'dwarf'].entries()) {
-      for (let i = 0; i < Math.min(3, b[key]); i++) {
+    const time = reduced.matches ? 0 : b.time;
+    drawRanks(amount, cols, step, sz, base, sy, time);
+    for (let j = 0; j < escorts.length; j++) {
+      const escort = escorts[j];
+      for (let i = 0; i < Math.min(3, b[escort.kind]); i++) {
         const sx = World.clamp(
           x + ((j + i) % 2 ? -1 : 1) * s * (0.78 + (i + j) * 0.5),
           s * 0.39,
           W - s * 0.39,
         );
-        tile('guard', [4, 5, 7][j], sx, sy + s * (i * 0.25 - 0.16 + j * 0.07), s * 0.78);
+        const lift = escort.lift * Math.sin(time * escort.rate + i * 2);
+        tile('guard', escort.cell, sx, sy + s * (i * 0.25 - 0.16 + j * 0.07 - lift), s * 0.78);
       }
     }
     if (b.counter > 0) {
@@ -1452,15 +1477,15 @@ const Paint = (() => {
     }
     for (let i = 0; i < Math.min(4, b.eagle); i++) {
       const sx = World.clamp(
-        x + Math.cos(b.time * 1.64 + i * Math.PI * 0.71) * s * 1.65,
+        x + Math.cos(time * 1.64 + i * Math.PI * 0.71) * s * 1.65,
         s * 0.53,
         W - s * 0.53,
       );
       tile(
         'guard',
-        8 + (Math.floor(b.time * 9 + i) % 4),
+        8 + (Math.floor(time * 9 + i) % 4),
         sx,
-        sy - s * (1.46 + 0.22 * Math.sin(b.time * 3 + i)),
+        sy - s * (1.46 + 0.22 * Math.sin(time * 3 + i)),
         s * 1.16,
       );
     }
@@ -1506,6 +1531,68 @@ const Paint = (() => {
     lastLabel = '';
   document.fonts?.ready.then(() => (lastLabel = ''));
   const clampSize = World.clamp;
+  // Keep the pickup target centred on the collision point while the object
+  // moves inside its frame. Six static frames replace three paths and a blend
+  // switch per drop per frame. The animated eagle still uses all four cells.
+  const loot = {
+    coin: { tint: '#ffcb53', cell: 12, rate: 5.2 },
+    heal: { tint: '#66f7aa', rate: 4.8 },
+    mage: { tint: '#ce99ff', cell: 4, rate: 4 },
+    eagle: { tint: '#ffed99', cell: 9, rate: 3.2 },
+    guard: { tint: '#84dfff', cell: 5, rate: 6 },
+    dwarf: { tint: '#ff9950', cell: 7, rate: 7.5 },
+  };
+  function lootFrame(tint, heal) {
+    const icon = document.createElement('canvas');
+    icon.width = icon.height = 144;
+    const q = icon.getContext('2d');
+    q.drawImage(haloTexture(tint), 0, 0, 144, 144);
+    q.translate(72, 72);
+    q.beginPath();
+    q.arc(0, 0, 43, 0, Math.PI * 2);
+    const edge = q.createLinearGradient(0, -43, 0, 43);
+    edge.addColorStop(0, '#fffce1');
+    edge.addColorStop(0.35, tint);
+    edge.addColorStop(1, tint + 'aa');
+    q.fillStyle = '#091424ed';
+    q.fill();
+    q.lineWidth = 5;
+    q.strokeStyle = edge;
+    q.stroke();
+    q.lineWidth = 2;
+    q.beginPath();
+    q.arc(0, 0, 37, Math.PI * 1.15, Math.PI * 1.85);
+    q.stroke();
+    if (heal) {
+      q.fillStyle = edge;
+      q.fillRect(-9, -26, 18, 52);
+      q.fillRect(-26, -9, 52, 18);
+    }
+    return icon;
+  }
+  function pickup(o, time) {
+    const data = loot[o.kind],
+      x = screenX(o.x, o.y),
+      y = screenY(o.y),
+      heal = o.kind === 'heal';
+    const pulse = time ? Math.sin(time * data.rate + o.x * 2) : 0;
+    const s = unit * 0.61 * (heal ? 1 + pulse * 0.105 : 1);
+    const frame = data.frame ??= lootFrame(data.tint, heal);
+    c.drawImage(frame, x - s, y - s, s * 2, s * 2);
+    if (heal) return;
+    if (o.kind === 'coin') {
+      c.save();
+      c.translate(x, y);
+      c.scale(1 - 0.46 * pulse * pulse, 1);
+      tile('relics', data.cell, 0, s * 0.46, s * 0.9);
+      c.restore();
+      return;
+    }
+    const flying = o.kind === 'eagle',
+      cell = flying && time ? 8 + (Math.floor(time * 9) % 4) : data.cell;
+    const bob = o.kind === 'mage' ? pulse * 0.075 : o.kind === 'guard' ? pulse * 0.026 : Math.abs(pulse) * 0.065;
+    tile('guard', cell, x, y + s * ((flying ? 0.36 : 0.46) - bob), s * (flying ? 1.02 : 0.9));
+  }
   const specials = {
     tide: 4,
     fang: 5,
@@ -2282,7 +2369,10 @@ const Paint = (() => {
       ring(b.x, 0.82, '#e56b40', 2);
     }
     if (event === 'death') {
-      burst(v.x, v.y - 0.018, '#ffce72', 7);
+      const march = v.boss ? bossMarch : marches[v.type];
+      const frozen = v.freeze > 0;
+      const tint = frozen ? '#9be6ff' : v.dot > 0 ? '#ff7b32' : march.tint;
+      burst(v.x, v.y - 0.018, tint, 7);
       if (!reduced.matches) {
         if (corpses.length >= (economy ? 8 : maxCorpses)) corpses.shift();
         corpses.push({
@@ -2291,7 +2381,10 @@ const Paint = (() => {
           id: v.id,
           big: v.boss,
           age: 0,
-          life: v.boss ? 0.8 : 0.32,
+          life: march.fall,
+          // A frozen target settles in place, light troops tumble and a
+          // troll falls under its own weight instead of flying sideways.
+          inertia: frozen ? 0 : 0.32 / march.fall,
           sheet: v.boss ? bossSheet(b.level) : 'horde',
           tile: v.boss
             ? b.level.bossSprite
@@ -2318,8 +2411,9 @@ const Paint = (() => {
       ring(b.x, 0.78, col, 1.3);
     }
     if (event === 'gate' || event === 'coin') {
-      burst(b.x, 0.77, '#7effda', 40);
-      ring(b.x, 0.83, '#9bffd5', 2.2);
+      const tint = loot[v.kind]?.tint;
+      burst(b.x, 0.77, tint || '#7effda', 40);
+      ring(b.x, 0.83, tint || '#9bffd5', 2.2);
     }
     if (event === 'reclaim') {
       ring(v, 0.82, '#ffec92', 1.72);
@@ -2370,12 +2464,12 @@ const Paint = (() => {
       corpses[write++] = p;
       const size = unit * scale(p.y) * p.scale,
         side = p.id % 2 === 0 ? -1 : 1;
-      const x = screenX(p.x, p.y) + size * age * side * (p.big ? 0.08 : 0.21);
-      const y = screenY(p.y) - Math.sin(age * Math.PI) * size * 0.11 + size * 0.1 * age;
+      const x = screenX(p.x, p.y) + size * age * side * 0.21 * p.inertia;
+      const y = screenY(p.y) + size * (0.1 * age - Math.sin(age * Math.PI) * 0.13 * p.inertia);
       c.save();
       c.globalAlpha = 1 - age * age;
       c.translate(x, y);
-      c.rotate(side * age * age * (p.big ? 0.88 : 1.55));
+      c.rotate(side * age * age * (p.big ? 0.88 : 1.55 * p.inertia));
       tile(p.sheet, p.tile, 0, 0, size * (1 - age * 0.2));
       c.restore();
       if (p.big) light(x, y - size * 0.5, size * 1.2, '#ffb74c', Math.sin(age * Math.PI) * 0.67);
@@ -7503,7 +7597,9 @@ const Paint = (() => {
     c.save();
     c.clearRect(0, 0, W, H);
     shakes = Math.max(0, shakes - dt);
-    if (shakes > 0) c.translate((Math.random() - 0.5) * 24 * shakes, (Math.random() - 0.5) * 24 * shakes);
+    // A redraw while paused must not roll a new camera position.
+    if (shakes > 0 && !reduced.matches)
+      c.translate(Math.sin(b.time * 89) * 10 * shakes, Math.cos(b.time * 121) * 10 * shakes);
     background(b);
     if (b.iceTime > 0) frostTrail(b);
     if (b.eddy > 0 || b.reflection > 0 || b.thunder > 0) currents(b);
@@ -7552,22 +7648,7 @@ const Paint = (() => {
       layerSize[i] = 0;
     }
     if (b.shots.length) volley(b);
-    for (const o of b.drops) {
-      const x = screenX(o.x, o.y),
-        y = screenY(o.y),
-        s = unit * 0.61;
-      light(x, y, s, '#ffee64', 0.8);
-      oval(x, y, s * 0.59, s * 0.59, '#132820cf');
-      c.lineWidth = 2;
-      oval(x, y, s * 0.59, s * 0.59, '#ffe9a8', true);
-      tile(
-        ['coin', 'heal'].includes(o.kind) ? 'relics' : 'guard',
-        { coin: 12, heal: 9, mage: 4, eagle: 9, guard: 5, dwarf: 7 }[o.kind],
-        x,
-        y + s * 0.46,
-        s * 0.9,
-      );
-    }
+    for (const o of b.drops) pickup(o, still ? 0 : b.time);
     // Keep the boss in front of the spell lane and converging projectiles.
     // Keep the labels of an active choice readable throughout the cast.
     const castBehindGate = b.gate && cast && cast.hero >= 44 && !b.boss;
@@ -7746,10 +7827,10 @@ const Paint = (() => {
     if (strokeColor !== null) flushArc();
     particles.length = live;
     c.restore();
+    flash = Math.max(0, flash - dt);
     if (flash > 0) {
       c.fillStyle = 'rgba(230,20,20,' + flash * 0.48 + ')';
       c.fillRect(0, 0, W, H);
-      flash = Math.max(0, flash - dt);
     }
   }
   function clear() {
