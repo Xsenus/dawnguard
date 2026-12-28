@@ -54,9 +54,17 @@ async function main() {
           if (!u.crystal || frame() === single) throw Error('No visual response to the first mark');
           b.strike(shot);
           if (u.crystal || frame() !== single) throw Error('Stale crystal after the second strike');
+          shot.kind = 'glacier';
+          shot.color = '#86f9ff';
+          const cold = frame();
+          b.strike(shot);
+          if (!(u.frost > 0) || frame() === cold) throw Error('Missing triple shard on chilled target');
+          u.frost = 0;
+          if (frame() !== cold) throw Error('Stale frost after expiry');
           // Shafts use a shared path in large volleys. Inspect the individual
           // sprite alone to ensure neighbouring arrows cannot shrink it.
-          for (const kind of ['prism', 'thorn']) {
+          for (const kind of ['prism', 'thorn', 'flame', 'foxfire', 'glacier', 'bounce']) {
+            shot.origin = kind === 'bounce' || kind === 'foxfire' ? 'sky' : 'hero';
             shot.kind = kind;
             const crop = () => {
               const draw = ctx.drawImage;
@@ -90,21 +98,22 @@ async function main() {
             return { ...shot, startX: x, life: shot.max * (0.3 + Math.floor(i / 6) * 0.13), u: { ...u, x } };
           });
           let maxSide = 0;
-          for (const kind of ['thorn', 'prism']) {
+          for (const kind of ['thorn', 'prism', 'flame', 'foxfire', 'glacier']) {
             for (const p of b.shots) p.kind = kind;
             for (let rank = 0; rank < 4; rank++) {
               b.previewTier = rank;
               const plain = frame();
               sprites.add(plain);
-              if (kind === 'prism') {
-                for (const p of b.shots) p.u.crystal = true;
+              if (kind === 'prism' || kind === 'glacier') {
+                const state = kind === 'prism' ? 'crystal' : 'frost';
+                for (const p of b.shots) p.u[state] = 1;
                 const marked = frame();
                 sprites.add(marked);
-                for (const [i, p] of b.shots.entries()) p.u.crystal = i % 2 === 0;
+                for (const [i, p] of b.shots.entries()) p.u[state] = i % 2;
                 const mixed = frame();
                 if (mixed === marked || mixed === plain || mixed !== frame()) throw Error('Unstable mixed marks');
-                for (const p of b.shots) p.u.crystal = false;
-                if (frame() !== plain) throw Error('Prism mark leaked into an unmarked volley');
+                for (const p of b.shots) p.u[state] = 0;
+                if (frame() !== plain) throw Error(kind + ' leaked into an unmarked volley');
               }
               const draw = ctx.drawImage;
               let count = 0;
@@ -126,7 +135,7 @@ async function main() {
           return { variants: sprites.size, maxSide };
         }, quality);
         console.log(quality, reducedMotion, result);
-        assert.equal(result.variants, 12);
+        assert.equal(result.variants, 28);
         assert.ok(result.maxSide <= (quality === 'high' ? 62 : 32));
       }
     }

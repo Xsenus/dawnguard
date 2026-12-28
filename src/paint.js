@@ -3110,7 +3110,8 @@ const Paint = (() => {
     const cellSize = Math.max(8, unit * (economy ? 0.42 : 0.23), W / 127, H / 127);
     // Submit shafts in colour runs, then paint arrowheads in batches.
     // Quantise only the drawing grid. Collision and damage still use every shot.
-    let n = 0, birds = 0, prisms = 0, thorns = 0, ink = null;
+    let n = 0, ink = null;
+    flockSize.fill(0);
     const length = unit * (0.44 + tier * 0.025);
     c.lineWidth = Math.max(2, unit * 0.053);
     for (const p of b.shots) {
@@ -3124,9 +3125,8 @@ const Paint = (() => {
       const cell = ((y / cellSize) | 0) * 128 + ((x / cellSize) | 0);
       if (shotCells[cell] === shotStamp) continue;
       shotCells[cell] = shotStamp;
-      if (p.kind === 'wing') birds++;
-      else if (p.kind === 'prism') prisms++;
-      else if (p.kind === 'thorn') thorns++;
+      const family = flightType(p);
+      if (family !== undefined) flockSize[family]++;
       const dx = x - screenX(p.u.x, p.u.y);
       const boost = charge(p);
       const k = (length * (1 + boost * 0.66)) / (Math.sqrt(dx * dx + dy * dy) || 1);
@@ -3179,9 +3179,8 @@ const Paint = (() => {
           c.fill();
           tips = null;
         }
-        // Count each family separately. A crossing volley must not shrink a
-        // lone bird, prism or thorn or stop its individual animation.
-        const group = p.kind === 'wing' ? birds : p.kind === 'prism' ? prisms : p.kind === 'thorn' ? thorns : 0;
+        // A crossing volley must not shrink a lone tip or arrest its motion.
+        const group = flockSize[flightType(p)] || 0;
         projectile(p, time, v.x, v.y, v.dx, v.dy, !group || group > 8, tier, group);
       }
     }
@@ -3462,11 +3461,14 @@ const Paint = (() => {
   // streams behind the body. The shaft, flight direction and target all come
   // from the live projectile, including the two falcons summoned from the sky.
   const flights = { glacier: 0, prism: 1, thorn: 2, wing: 3, flame: 4, foxfire: 5, falcon: 6 };
-  // A crystal mark may switch on and off as earlier shots land. Read
-  // the current target at draw time; never store the cue on a pooled shot.
-  const markedPrism = 7;
-  function markedTarget(p) {
-    return p.u.crystal && p.u.hp > 0;
+  const flockSize = new Uint16Array(7);
+  // Crystal marks and frost can appear or expire during flight. Hint
+  // at the live x3 window without predicting a hit or mutating the shot.
+  const markedPrism = 7, frozenShard = 8;
+  function tipVariant(type, u) {
+    if (type === flights.prism && u.crystal && u.hp > 0) return markedPrism;
+    if (type === flights.glacier && u.frost > 0 && u.hp > 0) return frozenShard;
+    return type;
   }
   const flightInk = ['#52dfff', '#cb87ff', '#81e53d', '#ffd360', '#ff6518', '#ff401e', '#f7a940'];
   const flightFrames = [];
@@ -3480,8 +3482,10 @@ const Paint = (() => {
     art.width = art.height = 96;
     const q = art.getContext('2d');
     const marked = type === markedPrism;
+    const frozen = type === frozenShard;
     if (marked) type = flights.prism;
-    const ink = marked ? '#ffae45' : flightInk[type];
+    else if (frozen) type = flights.glacier;
+    const ink = marked || frozen ? '#ffae45' : flightInk[type];
     const white = type === 0 ? '#e5ffff' : '#fffad6';
     const dark = ['#104a89', '#632bb4', '#194b28', '#8e3d12', '#b62910', '#9c2118', '#633923'][type];
     q.drawImage(haloTexture(ink), 0, 0, 96, 96);
@@ -3525,6 +3529,49 @@ const Paint = (() => {
           const y = 16 - j * 7;
           const x = 9 + j * 10;
           shape('M' + x + ' ' + y + 'l4 14 8 -6Z', j === 1 ? '#69f9ff' : '#ffebff', '#592195', 2.5);
+        }
+        q.restore();
+        continue;
+      }
+      if (frozen || (compact && type === flights.glacier)) {
+        // A split sapphire harpoon. Two gold outriggers appear when an
+        // earlier impact has chilled the target and the next can deal x3.
+        shape('M-42 0 L-7 14 L12 10 L32 0Z', sign > 0 ? '#3dbafe' : '#a1ffff', '#072c71', 4);
+        shape('M-36 0 L-7 10 L-1 0Z', sign > 0 ? '#1652bf' : white);
+        shape('M-26 0 L1 4 L24 0Z', white);
+        if (frozen) {
+          shape('M-31 25 L-9 13 L14 19 L-6 24Z', '#ffbc19', '#623410', 4);
+          shape('M-25 23 L-10 15 L8 19Z', '#fff8ac');
+        }
+        for (let j = 0; j < tier; j++) {
+          const y = 9 - j * 3;
+          shape('M' + (8 + 9 * j) + ' ' + y + 'l9 15 1 -13Z', '#92ffff', '#104485', 2);
+        }
+        q.restore();
+        continue;
+      }
+      if (compact && type === flights.foxfire) {
+        // White mask and tapered eyes carry the fox silhouette even at
+        // low quality. Additional ranks fan out into pairs of fire tails.
+        shape('M-36 0 L-12 22 L24 28 L9 10 L18 0Z', '#ff4a19', '#68112a', 4);
+        shape('M-34 0 L-11 17 L4 14 L-9 6 L3 0Z', '#fff8cc');
+        shape('M-18 6 L-9 13 L-2 12Z', '#7a132c');
+        for (let j = 0; j < tier; j++) {
+          const y = 23 - j * 8;
+          shape('M-8 0 Q16 ' + y + ' 38 ' + y + ' Q25 ' + (y-9) + ' 1 0Z', j === 1 ? '#ff6919' : '#ffde42', '#8e1713', 2);
+        }
+        q.restore();
+        continue;
+      }
+      if (compact && type === flights.flame) {
+        // Sweep back the phoenix's wings, carving bright primary feathers
+        // against the outline rather than laying a second halo over it.
+        shape('M-39 0 Q-17 1 -11 10 Q-11 27 14 35 L6 24 L28 28 L14 14 L35 10 L9 0Z', shine, '#791527', 4);
+        shape('M-36 0 Q-20 1 -11 6 L21 0Z', '#fff8bb');
+        shape('M-9 10 Q-6 21 5 26 L1 15Z', '#fff88e');
+        for (let j = 0; j < tier; j++) {
+          const y = 17 - j * 5;
+          shape('M-6 4 Q3 ' + y + ' ' + (21 + j * 7) + ' ' + (y+4) + ' L5 4Z', '#ffde64', '#b62812', 2);
         }
         q.restore();
         continue;
@@ -3615,12 +3662,12 @@ const Paint = (() => {
   }
   // Twenty-four headings for a dense formation. Single projectiles are
   // drawn at their exact angle with articulated wings and a breathing tail.
-  const flockAngles = stampCache(72, 8 * 4 * 24 * 64);
+  const flockAngles = stampCache(72, 9 * 4 * 24 * 64);
   function flightType(p) {
     return p.kind === 'bounce' && p.origin === 'sky' ? flights.falcon : flights[p.kind];
   }
   function compactFlight(type) {
-    return type === flights.wing || type === flights.prism || type === flights.thorn;
+    return type !== flights.falcon;
   }
   function flightRadius(type, size, tier, group) {
     // Limit alpha overdraw inside the formation. The spread, trails and
@@ -3628,7 +3675,10 @@ const Paint = (() => {
     if (group > 8 && compactFlight(type)) {
       // Ease into the compact footprint as the flock fills the screen.
       const k = Math.min(1, (group - 8) / 16);
-      if (type !== flights.wing) return Math.max(12 - 4 * k, size * (0.86 - 0.31 * k)) * (1 + tier * 0.065);
+      if (type !== flights.wing) {
+        const start = type < 3 ? 0.86 : 1.02;
+        return Math.max(12 - 4 * k, size * (start - (start - 0.55) * k)) * (1 + tier * 0.065);
+      }
       return Math.max(12 - 3 * k, size * (1.02 - 0.42 * k)) * (1 + tier * 0.065);
     }
     return Math.max(12, size * (type < 3 ? 0.86 : 1.02)) * (1 + tier * 0.065);
@@ -3648,26 +3698,25 @@ const Paint = (() => {
     }
     const cache = shell ? shellAngles : flockAngles;
     const steps = shell ? 48 : 24;
-    const prism = kind === 'prism';
+    const reactive = !shell && (type === flights.prism || type === flights.glacier);
     const base = (type * 4 + tier) * steps;
     c.resetTransform();
     for (let i = 0; i < n; i++) {
       const v = trails[i];
-      const marked = prism && markedTarget(v.p);
-      const image = orientedTip(cache, marked ? (markedPrism * 4 + tier) * steps : base,
-        steps, Math.atan2(v.dy, v.dx), radius, marked ? markedPrism : type, tier);
+      const variant = reactive ? tipVariant(type, v.p.u) : type;
+      const image = orientedTip(cache, variant === type ? base : (variant * 4 + tier) * steps,
+        steps, Math.atan2(v.dy, v.dx), radius, variant, tier);
       c.drawImage(image, Math.round(v.x * ratio) - radius, Math.round(v.y * ratio) - radius);
       v.p = null;
     }
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
     return true;
   }
-  function flight(type, time, x, y, dx, dy, dense, tier, size, group, marked) {
+  function flight(type, time, x, y, dx, dy, dense, tier, size, group, variant) {
     const turn = Math.atan2(dy, dx);
     const t = !dense && !reduced.matches && !economy ? time * (type === 4 ? 21 : 18) : 0;
     const pose = type < 3 ? 0 : Math.abs(2 - (((t + 2) | 0) & 3));
     const r = flightRadius(type, size, tier, group);
-    const variant = marked ? markedPrism : type;
     if (dense && r * ratio <= 64)
       return rotatedTip(flockAngles, variant, tier, 24, turn, r, x, y);
     const art = flightTip(variant, tier, dense && compactFlight(type) ? 3 : pose);
@@ -3720,7 +3769,7 @@ const Paint = (() => {
       c.restore();
     } else if (p.kind in flights || (p.kind === 'bounce' && p.origin === 'sky')) {
       const type = p.kind === 'bounce' ? flights.falcon : flights[p.kind];
-      flight(type, time, x, y, dx, dy, dense, tier, size, group, type === flights.prism && markedTarget(p));
+      flight(type, time, x, y, dx, dy, dense, tier, size, group, tipVariant(type, p.u));
     } else if (p.kind === 'mortar' || p.kind === 'cannon') {
       const r = Math.max(10, size * (0.8 + tier * 0.045));
       const turn = Math.atan2(dy, dx);
