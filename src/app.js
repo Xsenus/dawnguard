@@ -2617,11 +2617,16 @@
           : ''),
     );
     showInsignia();
-    const card = el.paper.querySelector('.collection .chosen');
+    openKit(id !== undefined);
+  }
+
+  function openKit(read = false) {
+    const list = el.paper.querySelector('.collection');
+    const card = list.querySelector('.chosen') || list.firstElementChild;
     trackKit(card);
     card.scrollIntoView({ block: 'nearest' });
-    kitTop = card.parentElement.scrollTop;
-    if (id !== undefined) revealKit();
+    kitTop = list.scrollTop;
+    if (read) revealKit();
     else el.paper.scrollTop = 0;
   }
 
@@ -2697,16 +2702,22 @@
       '</div>'
     );
   }
-  function inspectKit(node, id) {
-    // Keep portrait nodes and their decoded images when comparing adjacent items.
+  // Keep the grid and its decoded images when comparing adjacent items.
+  function chooseCard(node, selected = true) {
     const old = el.paper.querySelector('.collection .chosen');
     old?.classList.remove('chosen');
     old?.setAttribute('aria-pressed', 'false');
-    node.classList.add('chosen');
-    node.setAttribute('aria-pressed', 'true');
-    focusId = id;
+    if (selected) {
+      node.classList.add('chosen');
+      node.setAttribute('aria-pressed', 'true');
+    }
     kitAnchor = node;
     kitTop = node.parentElement.scrollTop;
+    return old;
+  }
+  function inspectKit(node, id) {
+    chooseCard(node);
+    focusId = id;
     const details = el.paper.querySelector('.details');
     details.innerHTML = kitDetails(screen === 'heroes');
     showInsignia();
@@ -2774,7 +2785,7 @@
             desc +
             '</small>',
           i === save.relic ? 'chosen' : '',
-          'data-id="' + i + '" ' + (i >= total ? 'disabled' : ''),
+          'data-id="' + i + '" aria-pressed="' + (i === save.relic) + '" ' + (i >= total ? 'disabled' : ''),
         ),
       )
       .join('');
@@ -2787,6 +2798,7 @@
         btn('forge', 'К улучшениям') +
         '</div>',
     );
+    openKit();
   }
   function setSoundHints(value) {
     soundHints = value;
@@ -4926,16 +4938,18 @@
       case 'treasury':
         treasury();
         break;
-      case 'relic':
+      case 'relic': {
         if (id >= Math.floor(save.stars.length / 100)) break;
         if (!canReplaceRun()) return;
         save.relic = id === save.relic ? -1 : id;
         clearRun();
         store({ type: 'equip', slot: 'relic', value: save.relic });
         Sound.ui(act, save.relic);
-        treasury();
-
+        const old = chooseCard(node, save.relic === id);
+        if (old) old.querySelector('small').textContent = 'Надеть';
+        if (save.relic === id) node.querySelector('small').textContent = '✓ Надето';
         break;
+      }
       case 'forge':
         if (screen === 'results' && match.status === 'settled')
           back = () => {

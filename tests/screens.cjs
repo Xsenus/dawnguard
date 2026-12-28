@@ -214,6 +214,12 @@ async function audit(browser, origin, width, height, errors) {
     });
     assert.ok(reachable, label + ' ' + selector + ' out of view');
   };
+  const settle = () => page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const turn = async (w, h) => {
+    await page.setViewportSize({ width: w, height: h });
+    await settle();
+  };
   const tick = (n) => page.evaluate((n) => window.step(n), n);
   // Browser chrome can change height and safe insets while a screen is open.
   // Exercise that case without resetting the current battle or save.
@@ -614,6 +620,7 @@ async function audit(browser, origin, width, height, errors) {
     late.gold = 12345678;
     late.heart = 4;
     late.rune = World.runes.length - 1;
+    late.relic = 82;
     late.engraving = World.engravings.length - 1;
     await page.evaluate((save) => localStorage.setItem('dawn.guards.save.v1', JSON.stringify(save)), late);
     await page.reload();
@@ -639,12 +646,6 @@ async function audit(browser, origin, width, height, errors) {
         // A rotated grid can clamp its old scrollTop to the last row.
         // Keep the actual browsed row, including before a card is tapped.
         const id = '.collection [data-id="83"]';
-        const settle = () => page.evaluate(() => new Promise(resolve =>
-          requestAnimationFrame(() => requestAnimationFrame(resolve))));
-        const turn = async (w, h) => {
-          await page.setViewportSize({ width: w, height: h });
-          await settle();
-        };
         await page.locator(id).evaluate((el) => el.scrollIntoView({ block: 'center' }));
         await settle();
         await turn(height, width);
@@ -664,6 +665,26 @@ async function audit(browser, origin, width, height, errors) {
           await inView(id + '.chosen');
         }
       }
+      await click('close');
+    }
+    if (label === '360x640') {
+      await click('forge');
+      await click('treasury');
+      await inView('.treasures .chosen[data-id="82"]');
+      await inView('#paper [data-act="forge"]');
+      const list = await page.locator('.treasures').elementHandle();
+      for (const equipped of [true, false]) {
+        await click('relic', 83);
+        assert.ok(await list.evaluate((grid) => grid.isConnected), 'replaced the relic grid');
+        assert.equal(await page.locator('.treasures .chosen').count(), Number(equipped));
+        const relic = '.treasures [data-id="83"]';
+        assert.equal(await page.getAttribute(relic, 'aria-pressed'), String(equipped));
+        await turn(height, width);
+        await inView(relic);
+        await turn(width, height);
+        await inView(relic);
+      }
+      await click('forge');
       await click('close');
     }
     await view('map', 'late-map');
