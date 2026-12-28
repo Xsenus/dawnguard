@@ -1085,14 +1085,44 @@ const Sound = (() => {
     add: 'pick',
     mul: 'pick',
   };
+  // Source, level, speed, pitch bend, duration, accents. The sand field can
+  // collect an entire row on one tick. Keep one voice per reward family,
+  // so a recruit never masks healing and the gate remains independent.
+  const loot = {
+    coin: ['coin', 0.32, 1, 89, 0.52, 2],
+    heal: ['halo', 0.21, 1.14, 312, 0.41, 1],
+    mage: ['ice', 0.2, 1.29, 176, 0.33, 2],
+    eagle: ['eagle', 0.11, 1.37, 238, 0.38, 1],
+    guard: ['forge', 0.2, 1.09, -193, 0.32, 1],
+    dwarf: ['pierce', 0.2, 1.23, -116, 0.35, 3],
+  };
+  function collectLoot(kind, x, b) {
+    const [key, gain, rate, bend, length, beats] = loot[kind];
+    const rank = tier(b);
+    const lane = kind === 'coin' ? 'coin' : kind === 'heal' ? 'potion' : 'drop';
+    play(
+      key,
+      gain,
+      x,
+      kind === 'coin' ? 0.28 : 0.36,
+      lane,
+      rate * weight(b, rank),
+      'fx',
+      false,
+      length + rank * 0.024,
+      0,
+      bend * (1 + rank * 0.16),
+      b.x,
+      0.26,
+      beats,
+    );
+  }
   function pickup(v, b) {
-    // Loot also calls Combat.collect. Keep it quieter and independent, so a
-    // dropped potion cannot consume the next gate's feedback.
-    const drop = Number.isFinite(v.x);
-    const pair = !drop && b.gate?.paired && b.atUnion() && b.gate.options.includes(v);
+    if (Number.isFinite(v.x) && loot[v.kind]) return collectLoot(v.kind, v.x, b);
+    const pair = b.gate?.paired && b.atUnion() && b.gate.options.includes(v);
     const right = pair && b.gate.options[1] === v;
-    const lane = drop ? 'drop' : right ? 'pairRight' : 'gate';
-    const pan = drop ? v.x : pair ? (right ? 0.6 : -0.6) : b.x;
+    const lane = right ? 'pairRight' : 'gate';
+    const pan = pair ? (right ? 0.6 : -0.6) : b.x;
     const weapon = v.kind === 'weapon' && World.weapons[v.v]?.[6];
     const hundred = v.kind === 'mul' && v.v === 100;
     const key = weapon || (hundred ? 'arrows' : gates[v.kind]);
@@ -1107,14 +1137,14 @@ const Sound = (() => {
     const gain = weapon ? clips[weapon][3] * 1.5 : key === 'eagle' ? 0.18 : 0.34;
     play(
       key,
-      gain * (drop ? 0.62 : pair ? 0.78 : 1),
+      gain * (pair ? 0.78 : 1),
       pan,
-      drop ? 0.36 : 0.14,
+      0.14,
       lane,
-      drop ? 1.31 : rate,
+      rate,
       'fx',
-      !drop,
-      drop ? 0.37 : hundred ? 1.58 : 0.76,
+      true,
+      hundred ? 1.58 : 0.76,
       right ? 0.095 : 0,
       v.kind === 'drain' ? -180 : weapon ? contacts[World.material(key)][3] : hundred ? 240 : 74,
     );
@@ -1982,7 +2012,7 @@ const Sound = (() => {
         break;
       }
       case 'coin':
-        play('coin', 0.34, v.x, 0.28, 'coin', 1, 'fx', false, 0.65);
+        collectLoot('coin', v.x, b);
         break;
       case 'gate':
         pickup(v, b);

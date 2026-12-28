@@ -425,6 +425,61 @@ test('paired gates, drops, weapon gates and the hundredfold multiplier have sepa
   assert.equal(new Set([2, 3, 5, 100].map((n) => gate('mul', n))).size, 4);
   assert.notEqual(gate('mul', 100), gate('rain', 100));
 });
+test('six loot sounds follow the sand sweep to the squad at four ranks', async () => {
+  const { sound, play, sources, active } = await mixer();
+  const b = new Battle(1, World.fresh(), (k, v) => sound.battle(k, v, b));
+  b.x = 0.83;
+  b.sand = 1;
+  const collected = new Set();
+  for (const kind of ['coin', 'heal', 'mage', 'eagle', 'guard', 'dwarf']) {
+    for (const n of [1, 2101, 6301, 10501]) {
+      b.level = World.stage(n);
+      const signature = play(() => {
+        b.drops.push({ x: -0.82, y: 0.76, kind, v: 1 });
+        b.advanceDrops(0);
+      }, kind);
+      assert.equal(active.size, 1);
+      const source = sources.at(-1);
+      assert.equal(source.startPan, -0.82 * 0.62);
+      assert.equal(source.pan, b.x * 0.62);
+      collected.add(String(signature));
+    }
+  }
+  assert.equal(collected.size, 24);
+});
+
+test('one potion stays audible beside loot, gates and repeated recruits without queuing a muted catch', async () => {
+  const { sound, clock, active, save, sources } = await mixer();
+  const b = new Battle(1, World.fresh(), (k, v) => sound.battle(k, v, b));
+  function catchAll() {
+    for (const kind of ['mage', 'heal', 'guard', 'coin', 'dwarf', 'heal', 'coin', 'eagle'])
+      b.drops.push({ kind, x: 0, y: 0.77, v: 1 });
+    b.advanceDrops(0);
+  }
+  catchAll();
+  assert.equal(active.size, 3);
+  b.collect({ kind: 'heal', v: 30 });
+  assert.equal(active.size, 4);
+  clock.currentTime += 0.29;
+  catchAll();
+  assert.equal(active.size, 5, 'Only the coin lane should have recovered');
+  clock.currentTime += 0.08;
+  catchAll();
+  assert.equal(active.size, 7);
+  sound.update(save, 'pause');
+  catchAll();
+  assert.equal(active.size, 0);
+  save.muted = true;
+  sound.update(save, 'army');
+  catchAll();
+  assert.equal(sources.length, 7);
+  save.muted = false;
+  sound.update(save, 'army');
+  assert.equal(active.size, 0);
+  catchAll();
+  assert.equal(active.size, 3);
+});
+
 test('each regional boss has a distinct entrance, attack and an enrage warning', async () => {
   const { sound, play, active } = await mixer();
   const b = { x: 0, level: World.stage(1), threats: [] };

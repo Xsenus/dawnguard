@@ -330,10 +330,13 @@ async function main() {
         for (const choice of [0, 1])
           samples.push({ name: 'hand-' + choice, fire: () => sound.ui('hand', choice) });
         for (const kind of ['coin', 'heal', 'mage', 'eagle', 'guard', 'dwarf']) {
-          samples.push({
-            name: 'drop-' + kind,
-            fire: () => sound.battle(kind === 'coin' ? 'coin' : 'gate', { kind, v: 1, x: 0 }, b),
-          });
+          for (let rank = 0; rank < 4; rank++) {
+            const field = { ...b, x: 0.83, base: 1, previewTier: rank };
+            samples.push({
+              name: 'drop-' + kind + '-' + rank,
+              fire: () => sound.battle(kind === 'coin' ? 'coin' : 'gate', { kind, v: 1, x: -0.82 }, field),
+            });
+          }
         }
         for (const multiplier of [2, 3, 5, 100])
           samples.push({
@@ -464,7 +467,10 @@ async function main() {
     const handRight = results.find((s) => s.name === 'hand-0');
     assert.ok(handLeft.l > handLeft.r * 2 && handRight.r > handRight.l * 2);
     assert.equal(new Set(results.slice(auditions - 4, auditions).map((s) => s.l)).size, 4);
-    assert.equal(new Set(results.filter(({ name }) => name.startsWith('drop-')).map((s) => s.l)).size, 6);
+    const drops = results.filter(({ name }) => name.startsWith('drop-'));
+    assert.equal(new Set(drops.map((s) => s.l)).size, 24);
+    for (const { name, biasStart, jumpEnd } of drops)
+      assert.ok(biasStart > 0 && jumpEnd > 0, name + ' travels to the squad');
     for (const { name, peak, onset } of results) {
       assert.ok(peak >= 0.01 && peak < 1, name + ' invalid peak ' + peak);
       assert.ok(onset > 0.001, name + ' missing attack ' + onset);
