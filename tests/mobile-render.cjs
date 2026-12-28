@@ -6,11 +6,11 @@ const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-// Six dense volleys retain the same pixels. Two have new flock art.
+// Five dense volleys retain the same pixels. Three have new flock art.
 // Use the pre-artwork baseline to measure the whole release series instead.
 const beforeArtwork = process.argv.includes('--before-artwork');
-const revision = beforeArtwork ? '8996159' : 'eeab42e';
-const baseline = beforeArtwork ? '1.32.5' : '1.32.8';
+const revision = beforeArtwork ? '8996159' : '260bce8';
+const baseline = beforeArtwork ? '1.32.5' : '1.32.9';
 const previous = execFileSync('git', ['show', revision + ':src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
@@ -107,6 +107,11 @@ const server = createServer({ file: ':memory:', origin: '' });
         'plates-9',
         'plates-36',
         'dome',
+        'block',
+        'last-plate',
+        'hurt',
+        'wall',
+        'parry',
         'wounded',
         'interrupt',
       ]) {
@@ -144,7 +149,11 @@ const server = createServer({ file: ':memory:', origin: '' });
         const deaths = kind.startsWith('defeats-') ? Array.from({ length: Number(kind.slice(8)) },
           (_, j) => ({ ...b.units[j % 45], hp: 0, id: j })) : null;
         const crown = kind === 'crown' ? { x: 0, y: 0.48, boss: true, id: -1, hp: 0 } : null;
-        const transient = strikes || deaths || breaches || crown;
+        const protection = ['block', 'last-plate', 'hurt', 'wall', 'parry'].includes(kind);
+        const wall = kind === 'wall' || kind === 'parry';
+        b.wallTime = b.parryTime = 0;
+        b.shield = wall || kind === 'block' ? 2 : 0;
+        const transient = strikes || deaths || breaches || crown || protection;
         const hits = Array.from({ length: count }, (_, i) => {
           const w = World.weapons[(i % 4) + 3];
           return { u: b.units[i % 45], p: { kind: w[6], color: w[5] } };
@@ -203,6 +212,16 @@ const server = createServer({ file: ':memory:', origin: '' });
               Paint.fx('fall', crown, b, false);
             }
           }
+          if (protection) {
+            if (wall) {
+              b.wallTime = 1 - k / 60;
+              if (kind === 'parry') b.parryTime = 0.76 - k / 60;
+            }
+            if (!k) {
+              if (wall) Paint.fx('wall', 1, b, false);
+              if (kind !== 'wall') Paint.fx(kind === 'last-plate' ? 'plate' : kind, kind === 'hurt' ? 10 : 0, b, false);
+            }
+          }
           for (const packet of hits) Paint.fx('impact', packet, b, false);
           for (const a of b.threats) a.life = 1.3 - (k % 32) / 32;
           Paint.paint(b, 1 / 60);
@@ -242,7 +261,7 @@ const server = createServer({ file: ':memory:', origin: '' });
     }, beforeArtwork);
     for (const [k, v] of Object.entries(report)) {
       const r = (reports[k] ??= { samples: [[], []], draws: [0, 0], ops: [0, 0] });
-      const changed = (k === 'prism' || k === 'thorn') && !beforeArtwork;
+      const changed = ['glacier', 'flame', 'foxfire'].includes(k) && !beforeArtwork;
       const key = changed ? 'digest' + i : 'digest';
       if (r[key] != null) assert.equal(v.digest, r[key], 'Changed device pixels for ' + k);
       r[key] = v.digest;
@@ -301,6 +320,11 @@ const server = createServer({ file: ':memory:', origin: '' });
     assert.ok(now <= before);
   }
   assert.equal(reports.dome.ops[1], reports.idle.ops[1] + 1, 'Bake all protection rings into one stamp');
+  for (const [name, budget] of [['block', 2], ['last-plate', 1], ['hurt', 1], ['wall', 2], ['parry', 3]]) {
+    const [before, now] = reports[name].ops;
+    assert.equal(now, reports.idle.ops[1] + budget, 'Protection submissions for ' + name);
+    assert.ok(now <= before, 'Regression in ' + name);
+  }
   assert.ok(reports.interrupt.ops[1] <= reports.interrupt.ops[0], 'Reuse both reticle states');
   for (const name of ['bow', 'bow-boost', 'bow-dense']) {
     const [before, now] = reports[name].ops;
