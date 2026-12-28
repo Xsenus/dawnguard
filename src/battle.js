@@ -1675,8 +1675,9 @@ const Battle = (({
         if (this.spellHits++ < 8) this.skill = Math.max(0, this.skill - 0.5);
         this.spellFlash = 0.34;
       }
-      this.emit('warn', x);
       this.threats.push({ x: clamp(x, -0.86, 0.86), radius, life: time, max: time, damage, source });
+      // Observers can now read the exact source, radius and clamped lane.
+      this.emit('warn', x);
     }
     // A mirrored rehearsal precedes the duel. The gap stays wide
     // enough to reach the next opening even after missing one input.
@@ -2546,10 +2547,15 @@ const Battle = (({
       shot.shrapnel = kind === 'cannon' && this.volley % 3 === 0;
       shot.color = color;
       shot.origin = origin;
+      // Pooled projectiles outlive the firing animation and weapon changes.
+      // Do not leak a previous hero's charge into a companion or sky shot.
+      shot.boost = origin === 'hero' ? this.shotBoost || 1 : 1;
       shot.life = shot.max = duration;
       u.incoming = (u.incoming || 0) + d;
       this.shots.push(shot);
-      if (origin !== 'hero' && origin !== 'sky') this.emit('ally', origin);
+      if (origin === 'sky') {
+        if (kind === 'foxfire' || kind === 'bounce') this.emit('ally', kind);
+      } else if (origin !== 'hero') this.emit('ally', origin);
     }
     foxFire(side, strength) {
       const u = this.choose(side * 0.71);
@@ -2811,6 +2817,8 @@ const Battle = (({
       }
       const counter = this.counter > 0;
       if (counter) this.counter--;
+      const weaponScale =
+        1 + (this.level.n > 1400 ? Math.max(this.weapon, this.startWeapon, this.minWeapon) : this.weapon) * 0.04;
       const damage =
         strength *
         (this.oath > 0 ? 1.4 : 1) *
@@ -2847,12 +2855,13 @@ const Battle = (({
         (k === 'amber' && this.shield > 0 ? 1.35 : 1) *
         (counter ? 1.6 : 1) *
         (k === 'lance' && proc % 3 === 0 ? 2 : 1) *
-        (1 +
-          (this.level.n > 1400 ? Math.max(this.weapon, this.startWeapon, this.minWeapon) : this.weapon) *
-            0.04) *
+        weaponScale *
         (fury ? 1.65 : 1) *
         (this.rage > 0 ? 1.55 : 1) *
         (k === 'bow' && this.volley % 4 === 3 ? 2 : 1);
+      // Presentation follows the outgoing volley, before target-specific
+      // bonuses. Never feed this derived multiplier back into combat.
+      this.shotBoost = damage / (strength * weaponScale);
       this.charge();
       this.volley++;
       for (let j = 0; j < total; j++) {
@@ -2894,46 +2903,48 @@ const Battle = (({
         u = this.choose();
         if (!u) return;
       }
-      const k = p.kind,
-        d =
-          p.d *
-          ((k === 'hoarfrost' && u.freeze > 0) || (k === 'umbra' && u.hp < u.max * 0.5)
-            ? 3
-            : (k === 'asp' || k === 'cinder') && u.dot > 0
+      // Resolve the target multiplier before this hit consumes a crystal
+      // or applies frost. Rendering and sound share this exact result.
+      const k = p.kind;
+      const weakness =
+        (k === 'hoarfrost' && u.freeze > 0) || (k === 'umbra' && u.hp < u.max * 0.5)
+          ? 3
+          : (k === 'asp' || k === 'cinder') && u.dot > 0
+            ? 2
+            : k === 'reef' && u.frost > 0
               ? 2
-              : k === 'reef' && u.frost > 0
-                ? 2
-                : k === 'iceaxe' && u.frost > 0
-                  ? 3
-                  : k === 'kitsune' && u.dot > 0
+              : k === 'iceaxe' && u.frost > 0
+                ? 3
+                : k === 'kitsune' && u.dot > 0
+                  ? 2
+                  : k === 'chrono' && u.freeze > 0
                     ? 2
-                    : k === 'chrono' && u.freeze > 0
-                      ? 2
-                      : k === 'magma' && u.dot > 0
-                        ? 3
-                        : k === 'brine' && u.frost > 0
-                          ? 2
-                          : k === 'raven' && u.hp < u.max * 0.5
+                    : k === 'magma' && u.dot > 0
+                      ? 3
+                      : k === 'brine' && u.frost > 0
+                        ? 2
+                        : k === 'raven' && u.hp < u.max * 0.5
+                          ? 3
+                          : k === 'ember' && u.type === 1
                             ? 3
-                            : k === 'ember' && u.type === 1
-                              ? 3
-                              : k === 'luna' && u.frost > 0
+                            : k === 'luna' && u.frost > 0
+                              ? 2
+                              : k === 'anchor' && u.type === 1
                                 ? 2
-                                : k === 'anchor' && u.type === 1
-                                  ? 2
-                                  : k === 'wing' && (u.type === 2 || u.type === 3)
+                                : k === 'wing' && (u.type === 2 || u.type === 3)
+                                  ? 3
+                                  : k === 'prism' && u.crystal
                                     ? 3
-                                    : k === 'prism' && u.crystal
+                                    : k === 'glacier' && u.frost > 0
                                       ? 3
-                                      : k === 'glacier' && u.frost > 0
-                                        ? 3
-                                        : k === 'fan' && u.dot > 0
-                                          ? 2
-                                          : k === 'reaper' && u.hp <= u.max * 0.35
-                                            ? 4
-                                            : k === 'cleaver' && u.hp <= u.max * 0.5
-                                              ? 3
-                                              : 1);
+                                      : k === 'fan' && u.dot > 0
+                                        ? 2
+                                        : k === 'reaper' && u.hp <= u.max * 0.35
+                                          ? 4
+                                          : k === 'cleaver' && u.hp <= u.max * 0.5
+                                            ? 3
+                                            : 1;
+      const d = p.d * weakness;
       if (k === 'foxfire' || k === 'iceaxe' || p.toll) this.solsticeHit(u, p, d);
       if (k === 'shamshir' || p.whirl) this.celestialHit(u, p, d);
       if (p.flood && !u.boss) {
@@ -2988,19 +2999,10 @@ const Battle = (({
       if (p.blossom || p.crush || k === 'dragonfire') this.dragonHit(u, p, d);
       if (k === 'nova') u.marks = ((u.marks || 0) + 1) % 3;
       if (k === 'madrepore' && !u.boss) u.x *= 0.8;
-      this.damage(
-        u,
-        d *
-          (k === 'madrepore' && abs(u.x) <= 0.3
-            ? 2
-            : k === 'fang' && u.hp < u.max * 0.4
-              ? 2
-              : k === 'nova' && !u.marks
-                ? 2.5
-                : 1),
-        k,
-      );
-      if (this.emit !== silent) this.emit('impact', { u, p });
+      const finishing = (k === 'madrepore' && abs(u.x) <= 0.3) || (k === 'fang' && u.hp < u.max * 0.4)
+        ? 2 : k === 'nova' && !u.marks ? 2.5 : 1;
+      this.damage(u, d * finishing, k);
+      if (this.emit !== silent) this.emit('impact', { u, p, bonus: weakness * finishing });
       if (k === 'venom' || k === 'flame' || k === 'sun') {
         u.dot += d * 0.42;
         u.burn = 2.15;
@@ -3297,7 +3299,7 @@ const Battle = (({
           continue;
         if (plain) {
           if (chain) {
-            if (this.emit !== silent) this.emit('chain', { from, to: v, color: p.color });
+            if (this.emit !== silent) this.emit('chain', { from, to: v, color: p.color, kind: p.kind });
             from = v;
           }
           this.damage(v, plainDamage, k);
@@ -3352,7 +3354,7 @@ const Battle = (({
         if (k === 'stun' && !v.boss) v.freeze = 0.65;
         if (k === 'rift' && !v.boss) v.x += (u.x - v.x) * 0.5;
         if (chain) {
-          if (this.emit !== silent) this.emit('chain', { from, to: v, color: p.color });
+          if (this.emit !== silent) this.emit('chain', { from, to: v, color: p.color, kind: p.kind });
           from = v;
         }
         this.damage(
@@ -5681,7 +5683,7 @@ const Battle = (({
           this.turretTimer = 0.5;
           for (const side of [-1, 1]) {
             const u = this.choose(side * 0.36);
-            if (u) this.fire(u, this.power() * 0.36, 'blast', '#ffb74c', 'dwarf', side * 0.32);
+            if (u) this.fire(u, this.power() * 0.36, 'blast', '#ffb74c', 'turret', side * 0.32);
           }
         }
       }

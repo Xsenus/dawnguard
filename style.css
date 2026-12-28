@@ -19,6 +19,9 @@
   --line: #b89755a1;
   --glass: #031215cf;
   --gap: clamp(16px, 2.7vw, 50px);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-side: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
 }
 * {
   box-sizing: border-box;
@@ -72,8 +75,19 @@ button:focus-visible {
     filter: brightness(1.27);
   }
 }
-button:active:not(:disabled) {
-  transform: scale(0.965);
+@media (prefers-reduced-motion: no-preference) {
+  button:active:not(:disabled) {
+    transform: scale(0.965);
+  }
+  #tide:active,
+  #air:active {
+    transform: scale(.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button:active:not(:disabled) {
+    filter: brightness(1.25);
+  }
 }
 button svg {
   width: 22px;
@@ -99,6 +113,7 @@ button svg {
 }
 #game {
   isolation: isolate;
+  height: 100dvh;
 }
 #home {
   background: linear-gradient(110deg, #05141a, #16322f);
@@ -322,6 +337,7 @@ h1 span + span {
     0 0 15px #f7d688;
 }
 .where {
+  min-height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -424,8 +440,10 @@ h1 span + span {
   filter: drop-shadow(0 3px 5px #02090a);
   transition: transform 0.23s;
 }
-#links button:hover .sprite {
-  transform: translateY(-4px);
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  #links button:hover .sprite {
+    transform: translateY(-4px);
+  }
 }
 .help {
   position: absolute;
@@ -437,7 +455,8 @@ h1 span + span {
   z-index: 5;
   display: grid;
   place-items: center;
-  padding: 12px;
+  padding: max(10px, var(--safe-top)) max(12px, var(--safe-side)) max(10px, var(--safe-bottom));
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   background: #020911ac;
   backdrop-filter: blur(7px);
 }
@@ -445,7 +464,10 @@ h1 span + span {
   position: relative;
   width: min(810px, 100%);
   max-height: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   overflow: auto;
+  scroll-padding-block: 12px 20px;
   overscroll-behavior: contain;
   scrollbar-color: #b89a56 #0d2124;
   padding: clamp(22px, 3vw, 42px);
@@ -555,8 +577,10 @@ h2 + .rule {
 }
 .setting i {
   display: block;
+  flex: none;
   width: 48px;
   height: 25px;
+  transition: background-color 140ms, border-color 140ms;
   border: 1px solid #bdae89;
   background: #3d4344;
   border-radius: 20px;
@@ -568,6 +592,7 @@ h2 + .rule {
   width: 17px;
   height: 17px;
   background: #c3bca6;
+  transition: transform 160ms ease-out, background-color 140ms;
   border-radius: 50%;
 }
 .setting[aria-checked='true'] i {
@@ -575,11 +600,34 @@ h2 + .rule {
   border-color: #76dfb1;
 }
 .setting[aria-checked='true'] i:before {
-  margin-left: auto;
+  transform: translateX(23px);
   background: #ffe5a7;
 }
 .guidetext {
   text-align: left;
+}
+.lessons details {
+  border-top: 1px solid #9a83465e;
+}
+.lessons summary {
+  min-height: 44px;
+  padding: 12px 4px;
+  font: 16px/1.35 Golos, Arial;
+  color: #ffdf9c;
+}
+.lessons details[open] > summary {
+  color: #9ff5db;
+}
+.lessons details[open] {
+  border-top-color: #9ff5db7d;
+}
+#paper .lessons details p {
+  margin: 0 5px 14px;
+}
+#paper .version {
+  font-size: 13px;
+  color: #c3bb9d;
+  margin: 10px 0 0;
 }
 .maphead {
   margin: 0 auto 15px;
@@ -593,7 +641,7 @@ h2 + .rule {
 }
 .mapgrid {
   display: grid;
-  grid-template-columns: repeat(10, 1fr);
+  grid-template-columns: repeat(10, minmax(0, 1fr));
   gap: 5px;
 }
 .mapgrid button {
@@ -867,7 +915,7 @@ h2 + .rule {
 #squad {
   position: absolute;
   bottom: 3.2%;
-  left: var(--gap);
+  inset-inline-start: var(--gap);
   display: flex;
   gap: 5px;
   align-items: center;
@@ -890,7 +938,7 @@ h2 + .rule {
 #cast {
   position: absolute;
   bottom: 4.5%;
-  right: 4%;
+  inset-inline-end: 4%;
   z-index: 3;
   border-radius: 50%;
   border: 3px solid #efcc7f;
@@ -1049,8 +1097,8 @@ h2 + .rule {
     gap: 3px;
   }
   .mapgrid button {
-    font-size: 11px;
-    min-height: 32px;
+    font-size: 13px;
+    min-height: 42px;
   }
   .mapgrid button small {
     font-size: 8px;
@@ -1094,7 +1142,7 @@ h2 + .rule {
   }
   #squad {
     bottom: 16px;
-    left: 8px;
+    inset-inline-start: 8px;
     gap: 2px;
     width: 70%;
     flex-wrap: wrap;
@@ -1109,7 +1157,7 @@ h2 + .rule {
   }
   #cast {
     bottom: 35px;
-    right: 18px;
+    inset-inline-end: 18px;
     width: 56px;
   }
   #cast small {
@@ -1251,12 +1299,6 @@ h2 + .rule {
     font-size: 12px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
-  }
-}
 @media (max-width: 740px) and (orientation: portrait) {
   #hint {
     bottom: auto;
@@ -1314,7 +1356,7 @@ h2 + .rule {
 }
 @media (max-height: 500px) {
   .duel #bossHp {
-    top: 8px;
+    top: max(8px, var(--safe-top));
     left: 55%;
     width: 40%;
     font-size: 14px;
@@ -1475,6 +1517,10 @@ h2 + .rule {
 summary {
   cursor: pointer;
 }
+#paper details:not(.lessons details) > summary {
+  padding: 11px 6px;
+  min-height: 44px;
+}
 .volume,
 .quality {
   justify-content: space-between;
@@ -1485,7 +1531,7 @@ summary {
 .volume input {
   flex: 1;
   min-width: 0;
-  height: 22px;
+  height: 32px;
   cursor: pointer;
   accent-color: #e8bc69;
 }
@@ -1693,7 +1739,9 @@ body.low #modal {
   *,
   *::before,
   *::after {
+    animation: none !important;
     transition: none !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -1807,6 +1855,7 @@ body.low #modal {
   color: #9eaeae;
 }
 .login-form .transfer {
+  min-height: 36px;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -1912,7 +1961,7 @@ body.low #modal {
     max-width: 29vw;
   }
 }
-@media (max-width: 620px) and (orientation: landscape) {
+@media (max-width: 680px) and (orientation: landscape) {
   #profile span {
     display: none;
   }
@@ -2024,10 +2073,13 @@ body.low #modal {
   height: 7px;
 }
 .policy {
-  display: inline-block;
-  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  font-size: 14px;
   color: var(--gold);
-  margin: 7px;
+  margin: 0 7px;
   text-underline-offset: 4px;
 }
 .enchant {
@@ -2079,29 +2131,22 @@ body.low #modal {
     width: min(14vw, 7.6vh);
     margin-bottom: 0;
   }
-  .mapgrid button {
-    font-size: clamp(9px, 2.7vw, 13px);
-  }
+
   .heroes,
   .weapons {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .weapons button,
   .heroes button {
-    font-size: clamp(10px, 2.8vw, 14px);
+    font-size: clamp(12px, 2.8vw, 14px);
     overflow-wrap: anywhere;
   }
   .weapons .sprite {
     width: clamp(34px, 10vw, 50px);
   }
-  .runes button {
-    font-size: clamp(9px, 2.7vw, 13px);
-  }
+
   .runes .sprite {
     width: clamp(30px, 10vw, 45px);
-  }
-  .runes small {
-    font-size: 9px;
   }
 }
 @media (max-width: 610px) {
@@ -2154,7 +2199,10 @@ body.low #modal {
 }
 @media (max-height: 550px) and (orientation: landscape) {
   #links {
-    width: 80%;
+    width: min(80%, calc(100% - 2 * max(12px, var(--safe-side)) - 100px));
+  }
+  .help {
+    bottom: max(5%, var(--safe-bottom));
   }
   #links button {
     min-width: 20%;
@@ -2527,7 +2575,7 @@ body.low #modal {
   --fill: 0deg;
   position: absolute;
   z-index: 3;
-  right: calc(4% + clamp(66px, 7vw, 106px) + 24px);
+  inset-inline-end: calc(4% + clamp(66px, 7vw, 106px) + 24px);
   bottom: 4.5%;
   aspect-ratio: 1;
   width: clamp(54px, 5vw, 75px);
@@ -2577,18 +2625,18 @@ body.low #modal {
 }
 @media (min-width: 741px) {
   .heroes {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-columns: repeat(8, minmax(0, 1fr));
   }
   .weapons {
     grid-template-columns: repeat(8, minmax(0, 1fr));
   }
   #paper .seals {
-    grid-template-columns: repeat(9, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
   .heroes small,
   .weapons b,
   .heroes b {
-    font-size: clamp(10px, 1vw, 13px);
+    font-size: clamp(12px, 1vw, 13px);
     overflow-wrap: anywhere;
   }
   #paper .heroes button {
@@ -2607,7 +2655,7 @@ body.low #modal {
   #wall {
     width: 48px;
     bottom: 121px;
-    right: 22px;
+    inset-inline-end: 22px;
   }
   #wall small {
     font-size: 11px;
@@ -2623,14 +2671,10 @@ body.low #modal {
   #wall {
     width: 44px;
     bottom: 24px;
-    right: calc(4% + 74px);
+    inset-inline-end: calc(4% + 74px);
   }
   #wall small {
     font-size: 11px;
-  }
-  #arena:has(#wall:not([hidden])) #squad {
-    max-width: 60%;
-    flex-wrap: wrap;
   }
 }
 #paper .discount {
@@ -2643,9 +2687,6 @@ body.low #modal {
   }
   .weapons {
     grid-template-columns: repeat(9, minmax(0, 1fr));
-  }
-  #paper .seals {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 .ad-control {
@@ -2740,7 +2781,7 @@ body.low #modal {
   position: absolute;
   z-index: 3;
   bottom: 4.5%;
-  right: calc(4% + clamp(66px, 7vw, 106px) + 24px);
+  inset-inline-end: calc(4% + clamp(66px, 7vw, 106px) + 24px);
   aspect-ratio: 1;
   width: clamp(54px, 5vw, 75px);
   background:
@@ -2755,7 +2796,7 @@ body.low #modal {
   color: #fff1b1;
 }
 #arena:has(#wall:not([hidden])) #dawn {
-  right: calc(4% + clamp(66px, 7vw, 106px) + clamp(54px, 5vw, 75px) + 46px);
+  inset-inline-end: calc(4% + clamp(66px, 7vw, 106px) + clamp(54px, 5vw, 75px) + 46px);
 }
 #dawn svg {
   width: 72%;
@@ -2908,10 +2949,10 @@ body.low #modal {
   #arena:has(#wall:not([hidden])) #dawn {
     width: 48px;
     bottom: 121px;
-    right: 22px;
+    inset-inline-end: 22px;
   }
   #arena:has(#wall:not([hidden])) #dawn {
-    right: 88px;
+    inset-inline-end: 88px;
   }
   #dawn small {
     font-size: 11px;
@@ -2927,35 +2968,26 @@ body.low #modal {
   #dawn {
     width: 44px;
     bottom: 24px;
-    right: calc(4% + 74px);
+    inset-inline-end: calc(4% + 74px);
   }
   #arena:has(#wall:not([hidden])) #dawn {
     width: 44px;
     bottom: 24px;
-    right: calc(4% + 132px);
-  }
-  #arena:has(#dawn:not([hidden])) #squad {
-    max-width: calc(91% - 183px);
-    flex-wrap: wrap;
+    inset-inline-end: calc(4% + 132px);
   }
 }
 /* A portrait hint is anchored to the top only. Setting both edges made it cover the play area. */
 #arena #hint {
   height: max-content;
 }
-@media (max-width: 740px) and (orientation: portrait) {
+@media (max-width: 740px) and (orientation: portrait), (max-width: 740px) and (min-height: 551px) {
   #arena:has(#dawn:not([hidden])) #dawn {
-    left: 22px;
-    right: auto;
-  }
-  #arena:not(.duel):has(#dawn:not([hidden])) #hint {
-    bottom: auto;
-    top: 10%;
-    max-width: 88%;
+    inset-inline-start: 22px;
+    inset-inline-end: auto;
   }
   #arena.duel:has(#dawn:not([hidden])) #hint {
     top: auto;
-    bottom: 30%;
+    bottom: max(30%, var(--hud-bottom) + 175px);
   }
 }
 #dawn.twin:not(.interrupt) {
@@ -3190,7 +3222,7 @@ body.low #modal {
 .order-row .order-pending { color: #ffd688; }
 #tide {
   position: absolute;
-  right: max(12px, env(safe-area-inset-right));
+  inset-inline-end: max(12px, env(safe-area-inset-right));
   bottom: clamp(110px, 22vh, 185px);
   z-index: 4;
   width: clamp(74px, 9.5vh, 98px);
@@ -3228,7 +3260,6 @@ body.low #modal {
   background: radial-gradient(circle,#19885c,#074336 61%,#e0ff88 64%,#ffd34b);
   box-shadow: 0 0 5px 2px #fff3a7, 0 0 23px #88ff8d;
 }
-#tide:active { transform: scale(.96); }
 #tide[hidden] { display: none; }
 @media (max-height: 480px) {
   #tide { bottom: 86px; width: 65px; font-size: 11px; }
@@ -3252,7 +3283,7 @@ body.low #modal {
 }
 #air {
   position: absolute;
-  left: max(12px, env(safe-area-inset-left));
+  inset-inline-start: max(12px, env(safe-area-inset-left));
   bottom: clamp(110px, 22vh, 185px);
   z-index: 4;
   width: clamp(74px, 9.5vh, 98px);
@@ -3273,8 +3304,1335 @@ body.low #modal {
 }
 #air svg { width: 48%; }
 #air span { font-size: .9em; font-variant-numeric: tabular-nums; }
-#air:active { transform: scale(.96); }
 #air[hidden] { display: none; }
 @media (max-height: 520px), (max-width: 600px) {
   #air { bottom: 86px; width: 65px; font-size: 11px; }
+}
+
+/* Keep touch controls clear of the browser chrome and the sides of a notched display. */
+@media (max-width: 940px), (pointer: coarse) {
+  header,
+  .hud {
+    inset-inline: max(12px, var(--safe-side));
+    top: max(12px, var(--safe-top));
+  }
+  .help {
+    right: max(12px, var(--safe-side));
+  }
+  #links {
+    max-width: calc(100% - 2 * var(--safe-side));
+    bottom: max(12px, var(--safe-bottom));
+  }
+  #persona,
+  .fight,
+  #profile,
+  #rank,
+  #stageName,
+  #links button,
+  #paper :is(button, summary, select, .quality, .volume, label:has(input[type='checkbox'])) {
+    min-height: 44px;
+  }
+  #profile,
+  #rank,
+  #paper :is(.filter-kit, .order-filters) button {
+    min-width: 44px;
+  }
+  #stageName {
+    max-width: 100%;
+    margin-bottom: 0;
+    white-space: normal;
+    text-wrap: balance;
+  }
+  .titleblock > .rule {
+    margin-bottom: 2px;
+  }
+  .round,
+  #paper .round {
+    width: 44px;
+    height: 44px;
+  }
+  #paper .close {
+    top: 9px;
+    right: 9px;
+  }
+  #paper .close + h2 {
+    padding-inline: 40px;
+    font-size: clamp(23px, 7vw, 30px);
+    text-wrap: balance;
+  }
+  #paper h2 + .rule {
+    margin: 11px auto 16px;
+  }
+  #paper select,
+  #paper input:not([type='checkbox']) {
+    min-width: 0;
+    max-width: 100%;
+    font-size: 16px;
+    min-height: 44px;
+  }
+  #paper .volume {
+    padding: 0;
+  }
+  #toast {
+    width: max-content;
+    max-width: min(94vw, 430px);
+    padding: 7px 12px;
+    font-size: 13px;
+    bottom: max(5%, var(--safe-bottom));
+  }
+  .collection {
+    gap: 7px;
+  }
+  #paper .collection small {
+    font-size: 11px;
+  }
+  #paper .collection button {
+    overflow-wrap: anywhere;
+  }
+  .mapgrid button {
+    min-height: 42px;
+    font-variant-numeric: tabular-nums;
+  }
+  .mapgrid button:disabled,
+  .collection .locked:not(.chosen) {
+    opacity: .8;
+  }
+  #paper .maphead {
+    gap: 6px;
+  }
+  #paper .maphead > div {
+    flex: 1;
+  }
+  #paper .maphead select {
+    width: 100%;
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 740px) and (orientation: portrait) {
+  #profile {
+    right: 50px;
+  }
+  header:has(#profile:not([hidden])) ~ .help {
+    top: calc(max(12px, var(--safe-top)) + 53px);
+  }
+  header .utilities {
+    gap: 6px;
+  }
+}
+@media (max-width: 555px) {
+  .mapgrid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .mapgrid button {
+    font-size: clamp(12px, 3.6vw, 15px);
+    min-height: 44px;
+  }
+  .mapgrid button small {
+    font-size: 11px;
+  }
+  #paper .maphead {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
+  #paper .maphead > div {
+    display: contents;
+  }
+  #paper .maphead select {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+}
+@media (max-width: 296px) {
+  .mapgrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 410px) {
+  #persona {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  #persona .face {
+    flex: none;
+  }
+  #persona div,
+  #persona b,
+  #persona small {
+    min-width: 0;
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  header {
+    gap: 6px;
+  }
+  header .utilities {
+    flex-shrink: 0;
+  }
+  .heroes,
+  .weapons,
+  .runes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #paper .heroes .face {
+    width: clamp(56px, 17vw, 72px);
+  }
+  .weapons .sprite,
+  .runes .sprite {
+    width: 44px;
+  }
+}
+
+/* Pause and battle reports share a short-screen layout. Keep actions in view
+   even when the report grows extra rows for perks, medals or sync status. */
+@media (max-height: 650px) {
+  #paper:is([data-screen='pause'], [data-screen='training'], [data-screen='results']) {
+    padding: 14px;
+  }
+  #paper:is([data-screen='pause'], [data-screen='training'], [data-screen='results']) p {
+    margin-block: 6px;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  #paper:is([data-screen='pause'], [data-screen='training'], [data-screen='results']) .column {
+    gap: 7px;
+    margin-top: 10px;
+  }
+  #paper .trainingSummary,
+  #paper .rewards,
+  #paper .rating,
+  #paper .battle-score {
+    margin-block: 6px;
+  }
+  #paper .rating {
+    font-size: 34px;
+  }
+}
+@media (max-height: 550px) and (max-width: 459px) {
+  #paper:is([data-screen='results'], [data-screen='training']) .column {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  #paper:is([data-screen='results'], [data-screen='training']) .column > :is(.primary, #nextAd),
+  #paper[data-screen='results'] .column:has([data-act='advance']) > [data-act='home'] {
+    grid-column: 1 / -1;
+  }
+  #paper:is([data-screen='results'], [data-screen='training']) .column .action {
+    min-width: 0;
+    min-height: 44px;
+    padding: 5px 4px;
+    font-size: 14px;
+  }
+  #paper:is([data-screen='results'], [data-screen='training']) h2 {
+    padding: 0;
+    font-size: 25px;
+  }
+}
+@media (max-height: 550px) and (min-width: 460px) {
+  #paper:is([data-screen='pause'], [data-screen='training'], [data-screen='results']) {
+    width: min(660px, 100%);
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    column-gap: 16px;
+    align-items: center;
+  }
+  #paper:is([data-screen='pause'], [data-screen='training'], [data-screen='results']) > .column {
+    grid-area: 1 / 2 / span 20;
+    align-self: start;
+    margin: 0;
+    gap: 6px;
+    padding-left: 16px;
+    border-left: 1px solid var(--line);
+  }
+  #paper[data-screen='pause'] > .column {
+    grid-row: 1 / 6;
+  }
+  #paper:is([data-screen='results'], [data-screen='training']) .column {
+    position: sticky;
+    top: 0;
+  }
+  #paper:is([data-screen='results'], [data-screen='training']) h2 {
+    font-size: 26px;
+    padding: 0;
+  }
+  #paper:is([data-screen='results'], [data-screen='training']) h2 + .rule {
+    margin: 8px auto;
+  }
+  #paper:is([data-screen='results'], [data-screen='training']) p,
+  #paper .battle-score {
+    margin-block: 3px;
+    line-height: 1.35;
+  }
+  #paper[data-screen='results'] :is(.rating, .rewards) {
+    margin-block: 3px;
+  }
+  #paper #syncStatus {
+    margin: 0;
+  }
+  #paper .trainingSummary :is(.face, .sprite) {
+    width: min(40px, 7vw);
+  }
+  #paper .trainingSummary {
+    gap: 6px;
+  }
+  #paper .column .action {
+    min-height: 44px;
+    font-size: 14px;
+    padding: 6px 8px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #paper :is(.chosen, [aria-pressed='true']) {
+    animation: choose 160ms ease-out;
+  }
+  @keyframes choose {
+    from {
+      transform: translateY(2px);
+      opacity: .82;
+    }
+  }
+}
+
+/* Anchor the play button above the five menu entries when browser bars
+   shorten the portrait viewport. Allow for the icons, captions and home bar. */
+@media (max-height: 610px) and (max-aspect-ratio: 4/5) {
+  #home .titleblock {
+    top: auto;
+    bottom: calc(max(12px, var(--safe-bottom)) + 7.6vh + 36px);
+    transform: translateX(-50%);
+  }
+  #home #stageName {
+    font-size: 13px;
+  }
+}
+/* Reserve space between the two button rows in a shallow landscape window.
+   The title stays centered against the usable area above the navigation. */
+@media (max-height: 360px) and (orientation: landscape) {
+  #home .titleblock {
+    top: calc(50% - var(--safe-bottom) / 2);
+    left: calc(25.5% + var(--safe-side) / 2);
+    width: calc(49% - var(--safe-side));
+  }
+  #home .crest {
+    display: none;
+  }
+  #home h1 {
+    font-size: min(7vw, 10vh);
+  }
+  #home .titleblock > .rule {
+    margin: 4px 0 0;
+  }
+  #home .fight span {
+    font-size: 15px;
+  }
+  #links button {
+    font-size: clamp(13px, 2.5vw, 16px);
+  }
+}
+@media (max-height: 300px) and (orientation: landscape) {
+  #home .titleblock > .rule {
+    display: none;
+  }
+  #paper[data-screen='pause'] {
+    padding-block: 8px;
+  }
+  #paper[data-screen='pause'] > .column {
+    gap: 4px;
+  }
+}
+@media (max-width: 500px) and (orientation: landscape) {
+  #persona {
+    min-width: 44px;
+    justify-content: center;
+  }
+}
+/* Keep the hint above a fully staffed squad and clear of the spell row. */
+@media (min-width: 801px) and (min-height: 551px) and (min-aspect-ratio: 6/5) {
+  #arena {
+    /* The space beneath a spell also holds a two-line skill name. */
+    --spell-base: max(4.5%, 34px + var(--safe-bottom));
+    --spell-edge: max(4%, var(--safe-side) + 19px);
+  }
+  #arena :is(#cast, #wall, #dawn) {
+    bottom: var(--spell-base);
+  }
+  #arena #cast {
+    inset-inline-end: var(--spell-edge);
+  }
+  #arena #wall,
+  #arena #dawn {
+    inset-inline-end: calc(var(--spell-edge) + clamp(66px, 7vw, 106px) + 24px);
+  }
+  #arena:has(#wall:not([hidden])) #dawn {
+    inset-inline-end: calc(var(--spell-edge) + clamp(66px, 7vw, 106px) + clamp(54px, 5vw, 75px) + 46px);
+  }
+  #arena #hint {
+    bottom: max(100px, 3.2% + 70px, var(--safe-bottom) + 99px);
+    max-width: min(58%, 640px);
+    width: max-content;
+    padding: 7px 18px;
+    white-space: normal;
+  }
+  #arena #squad {
+    max-width: calc(100% - max(var(--gap), var(--safe-side)) - var(--spell-edge) - 315px);
+    flex-wrap: wrap;
+  }
+  #arena #squad span {
+    padding: 4px 6px;
+  }
+  #arena :is(#air, #tide) {
+    bottom: max(22%, var(--spell-base) + clamp(66px, 7vw, 106px) + 18px);
+  }
+}
+/* Use the upper HUD for touch hints on tablets. This leaves the moving squad
+   unobstructed, including during volleys and when a loot message is visible. */
+@media (pointer: coarse) and (min-width: 741px) and (min-height: 551px) {
+  #arena #streak,
+  #arena #squad {
+    inset-inline-start: max(var(--gap), var(--safe-side));
+  }
+  #arena #maneuver {
+    right: max(var(--gap), var(--safe-side));
+  }
+  #arena #squad {
+    bottom: max(3.2%, var(--safe-bottom) + 6px);
+    flex-wrap: wrap;
+  }
+  #arena #hint {
+    top: calc(max(12px, var(--safe-top)) + 88px);
+    bottom: auto;
+    font-size: 14px;
+    line-height: 1.25;
+    padding: 5px 12px;
+    max-width: 53%;
+    width: max-content;
+    white-space: normal;
+  }
+  #arena.duel #bossHp {
+    top: max(3%, var(--safe-top));
+  }
+  #arena:not(.duel) #loot {
+    top: max(26%, var(--safe-top) + 152px);
+  }
+  #arena.gate-message:not(.duel) #loot {
+    top: max(13%, var(--safe-top) + 145px);
+  }
+}
+/* On tablets, stack actions from the bottom inset, independent of screen height. */
+@media (min-width: 741px) and (max-aspect-ratio: 6/5),
+       (min-width: 741px) and (max-width: 800px) and (min-height: 551px) {
+  #arena {
+    --spell-base: calc(35px + var(--safe-bottom));
+    --spell-size: clamp(62px, 7vw, 84px);
+  }
+  #arena #cast {
+    inset-inline-end: calc(22px + var(--safe-side));
+    width: var(--spell-size);
+    bottom: var(--spell-base);
+  }
+  #arena #wall,
+  #arena #dawn,
+  #arena:has(#wall:not([hidden])) #dawn {
+    bottom: calc(var(--spell-base) + var(--spell-size) + 34px);
+  }
+  #arena #wall,
+  #arena #dawn {
+    inset-inline-end: calc(22px + var(--safe-side));
+  }
+  #arena:has(#wall:not([hidden])) #dawn {
+    inset-inline-end: calc(88px + var(--safe-side));
+  }
+  #arena :is(#tide, #air) {
+    bottom: calc(var(--spell-base) + var(--spell-size) + 102px);
+  }
+  #arena #squad {
+    max-width: calc(100% - 2 * max(var(--gap), var(--safe-side)) - var(--spell-size) - 40px);
+    flex-wrap: wrap;
+  }
+}
+/* Separate rows for temporary actions and permanent spells. The labels under
+   the rings need space too, including when a hero has a long skill name. */
+@media (max-width: 940px), (pointer: coarse), (max-height: 550px) {
+  #arena {
+    --hud-top: max(12px, var(--safe-top));
+    --hud-edge: max(12px, var(--safe-side));
+    --hud-bottom: max(8px, var(--safe-bottom));
+  }
+  #arena .hud .round {
+    width: 44px;
+    height: 44px;
+  }
+  #arena #cast small {
+    width: 86px;
+    white-space: normal;
+    text-align: center;
+    font-size: 11px;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  #arena :is(#dawn, #wall, #cast) small {
+    text-shadow: 0 1px 3px #000, 0 0 5px #000;
+  }
+  #arena #air {
+    inset-inline-start: var(--hud-edge);
+  }
+  #arena #tide {
+    inset-inline-end: var(--hud-edge);
+  }
+  #arena #vitals b {
+    font-size: clamp(11px, 1.5vw, 15px);
+    font-variant-numeric: tabular-nums;
+  }
+}
+@media (min-width: 741px) and (min-height: 551px) and (pointer: coarse) {
+  #arena #cast small {
+    font-size: 12px;
+    width: 102px;
+  }
+}
+/* Give each side a dedicated column on nearly square, tall windows.
+   Short landscape windows instead use the compact bottom row. */
+@media (max-width: 740px) and (orientation: portrait), (max-width: 740px) and (min-height: 551px) {
+  #arena #battleInfo {
+    left: 115px;
+    right: 51px;
+    width: auto;
+    transform: none;
+  }
+  #arena #titleLevel {
+    font-size: clamp(16px, 4.8vw, 19px);
+  }
+  #arena #subLevel {
+    font-size: clamp(11px, 3.2vw, 13px);
+  }
+  #arena .battleSound {
+    display: none;
+  }
+  #arena:not(.duel) #hint {
+    top: calc(var(--hud-top) + 77px);
+    bottom: auto;
+    padding: 5px 12px;
+    font-size: 12px;
+    white-space: normal;
+  }
+  #arena #streak,
+  #arena #maneuver {
+    top: calc(var(--hud-top) + 78px);
+    bottom: auto;
+  }
+  #arena:has(#hint:not(:empty)) :is(#streak, #maneuver),
+  #arena.duel #streak {
+    top: calc(var(--hud-top) + 122px);
+  }
+  #arena:not(.duel) #loot {
+    top: max(29%, calc(var(--hud-top) + 149px));
+    font-size: 15px;
+  }
+  #arena.gate-message:not(.duel) #loot {
+    top: calc(var(--hud-top) + 146px);
+    width: 96%;
+    padding: 3px 10px;
+    font-size: 13px;
+  }
+  #arena.duel #bossHp {
+    top: calc(var(--hud-top) + 48px);
+  }
+  #arena #squad {
+    bottom: var(--hud-bottom);
+    max-width: calc(100% - 104px);
+    inset-inline-start: 8px;
+  }
+  #arena #squad span {
+    padding: 2px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  #arena #squad .sprite {
+    width: 22px;
+  }
+  #arena #cast {
+    inset-inline-end: 20px;
+    bottom: calc(var(--hud-bottom) + 30px);
+  }
+  #arena #wall,
+  #arena #dawn,
+  #arena:has(#wall:not([hidden])) #dawn {
+    bottom: calc(var(--hud-bottom) + 115px);
+  }
+  #arena #air,
+  #arena #tide {
+    bottom: calc(var(--hud-bottom) + 185px);
+    width: 66px;
+    font-size: 11px;
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  #arena:not(.duel) #hint,
+  #arena.duel #hint {
+    top: auto;
+    bottom: calc(var(--hud-bottom) + 87px);
+    padding: 5px 10px;
+    white-space: normal;
+    max-width: min(60%, 430px);
+    width: max-content;
+    font-size: 12px;
+  }
+  #arena.gate-message:not(.duel) #loot {
+    top: calc(var(--hud-top) + 65px);
+    width: min(45%, 360px);
+    padding: 2px 6px;
+    font-size: 13px;
+  }
+  #arena #cast {
+    bottom: calc(var(--hud-bottom) + 26px);
+    inset-inline-end: calc(var(--hud-edge) + 20px);
+  }
+  #arena #wall,
+  #arena #dawn,
+  #arena:has(#wall:not([hidden])) #dawn {
+    bottom: calc(var(--hud-bottom) + 26px);
+    inset-inline-end: calc(var(--hud-edge) + 92px);
+  }
+  #arena:has(#wall:not([hidden])) #dawn {
+    inset-inline-end: calc(var(--hud-edge) + 152px);
+  }
+  #arena #air,
+  #arena #tide {
+    bottom: calc(var(--hud-bottom) + 91px);
+    width: 62px;
+    font-size: 11px;
+  }
+  #arena #squad {
+    bottom: var(--hud-bottom);
+    inset-inline-start: var(--hud-edge);
+    width: auto;
+    max-width: calc(100% - 2 * var(--hud-edge) - 224px);
+    flex-wrap: wrap;
+  }
+  #arena #streak,
+  #arena #maneuver {
+    top: calc(var(--hud-top) + 55px);
+    bottom: auto;
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+  #arena #streak {
+    left: var(--hud-edge);
+  }
+  #arena #maneuver {
+    right: var(--hud-edge);
+  }
+}
+@media (max-height: 550px) and (max-width: 460px) and (orientation: landscape) {
+  #arena.gate-message:not(.duel) #loot {
+    top: calc(var(--hud-top) + 77px);
+  }
+}
+
+.kit-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.kit-emblem {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: clamp(46px, 8vh, 78px);
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+.kit-emblem > * {
+  grid-area: 1 / 1;
+}
+.kit-emblem canvas {
+  width: 100%;
+  min-width: 0;
+  transform-origin: 50% 46%;
+}
+.kit-emblem :is(.face, .sprite) {
+  position: relative;
+  width: 56%;
+  margin-bottom: 8%;
+  box-shadow: none;
+  border: 0;
+}
+.effect-choice,
+.effect-choice label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+}
+.effect-choice {
+  flex-wrap: wrap;
+  margin-top: 10px;
+  color: #d3e2dd;
+  font-size: 14px;
+}
+.effect-choice select {
+  min-height: 40px;
+  background: #0c202a;
+  color: var(--bright);
+  font: inherit;
+  border: 1px solid #977a46;
+  border-radius: 5px;
+  padding-inline: 5px;
+}
+.kit-back {
+  color: var(--gold);
+  min-height: 40px;
+  padding-inline: 5px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#paper .collection:is(.heroes, .weapons, .treasures, .runes):not(.latest) {
+  max-height: clamp(180px, 42vh, 550px);
+  max-height: clamp(180px, 42dvh, 550px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 5px;
+  scroll-padding: 7px;
+  border-block: 1px solid #aa925459;
+  background: #05131b55;
+}
+.mod-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  column-gap: 12px;
+}
+/* Leave the forge action reachable without crossing all 126 relics. */
+#paper .collection.treasures:not(.latest) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.25rem), 1fr));
+  max-height: clamp(180px, 100dvh - var(--safe-top) - var(--safe-bottom) - 268px, 600px);
+}
+#paper .treasures button small {
+  font-size: max(.75rem, 12px);
+  text-wrap: balance;
+}
+@media (max-width: 360px) {
+  #persona {
+    gap: 5px;
+  }
+  #persona .face {
+    width: 36px;
+  }
+  #persona b {
+    font-size: 17px;
+  }
+  #coins {
+    padding-inline: 5px;
+  }
+  .effect-choice,
+  .effect-choice label {
+    gap: 4px;
+    font-size: 13px;
+  }
+}
+
+/* Keep five-digit stages on one line on the cover display of a foldable. */
+@media (max-width: 310px) and (orientation: portrait) {
+  #arena #vitals {
+    gap: 4px;
+    padding-right: 3px;
+  }
+  #arena #vitals .face {
+    width: 28px;
+  }
+  #arena #vitals .bar {
+    width: 54px;
+  }
+  #arena #battleInfo {
+    left: 100px;
+    right: 48px;
+  }
+  #arena #titleLevel {
+    font-size: 15px;
+  }
+}
+
+/* Only the horizontal anchors change sides. Keep the playing field, artwork,
+   text, target coordinates, airborne objects and pause button in world space. */
+#arena.left-hand :is(#cast, #wall, #dawn, #air, #tide, #squad) {
+  direction: rtl;
+}
+#arena.left-hand :is(#cast, #wall, #dawn, #air, #tide, #squad) > * {
+  direction: ltr;
+}
+#arena.large-buttons #cast {
+  min-width: 68px;
+}
+#arena.large-buttons :is(#wall, #dawn) {
+  min-width: 56px;
+}
+#arena.large-buttons :is(#air, #tide) {
+  min-width: 74px;
+}
+@media (max-width: 740px) and (orientation: portrait), (max-width: 740px) and (min-height: 551px) {
+  #arena.large-buttons.duel:has(#dawn:not([hidden])) #hint {
+    bottom: max(30%, var(--hud-bottom) + 197px);
+  }
+  #arena.large-buttons #cast {
+    bottom: calc(var(--hud-bottom) + 32px);
+  }
+  #arena.large-buttons #wall,
+  #arena.large-buttons #dawn,
+  #arena.large-buttons:has(#wall:not([hidden])) #dawn {
+    bottom: calc(var(--hud-bottom) + 128px);
+  }
+  #arena.large-buttons :is(#air, #tide) {
+    bottom: calc(var(--hud-bottom) + 200px);
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  #arena.large-buttons #cast {
+    min-width: 60px;
+  }
+  #arena.large-buttons :is(#wall, #dawn) {
+    min-width: 52px;
+  }
+  #arena.large-buttons :is(#air, #tide) {
+    min-width: 70px;
+    bottom: calc(var(--hud-bottom) + 97px);
+  }
+}
+
+/* Keep the dismissal control within reach as the scrollable paper moves.
+   The title and close button share a row, with room for the focus outline. */
+@media (max-width: 940px), (pointer: coarse) {
+  #paper:has(> .close) {
+    padding-top: 0;
+    scroll-padding-top: 72px;
+  }
+  #paper > .close {
+    position: sticky;
+    top: 8px;
+    right: auto;
+    float: right;
+    z-index: 4;
+    margin: 8px 0 -52px -44px;
+    width: 44px;
+    height: 44px;
+  }
+  #paper .close + h2 {
+    display: grid;
+    place-items: center;
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: linear-gradient(120deg, #193638, #102831);
+    min-height: 60px;
+    margin-inline: -6px;
+    padding: 5px 52px;
+    box-shadow: 0 1px #e5bc7066, 0 6px 6px #05131b88;
+  }
+  #paper .close + h2 + .rule {
+    display: none;
+  }
+  #paper .close + h2 + .rule + * {
+    margin-top: 12px;
+  }
+  #paper .login-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #paper .login-form button {
+    overflow-wrap: anywhere;
+    padding-inline: 8px;
+  }
+  #paper .login-form :is(button, input:not([type='checkbox'])) {
+    min-height: 44px;
+  }
+}
+@media (max-height: 360px) {
+  #paper:has(.login-form) {
+    padding-bottom: 12px;
+    scroll-padding-bottom: 6px;
+  }
+  #paper .login-form {
+    gap: 8px;
+  }
+  #paper .login-form input:not([type='checkbox']) {
+    margin-top: 3px;
+    padding-block: 8px;
+  }
+}
+/* Keep the longest mixer label intact, even when browser text is enlarged.
+   On narrow panels give the slider its own row instead of shrinking the track. */
+#paper[data-screen='settings'] .column {
+  container: settings / inline-size;
+  grid-template-columns: minmax(0, 1fr);
+}
+#paper .volume {
+  grid-template-columns: 5.85em minmax(0, 1fr) 3em;
+  font-size: max(15px, .9375rem);
+  gap: 6px;
+  white-space: nowrap;
+}
+#paper .quality {
+  font-size: max(15px, .9375rem);
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#paper .quality select,
+#paper .setting {
+  font-size: max(16px, 1rem);
+}
+#paper .quality select {
+  max-width: 100%;
+}
+@container settings (width < 16rem) {
+  #paper .volume {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+  #paper .volume input {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  #paper .volume output {
+    grid-area: 1 / 2;
+  }
+  #paper .quality select {
+    width: 100%;
+  }
+}
+@media (min-width: 700px) and (max-height: 550px) {
+  #paper[data-screen='settings'] {
+    width: min(810px, 100%);
+  }
+  #paper[data-screen='settings'] .column {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    column-gap: 24px;
+  }
+}
+
+/* With both browser bars visible, a landscape phone can have less than
+   250px above its home indicator. Keep the whole pause menu tappable. */
+@media (max-height: 300px) and (min-width: 460px),
+       (max-height: 520px) and (max-width: 459px),
+       (max-height: 520px) and (orientation: portrait) {
+  #paper[data-screen='pause'] .column {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #paper[data-screen='pause'] .column :is(.primary, #syncStatus) {
+    grid-column: 1 / -1;
+  }
+  #paper[data-screen='pause'] .action {
+    min-width: 0;
+    padding: 5px;
+  }
+}
+@media (max-height: 300px) and (min-width: 460px) {
+  #paper[data-screen='pause'] {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 4px 10px;
+  }
+  #paper[data-screen='pause'] > .column {
+    align-self: center;
+    padding-left: 10px;
+    gap: 6px;
+  }
+  #paper[data-screen='pause'] h2 + .rule {
+    margin: 4px auto;
+  }
+  #paper[data-screen='pause'] p {
+    margin-block: 2px;
+  }
+  #paper:has(> .close) {
+    scroll-padding-top: 56px;
+  }
+  #paper .close + h2 {
+    min-height: 50px;
+    font-size: 23px;
+  }
+  #paper > .close {
+    top: 3px;
+    margin-block: 3px -47px;
+  }
+  /* Show the comparison controls next to the name, before lengthy stats. */
+  #paper .details:has(.kit-heading) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr);
+    column-gap: 8px;
+    align-items: center;
+  }
+  #paper .details .effect-choice {
+    grid-area: 1 / 2;
+    margin: 0;
+    gap: 4px;
+  }
+  #paper .details:has(.kit-heading) > :is(p, .actions) {
+    grid-column: 1 / -1;
+  }
+  #arena:not(.duel) #loot {
+    top: calc(var(--hud-top) + 65px);
+    padding: 3px 8px;
+    font-size: 14px;
+  }
+  #arena :is(#streak, #maneuver) {
+    top: calc(var(--hud-top) + 46px);
+  }
+  #arena.large-buttons :is(#air, #tide) {
+    bottom: calc(var(--hud-bottom) + 88px);
+  }
+  #arena:has(#dawn:not([hidden])) #hint {
+    bottom: calc(var(--hud-bottom) + 94px);
+  }
+  #arena.large-buttons:has(#dawn:not([hidden])) #hint {
+    bottom: calc(var(--hud-bottom) + 100px);
+  }
+  #arena:has(:is(#air, #tide):not([hidden])) :is(#streak, #maneuver) {
+    padding-block: 2px;
+    top: calc(var(--hud-top) + 44px);
+  }
+  #home .fight {
+    width: max(150px, 52vh);
+  }
+  #home .titleblock {
+    top: calc(50% + (var(--safe-top) - var(--safe-bottom)) / 2);
+  }
+  #home h1 {
+    display: flex;
+    align-items: baseline;
+    gap: .3em;
+    font-size: min(4vw, 10vh);
+  }
+}
+@media (max-height: 260px) and (min-width: 560px) {
+  #arena #battleInfo {
+    left: 50%;
+  }
+  #arena:not(.duel):has(#loot:not(:empty)) :is(#hint, #loot) {
+    padding-block: 1px;
+  }
+  #arena:has(:is(#air, #tide):not([hidden])) #streak {
+    left: calc(var(--hud-edge) + 76px);
+  }
+  #arena:has(:is(#air, #tide):not([hidden])) #maneuver {
+    right: calc(var(--hud-edge) + 76px);
+  }
+}
+@media (max-height: 520px) and (orientation: portrait) {
+  #arena.large-buttons :is(#air, #tide) {
+    bottom: calc(var(--hud-bottom) + 192px);
+  }
+  #arena.large-buttons:not(.duel) #loot {
+    padding-block: 4px;
+    font-size: 14px;
+  }
+  #paper[data-screen='results'] h2 + .rule {
+    margin: 6px auto;
+  }
+  #paper[data-screen='results'] .battle-score {
+    line-height: 1.35;
+  }
+}
+
+/* Match roster columns to the user's reading size and the actual space
+   inside the scrollable list, including any inset or scrollbar. */
+@media (max-width: 940px), (pointer: coarse) {
+  #paper .collection:is(.heroes, .weapons, .runes):not(.latest) {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 5.55rem), 1fr));
+  }
+  #paper .collection:is(.heroes, .weapons, .runes) button b {
+    font-size: max(.8125rem, 13px);
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  #paper .collection:is(.heroes, .weapons, .runes) button small,
+  #paper .heart-list button small {
+    font-size: max(.75rem, 12px);
+    text-wrap: balance;
+  }
+  #paper :is(.guidetext, .lessons) p,
+  #paper:has(.heroes, .weapons, .runes) .details p {
+    font-size: max(.9375rem, 15px);
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+  #paper .details .compare {
+    font-size: max(.875rem, 14px);
+    text-wrap: balance;
+  }
+  #paper .enchant {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  #paper .enchant .action {
+    flex: 1 1 5.55rem;
+    font-size: max(.8125rem, 13px);
+  }
+  #paper .filter-kit button {
+    font-size: max(.8125rem, 13px);
+  }
+}
+
+/* Keep the campaign controls next to the selected part of a 100-battle map.
+   Use the panel width after insets and leave space for five-digit levels. */
+@media (max-width: 940px), (pointer: coarse),
+  (max-height: 550px) and (min-width: 460px) and (orientation: landscape) {
+  #paper[data-screen='map'] {
+    container: campaign / inline-size;
+    padding-bottom: 12px;
+  }
+  #paper .mapgrid {
+    position: relative;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    max-height: clamp(110px, 42vh, 500px);
+    max-height: clamp(110px, 100dvh - var(--safe-top) - var(--safe-bottom) - 388px, 500px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 5px 3px;
+    scroll-padding: 5px;
+    border-block: 1px solid #aa925459;
+    background: #05131b55;
+    gap: 4px;
+  }
+  #paper .mapgrid button {
+    font-size: max(.875rem, 14px);
+    white-space: nowrap;
+    line-height: 1.2;
+  }
+  #paper .mapgrid button small {
+    font-size: max(.75rem, 12px);
+    letter-spacing: 0;
+  }
+  #paper .maphead {
+    margin-bottom: 0;
+  }
+  #paper .maphead + p,
+  #paper .mapgrid + p,
+  #paper .maphead .hint {
+    text-wrap: pretty;
+    font-size: max(.875rem, 14px);
+    line-height: 1.36;
+    margin: 8px 0;
+  }
+  #paper[data-screen='map'] .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 8px;
+  }
+  #paper[data-screen='map'] .actions button {
+    min-width: 0;
+    font-size: max(.875rem, 14px);
+    padding: 5px;
+    text-wrap: balance;
+  }
+}
+@container campaign (width < 16.25rem) {
+  #paper .mapgrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container campaign (width < 13rem) {
+  #paper .mapgrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container campaign (width >= 32.5rem) {
+  #paper .mapgrid {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+}
+@media (max-height: 550px) and (min-width: 460px) and (orientation: landscape) {
+  #paper[data-screen='map'] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
+    align-items: start;
+  }
+  /* The desktop divider otherwise occupies the first cell on the right
+     and pushes the action buttons underneath the sticky map. */
+  #paper[data-screen='map'] > .rule {
+    display: none;
+  }
+  #paper[data-screen='map'] :is(.close, #modalTitle) {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  #paper[data-screen='map'] .close {
+    position: sticky;
+    top: 3px;
+    right: auto;
+    justify-self: end;
+    margin: 0;
+  }
+  #paper .mapgrid {
+    /* Keep multiples of five aligned on the right where they fit. */
+    grid-area: 2 / 1 / 6;
+    grid-template-columns: repeat(auto-fit, minmax(max(44px, 2.92rem, 17%), 1fr));
+    margin-top: 12px;
+    max-height: max(105px, 100dvh - max(10px, var(--safe-top)) - max(10px, var(--safe-bottom)) - 86px);
+    position: sticky;
+    top: 72px;
+  }
+  #paper[data-screen='map'] .maphead {
+    margin-top: 12px;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
+  #paper .maphead > div {
+    display: contents;
+  }
+  #paper .maphead select {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  #paper .maphead + p {
+    margin-bottom: 0;
+  }
+}
+
+/* Price, ownership and the free unlock threshold should remain readable
+   together, even when text is enlarged independently of the viewport. */
+@media (max-width: 940px), (pointer: coarse) {
+  #paper[data-screen='shop'] {
+    container: shop / inline-size;
+  }
+  #paper[data-screen='shop'] :is(.hint, .ad-control, .ad-control button, .offers .action),
+  #paper :is(.bundle, .offer) p {
+    font-size: max(.875rem, 14px);
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+  #paper :is(.ad-control, .earning, .bundle) small {
+    font-size: max(.8125rem, 13px);
+    line-height: 1.4;
+  }
+  #paper .ad-control button {
+    margin-inline: 0;
+  }
+  #paper .offers h3 {
+    font-size: max(1.25rem, 20px);
+    line-height: 1.14;
+    text-wrap: balance;
+  }
+  #paper .bundle .action {
+    white-space: normal;
+    min-width: 0;
+    flex-shrink: 0;
+    max-width: 100%;
+  }
+}
+@container shop (width < 41rem) {
+  #paper .offers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container shop (width < 26rem) {
+  #paper .offers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #paper .earning {
+    flex-wrap: wrap;
+  }
+  #paper .earning small {
+    white-space: normal;
+  }
+  #paper .offer .action {
+    min-width: 0;
+    margin-top: 2px;
+  }
+}
+@container shop (width < 19rem) {
+  #paper .offer,
+  #paper .bundle {
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 5px 9px;
+  }
+  #paper .offers :is(.sprite, .face, .pennant, .heart-icon) {
+    max-width: 100%;
+    grid-row: 1;
+    align-self: center;
+    margin-block: 0;
+  }
+  #paper .offers :is(.offer > p, .earning, .actions, article > .action, .bundle p, .bundle small) {
+    grid-column: 1 / -1;
+  }
+  #paper .bundle > div {
+    display: contents;
+  }
+}
+
+#paper .ad-rules {
+  max-width: 62ch;
+  margin: 4px auto;
+  border-block: 1px solid #aa925459;
+}
+#paper .ad-rules summary {
+  min-height: 44px;
+  padding: 11px 4px;
+  color: #ffe4a0;
+  font-size: max(.875rem, 14px);
+  line-height: 1.4;
+  text-wrap: balance;
+  cursor: pointer;
+}
+#paper .ad-rules[open] summary {
+  color: #9ff5db;
+}
+#paper .ad-rules small {
+  margin: 0 5px 12px;
+  text-align: left;
+  color: #d7e5df;
+  font-size: max(.875rem, 14px);
+  line-height: 1.48;
+}
+@media (max-width: 610px) {
+  #paper .offers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Share one row with the hint to free both edges for the timed actions. */
+@media (max-height: 550px) and (orientation: portrait) {
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) :is(#hint, #loot) {
+    width: calc(100% - 188px);
+    min-width: 0;
+    padding-inline: 5px;
+  }
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) :is(#streak, #maneuver) {
+    top: calc(var(--hud-top) + 78px);
+  }
+}
+/* On a short cover display the timed button can reach the level counter.
+   Keep both edges free and put the two counters beneath the central hint. */
+@media (max-height: 445px) and (orientation: portrait) {
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) #battleInfo {
+    right: 78px;
+    padding-bottom: 0;
+  }
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) #hint {
+    padding-block: 2px;
+  }
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) :is(#streak, #maneuver) {
+    top: calc(var(--hud-top) + 116px);
+    padding: 3px;
+    letter-spacing: 0;
+  }
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) #streak {
+    left: 90px;
+  }
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) #maneuver {
+    right: 90px;
+  }
+}
+@media (max-width: 332px) and (max-height: 445px) and (orientation: portrait) {
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) #battleInfo {
+    right: 51px;
+  }
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) :is(#streak, #maneuver) {
+    inset-inline: 90px;
+    text-align: center;
+  }
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) #maneuver {
+    top: calc(var(--hud-top) + 137px);
+  }
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) #loot {
+    top: calc(var(--hud-top) + 159px);
+  }
 }

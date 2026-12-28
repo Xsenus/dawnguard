@@ -3169,6 +3169,41 @@ const World = (() => {
       'starwheel',
     ],
   ];
+  // Presentation only. Audio and particles share one lookup, including secondary projectiles.
+  const materials = Object.create(null);
+  function assignMaterial(name, kinds) {
+    for (const kind of kinds.split(' ')) materials[kind] = name;
+  }
+  assignMaterial(
+    'impact',
+    'bow thorn wing raven comet wisteria sprig falcon wingbow daybreak oakbow leafbow skyarc gardenbow kingsbow',
+  );
+  assignMaterial('pierce', 'pierce lance briar ivy jade zephyr gearbow bamboolance');
+  assignMaterial('bounce', 'bounce fan glaive chakram crane rubyaxe amberaxe silkfan lunaring');
+  assignMaterial(
+    'ice',
+    'ice sickle glacier prism luna iceaxe hoarfrost icefall nacre icehook glassmaul icefang',
+  );
+  assignMaterial('blast', 'blast mortar cannon squall airgun');
+  assignMaterial('chain', 'chain tempest volta arcprong');
+  assignMaterial('venom', 'venom fang asp apiary mycoscythe nightfang');
+  assignMaterial('stun', 'stun cleaver anchor amber anvil cog timehammer forgeaxe moorhook');
+  assignMaterial('moon', 'moon khopesh reaper umbra moth moonwake crescent mothlight moonrod');
+  assignMaterial(
+    'flame',
+    'sun flame ember magma kitsune dragonfire kiln wyrm cinder caldera sunfire sunwing foxfire',
+  );
+  assignMaterial('rift', 'rift nova dreamblade');
+  assignMaterial('tide', 'tide trident brine reef surftip madrepore lotusfork oasis');
+  assignMaterial(
+    'halo',
+    'halo corona folio chrono bell daystar orbit sundial ankh orrery brass lotus sunlance starstaff oakstaff starwheel',
+  );
+  assignMaterial(
+    'forge',
+    'sabre katana stag shamshir fulgur cutlass skyfoil maple ghostedge petalblade seaedge sandblade',
+  );
+  const material = (kind) => materials[kind] || 'impact';
   const troops = [
     ['Орк', 1, 1, 1],
     ['Щитоносец', 1.65, 0.78, 1.3],
@@ -3180,6 +3215,25 @@ const World = (() => {
     ['Подрывник', 0.77, 1.1, 1.8],
     ['Тролль', 2.8, 0.61, 2.4],
   ];
+  // Presentation only, in troops order. The animation and its sound share
+  // a clock in seconds and a count of accents without changing simulation.
+  const fallDurations = Object.freeze([0.32, 0.39, 0.3, 0.42, 0.23, 0.45, 0.28, 0.25, 0.5]);
+  const breachBeats = Object.freeze([1, 2, 1, 1, 3, 2, 2, 3, 2]);
+  // Contact cues are cosmetic. Resolve the variant at impact, after any
+  // spent plate or lost health, so later equipment changes cannot retune it.
+  const defenceDurations = Object.freeze([0.47, 0.43, 0.34, 0.54, 0.68, 0.96, 0.76, 1, 0.32]);
+  const defenceBeats = Object.freeze([1, 2, 1, 3, 1, 2, 3, 2, 1]);
+  function defenceKind(event, b) {
+    switch (event) {
+      case 'block': return b.dome > 0 ? 1 : 0;
+      case 'plate': return b.plates > 0 ? 2 : 3;
+      case 'hurt': return b.hp <= b.maxHP * 0.3 ? 5 : 4;
+      case 'parry': return 6;
+      case 'wall': return 7;
+      case 'wallReady': return 8;
+      default: return -1;
+    }
+  }
   const relics = [
     ['Штандарт дозора', '+4 лучника', 0],
     ['Золотая ветвь', '+1 рыцарь', 14],
@@ -3315,6 +3369,14 @@ const World = (() => {
     ['Латы героя', '+8 к здоровью', 7, 45, 65, 58],
     ['Древняя магия', '−0,4 с. ожидания умения', 10, 10, 250, 180],
   ];
+  // Presentation only. Use the actual attack multiplier (including expedition gear)
+  // so an audition and the corresponding battle use the same visual and audio tier.
+  function effectTier(n, base) {
+    if (n >= 10501 || base >= 1 + 70 * 0.07) return 3;
+    if (n >= 6301 || base >= 1 + 45 * 0.07) return 2;
+    if (n >= 2101 || base >= 1 + 20 * 0.07) return 1;
+    return 0;
+  }
   const limit = regions.length * 100;
   // Bound one full record, one expedition and one medal per stage plus the profile.
   const saveBytes = 4096 + limit * 52;
@@ -3574,26 +3636,31 @@ const World = (() => {
   // An expedition borrows what a player can afford with guaranteed first-win
   // gold only. No account purchases, random drops or retries enter this table.
   const loans = [[0, 0, 0, 0, 0]];
-  let balance = 0;
+  const loanWeights = [2, 1.3, 1.1, 1.25, 1];
+  let balance = 0,
+    maxed = false;
   function expedition(n, version = 29) {
-    while (loans.length < n) {
+    if (!Number.isInteger(n) || n < 1 || n > limit) throw RangeError('1…' + limit);
+    // Once every upgrade is maxed, no future reward can change the loan.
+    // Avoid allocating an identical kit and building a stage for every later level.
+    while (!maxed && loans.length < n) {
       const prev = loans.length;
-      const levels = loans[prev - 1].slice(),
-        weights = [2, 1.3, 1.1, 1.25, 1];
-      balance += stage(prev).gold;
+      const levels = loans[prev - 1].slice();
+      balance += stageGold(prev);
       for (;;) {
         let choice = -1;
         for (let i = 0; i < levels.length; i++) {
           if (levels[i] >= upgrades[i][3] || cost(i, levels[i]) > balance) continue;
-          if (choice < 0 || levels[i] / weights[i] < levels[choice] / weights[choice]) choice = i;
+          if (choice < 0 || levels[i] / loanWeights[i] < levels[choice] / loanWeights[choice]) choice = i;
         }
         if (choice < 0) break;
         balance -= cost(choice, levels[choice]++);
       }
       loans.push(levels);
+      maxed = levels.every((value, i) => value === upgrades[i][3]);
     }
     return {
-      levels: loans[n - 1].slice(),
+      levels: loans[Math.min(n, loans.length) - 1].slice(),
       // Each replay generation adds four weapons to the initial twelve.
       weapon: weapons.findLastIndex((w, i) => w[1] <= n && i < 12 + version * 4),
     };
@@ -3618,11 +3685,14 @@ const World = (() => {
       return value / 4294967296;
     };
   }
+  const stageTier = (n) => (n % 100 === 0 ? 3 : n % 10 === 0 ? 2 : 1);
+  const stageGold = (n, tier = stageTier(n)) =>
+    60 + Math.floor(n * 0.68) + (tier === 3 ? 500 : tier === 2 ? 90 : 0);
   function stage(n) {
     if (!Number.isInteger(n) || n < 1 || n > limit) throw RangeError('1…' + limit);
     const chapter = Math.floor((n - 1) / 100),
       region = regions[chapter];
-    const tier = n % 100 === 0 ? 3 : n % 10 === 0 ? 2 : 1,
+    const tier = stageTier(n),
       mask = (Math.floor(n / 10) + chapter) % 4;
     const mode = n <= 3 ? 0 : (n * 5 + Math.floor(n / 8) + chapter) % modes.length;
     return {
@@ -3772,7 +3842,7 @@ const World = (() => {
       speed: 0.129 + n * 0.000054,
       bossHP: 470 + n * 11,
       hp: 8.6 + n * 0.103,
-      gold: 60 + Math.floor(n * 0.68) + [0, 0, 90, 500][tier],
+      gold: stageGold(n, tier),
       rank: Math.floor((n - 1) / 5) + 1,
     };
   }
@@ -4117,6 +4187,8 @@ const World = (() => {
     weapons,
     relics,
     upgrades,
+    effectTier,
+    material,
     modes,
     cost,
     stage,
@@ -4125,6 +4197,11 @@ const World = (() => {
     random,
     clamp,
     troops,
+    fallDurations,
+    breachBeats,
+    defenceDurations,
+    defenceBeats,
+    defenceKind,
     fresh,
     read,
   };

@@ -52,6 +52,42 @@ async function main() {
         .evaluateAll((nodes) => nodes.map((n) => getComputedStyle(n).backgroundPosition));
       console.log(menu, cells.length, new Set(cells).size);
       assert.equal(new Set(cells).size, count);
+      // Select through real card handlers. The portrait or weapon must match
+      // its grid cell, and all four ranks must draw distinct art on that card.
+      await p.emulateMedia({ reducedMotion: 'reduce' });
+      const ranked = await p.evaluate(
+        ({ menu, selector }) => {
+          let checked = 0;
+          for (const button of document.querySelectorAll('.' + menu + ' [data-act="inspect"]')) {
+            button.click();
+            const emblem = document.querySelector('.kit-emblem');
+            const sprite = emblem.querySelector(selector);
+            const canvas = emblem.querySelector('canvas');
+            const grid = button.querySelector(selector);
+            if (getComputedStyle(sprite).backgroundPosition !== getComputedStyle(grid).backgroundPosition)
+              throw Error('Wrong emblem on ' + button.textContent);
+            const rank = document.querySelector('#effectTier');
+            const shapes = new Set();
+            for (let i = 0; i < 4; i++) {
+              rank.value = String(i);
+              rank.dispatchEvent(new Event('change', { bubbles: true }));
+              const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+              let hash = 0;
+              for (const pixel of new Uint32Array(pixels.data)) hash = Math.imul(hash ^ pixel, 16777619);
+              if (!hash) throw Error('Empty emblem on ' + button.textContent);
+              shapes.add(hash);
+            }
+            if (shapes.size !== 4 || emblem.getAnimations({ subtree: true }).length)
+              throw Error('Invalid reduced-motion preview on ' + button.textContent);
+            checked += shapes.size;
+          }
+          return checked;
+        },
+        { menu, selector },
+      );
+      assert.equal(ranked, count * 4);
+      console.log(menu, ranked, 'rank previews verified');
+      await p.emulateMedia({ reducedMotion: 'no-preference' });
       await click('close');
     }
     const files = await p.evaluate(() =>

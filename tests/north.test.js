@@ -30,6 +30,26 @@ test('northern heroes cast roots, counter volleys, a turret and mirrored shots',
   assert.ok(silvan.units.some((u) => u.freeze === 2));
 });
 
+test('the two turret mounts fire separate projectiles without triggering the dwarf pose', () => {
+  const b = new Battle(1, { ...World.fresh(), hero: 10 });
+  b.startDrill();
+  b.skill = 0;
+  b.skillCast();
+  const shots = [];
+  b.emit = (event, origin) => {
+    if (event === 'ally') {
+      const p = b.shots.at(-1);
+      shots.push([origin, p.kind, p.startX]);
+    }
+  };
+  b.tick(1 / 60);
+  assert.deepEqual(shots.filter(([origin]) => origin === 'turret'), [
+    ['turret', 'blast', -0.32],
+    ['turret', 'blast', 0.32],
+  ]);
+  assert.equal(shots.some(([origin]) => origin === 'dwarf'), false);
+});
+
 test('ward revives once, discharge adds a chain on the fifth volley', () => {
   const ward = new Battle(1, { ...World.fresh(), rune: 5 });
   ward.hurt(200);

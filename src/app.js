@@ -62,6 +62,54 @@
     tide: $('#tide'),
     wall: $('#wall'),
   };
+  const prefersTouch = () =>
+    navigator.maxTouchPoints > 0 || innerWidth < 600 || matchMedia('(pointer: coarse)').matches;
+  // Keep the thumb layout local to this screen. A cloud restore, a different
+  // account or an exported save must never change this device preference.
+  const layoutKey = 'dawn.controls.v1';
+  const movementKey = 'dawn.movement.v1';
+  const soundHintsKey = 'dawn.soundHints.v1';
+  // Follow the existing tips setting until the player chooses a different
+  // audio preference on this device. Never overwrite a cloud profile.
+  let soundHints;
+
+  const movementLabels = ['По касанию', 'Сдвиг', 'Быстрый сдвиг'];
+  let movement = 0;
+  let previousFingerX = null;
+  let cooldownX = null;
+  let leftHand = false,
+    largeButtons = false;
+  function setLayout() {
+    el.arena.classList.toggle('left-hand', leftHand);
+    el.arena.classList.toggle('large-buttons', largeButtons);
+  }
+  try {
+    const stored = window.localStorage.getItem(layoutKey);
+    leftHand = stored === 'left' || stored === 'left-large';
+    largeButtons = stored === 'right-large' || stored === 'left-large';
+    const hints = window.localStorage.getItem(soundHintsKey);
+    if (hints === '1' || hints === '0') soundHints = hints === '1';
+    const mode = window.localStorage.getItem(movementKey);
+    if (mode === '1' || mode === '2') movement = Number(mode);
+  } catch {}
+  setLayout();
+  function storeLayout() {
+    setLayout();
+    try {
+      window.localStorage.setItem(layoutKey, (leftHand ? 'left' : 'right') + (largeButtons ? '-large' : ''));
+    } catch {
+      toast('Расположение кнопок сохранится до закрытия страницы.');
+    }
+  }
+  let touch = prefersTouch();
+  window.addEventListener('resize', () => {
+    touch = prefersTouch();
+    previousFingerX = null;
+    if (screen === 'map' && followMapChoice) {
+      const grid = el.paper.querySelector('.mapgrid');
+      if (grid) revealMapChoice(grid, grid.querySelector('.chosen'), grid.scrollTop);
+    }
+  });
   let save = World.fresh(),
     level = 1,
     match = null,
@@ -79,9 +127,14 @@
     lootId,
     prevCounter = '',
     steering = null,
+    hudPress = null,
     lastTouch = -Infinity,
     skillButton = el.cast.querySelector('b');
-  function toast(msg) {
+  // Only short-lived success messages from the menu can be superseded by a
+  // new battle. Network errors and saving warnings keep their normal lifetime.
+  let menuNotice = false;
+  function toast(msg, transient = false) {
+    menuNotice = transient;
     const t = $('#toast');
     t.style.display = 'block';
     t.textContent = msg;
@@ -715,7 +768,6 @@
                   ? btn('quietToday', 'Продлить до 24 часов · бесплатно', 'action trial')
                   : '')
               : adSchedule() + btn('quietToday', 'Без рекламы на 24 часа · бесплатно', 'action trial')) +
-            '<small>Реклама отключается автоматически за звёзды. За 25 ★ — на 7 дней, за 50 ★ — на 14 дней, за 75 ★ — на 30 дней. Повторные бои проходят без рекламных пауз. За первую победу с одной звездой вы получите 20 минут без рекламы. Всегда действует самая длинная пауза. Первая победа на уровнях 5, 15, 25 и далее даёт 15 минут без рекламы. На каждом 10-м уровне — час, на каждом 100-м — сутки. Улучшите результат пройденного уровня и получите 10 минут без рекламы за каждую новую звезду.</small>' +
             (stars < World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
               ? '<small>До бесплатной паузы на неделю · ещё ' + (World.adWeekStars - stars) + ' ★</small>'
               : stars >= World.adWeekStars && quietDeadline() < Date.now() + 86400000 * 6
@@ -733,6 +785,8 @@
               : stars >= World.adFortnightStars && stars < World.adMonthStars
                 ? '<small>До паузы на 30 дней · ещё ' + (World.adMonthStars - stars) + ' ★</small>'
                 : '') +
+            '<details class="ad-rules"><summary>Все условия пауз без рекламы</summary>' +
+            '<small>Реклама отключается автоматически за звёзды. За 25 ★ — на 7 дней, за 50 ★ — на 14 дней, за 75 ★ — на 30 дней. Повторные бои проходят без рекламных пауз. За первую победу с одной звездой вы получите 20 минут без рекламы. Всегда действует самая длинная пауза. Первая победа на уровнях 5, 15, 25 и далее даёт 15 минут без рекламы. На каждом 10-м уровне — час, на каждом 100-м — сутки. Улучшите результат пройденного уровня и получите 10 минут без рекламы за каждую новую звезду.</small></details>' +
             '</div>'
           : '') +
         limitsButton() +
@@ -1398,7 +1452,7 @@
         await cloud.connect(profile);
         commerce = await Cloud.request('shop');
         offers();
-        toast('Демонстрация завершена. Деньги не списаны.');
+        toast('Демонстрация завершена. Деньги не списаны.', true);
       } else {
         const pay = document.createElement('form');
         pay.method = 'POST';
@@ -1420,7 +1474,7 @@
     modal(
       'perks',
       'Правила лавки',
-      '<div class="guidetext"><p><strong>Дирижабль с уровня 40.</strong> Через 14 секунд над мостом появится дирижабль. Четыре секунды он летит с одного края на другой. Нажмите «Залп» или F, чтобы ударить с восьмикратной силой по светлой полосе. Если сберечь снаряды, экипаж сбросит три пластины брони. Следующий рейс начнётся через 24 секунды после старта. Для тренировки выберите гравировку «Дирижабль».</p><p><strong>Бумажный журавль с уровня 38.</strong> Через десять секунд от начала боя на краю моста появится журавль. Ведите отряд через три кольца по порядку за четыре секунды. За каждое получите четыре звёздные стрелы, за все три — удар по всей армии. Если путь перекрыт, пропустите кольца и уклонитесь. Следующий полёт начнётся с другой стороны через 22 секунды после старта. Для тренировки выберите гравировку «Журавль».</p><p><strong>Росток с уровня 34.</strong> Замрите на полсекунды, пока лист не станет золотым. Отойдите за стрелки, чтобы корни ударили по прежней полосе и на три секунды замедлили армию. Время на оба действия — 3,5 секунды. В красной зоне сначала уклоняйтесь. Потренируйтесь с гравировкой «Росток».</p><p><strong>Перо симурга с уровня 32.</strong> Подберите золотое перо на фланге. За 0,8 секунды вернитесь в центр ради щита на три секунды и трёх магов. Если останетесь на фланге, огненная волна ударит по всем врагам. Проверьте оба варианта в тренировке «Пух».</p><p><strong>Попутный ветер с уровня 28.</strong> Двигайтесь за бирюзовым кольцом. За три секунды проведите в кольце суммарно 1,2 секунды, чтобы стрелять на 50% быстрее пять секунд. Можно выйти из потока ради уклонения и вернуться. Попробуйте гравировку «Парус» в тренировке.</p><p><strong>Грани света с уровня 26.</strong> Примените умение героя. За 4 с соберите кристаллы слева, в центре и справа. Они дают броню, заряд и стрелы. Все три вместе наносят тройной урон по всему мосту. Можно взять один и уклониться от атаки.</p><p><strong>Солнечные часы с уровня 24.</strong> Нажмите E или Залп рассвета. Останьтесь в золотом круге на секунду для второго удара по полосе. Или добегите до снежинки за 2,4 с, чтобы заморозить всех обычных врагов на 2 с и получить две пластины брони. За один залп можно получить одну награду. Попробуйте оба приёма в тренировке гравировки «Короткая тень».</p><p><strong>Двойной звон с уровня 20.</strong> Поднимите Рубеж клавишей Q или кнопкой со щитом. На мосту на 2,5 с появятся два колокола. Коснитесь любого, чтобы вернуть 8% здоровья. Доберитесь до второго за двумя орлами и 24 стрелами. Для тренировки выберите гравировку «Долгое эхо» и нажмите «Испытать».</p><p><strong>Знак возврата с уровня 16.</strong> Уйдите из красной зоны последнего удара босса. После удара на её месте останется золотой знак на 1,6 с. Вернитесь на него за тремя магами, 18 стрелами и щитом на 1,5 с. Если начался следующий удар, сначала уклонитесь. Для тренировки выберите гравировку «Долгий след» и нажмите «Испытать».</p><p><strong>Сердца стихий.</strong> За 9, 24, 45 и 75 звёзд открываются четыре сердца оружия. В тренировке можно проверить каждое из них. В общий зачёт идут победы с заработанными сердцами.</p>' +
+      '<div class="guidetext"><p><strong>Сердца стихий.</strong> За 9, 24, 45 и 75 звёзд открываются четыре сердца оружия. В тренировке можно проверить каждое из них. В общий зачёт идут победы с заработанными сердцами.</p>' +
         (freeEdition()
           ? (portal?.ads ? '<p><strong>Тихий поход.</strong> Реклама отключается за 150 звёзд.</p>' : '') +
             '<p><strong>Знамёна рассвета.</strong> Лесной венец открывается за 20 звёзд, Сердце огня за 40, Лунный волк за 60. В лавке можно примерить каждое в тренировке. Выбор сохраняется в профиле и не меняет боевые характеристики.</p>' +
@@ -1698,12 +1752,11 @@
         '</div></div><p class="hint">Можно сочетать с руной и гравировкой. Открывается за звёзды или отдельно в лавке.</p>',
     );
   }
-  function modBook(slot, selected = save[slot]) {
+  function modBook(slot, id) {
+    const selected = id ?? save[slot];
     const engraving = slot === 'engraving',
       list = engraving ? World.engravings : World.runes;
     const mark = (i) => (engraving ? seal(i) : i ? jewel(i - 1) : sprite(13));
-    const [name, req, desc] = list[selected];
-    const canEquip = available(false, req);
     const choices = list
       .map(([name, req], i) => {
         const locked = !available(false, req);
@@ -1716,7 +1769,7 @@
             (i === save[slot] ? 'Активно' : locked ? 'Ур. ' + req : 'Доступно') +
             '</small>',
           (i === selected ? 'chosen ' : '') + (locked ? 'locked' : ''),
-          'data-id="' + i + '"',
+          'data-id="' + i + '" aria-pressed="' + (i === selected) + '"',
         );
       })
       .join('');
@@ -1728,13 +1781,25 @@
         (engraving ? 'seals' : '') +
         '">' +
         choices +
-        '</div>' +
-        '<div class="details"><h3>' +
+        '</div><div class="details">' +
+        modDetails(slot, selected) +
+        '</div>',
+    );
+    openKit(id !== undefined);
+  }
+  function modDetails(slot, selected) {
+    const engraving = slot === 'engraving';
+    const [name, req, desc] = (engraving ? World.engravings : World.runes)[selected];
+    const canEquip = available(false, req);
+    return (
+      '<div class="mod-heading"><h3>' +
         name +
-        '</h3><p>' +
+        '</h3>' +
+        btn('kitBack', 'К списку', 'kit-back') +
+        '</div><p>' +
         desc +
         (engraving && selected >= 55
-          ? '<br>Нажмите «Залп» или F, когда дирижабль окажется над врагами. Если пропустите залп, получите броню.'
+          ? '<br>Нажмите «Огонь» или F, когда дирижабль окажется над врагами. Если пропустите залп, получите броню.'
           : engraving && selected >= 53
             ? '<br>Идите за бумажным журавлём через три кольца от одного края моста до другого. Время на весь путь общее.'
             : engraving && selected >= 51
@@ -1779,7 +1844,7 @@
           : btn('shop', 'Ур. ' + req + ' или Арсенал')) +
         btn('train', 'Испытать', 'action trial', 'data-slot="' + slot + '" data-id="' + selected + '"') +
         btn('weapons', 'Назад') +
-        '</div></div>',
+        '</div>'
     );
   }
   function account() {
@@ -1917,6 +1982,9 @@
         '</div>',
       true,
     );
+    // Login, recovery and registration all reuse the auth dialog. Starting
+    // a different form must not keep the previous form's bottom scroll.
+    el.paper.scrollTop = 0;
     if (cloud.player) $('#auth input').value = cloud.player.name;
     $('#auth input').focus({ preventScroll: true });
   }
@@ -2159,6 +2227,9 @@
     );
   }
   let initialized = false;
+  window.addEventListener('online', () => {
+    if (initialized) Sound.init(true);
+  });
   function enableAudio() {
     initialized = true;
     Sound.init();
@@ -2195,15 +2266,42 @@
     .map(([id, t], i) => btn(id, sprite(i, 'lobby') + t, ''))
     .join('');
   $('#links').insertAdjacentHTML('beforeend', btn('shop', sprite(5, 'lobby') + 'Лавка', ''));
+  // Some browsers only resize the visual viewport when the keyboard opens.
+  // Limit the dialog itself, keeping the canvas and any paused run untouched.
+  const viewport = window.visualViewport;
+  function fitForm() {
+    if (!viewport || el.modal.hidden) return;
+    const field = document.activeElement;
+    const editing = el.paper.contains(field) && field.matches('.login-form input:not([type="checkbox"])');
+    if (!editing && !el.modal.style.height) return;
+    const height = el.modal.parentElement.clientHeight;
+    const compact = viewport.scale === 1 && height - viewport.height > 64;
+    if (compact && (editing || (el.modal.style.height && el.paper.querySelector('.login-form')))) {
+      el.modal.style.height = Math.floor(viewport.height) + 'px';
+      el.modal.style.top = Math.max(0, Math.round(viewport.offsetTop)) + 'px';
+      if (editing) field.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    } else if (el.modal.style.height) {
+      el.modal.style.height = el.modal.style.top = '';
+    }
+  }
+  viewport?.addEventListener('resize', fitForm);
+  viewport?.addEventListener('scroll', fitForm);
+  el.paper.addEventListener('focusin', fitForm);
   function hideModal() {
+    stopKitTracking();
+    el.modal.style.height = el.modal.style.top = '';
     if (['auth', 'recovery', 'security', 'order', 'orders', 'shop'].includes(screen))
       el.paper.replaceChildren();
     el.modal.hidden = true;
     el.home.inert = el.arena.inert = false;
     screen = match ? 'battle' : 'home';
+    scheduleFrame();
     back = null;
   }
   function modal(key, title, html, small = false, close = true) {
+    stopKitTracking();
+    stopIdleTimer();
+    el.paper.dataset.screen = key;
     el.paper.className = small ? 'thin' : '';
     el.paper.innerHTML =
       (close ? btn('close', icon('close'), 'round close', 'aria-label="Закрыть"') : '') +
@@ -2217,6 +2315,7 @@
     screen = key;
     const target = el.paper.querySelector('.primary:not([disabled]),.close');
     target?.focus({ preventScroll: true });
+    if (el.modal.style.height) fitForm();
   }
   function home() {
     if (practice) {
@@ -2234,6 +2333,7 @@
     match = null;
     paused = false;
     steering = null;
+    hudPress = null;
     pressed.clear();
     el.arena.hidden = true;
     el.home.hidden = false;
@@ -2246,7 +2346,10 @@
     else if (access('map')) level = index * 100 + 1;
     map();
   }
-  function map() {
+  function map(keepPosition = false) {
+    // Replacing the list used to jump from the chosen row to the last row.
+    const previous = keepPosition ? el.paper.querySelector('.mapgrid')?.scrollTop : null;
+    const restoreFocus = keepPosition && document.activeElement?.dataset.act === 'pickLevel';
     const chapter = regions[currentChapter],
       freeMap = access('map');
     let cells = '';
@@ -2262,7 +2365,7 @@
               ? '<small class="expedition">' + '◆'.repeat(save.expeditions[n]) + '</small>'
               : ''),
         (i % 10 ? '' : 'elite ') + (n === level ? 'chosen' : ''),
-        'data-id="' +
+        (n === level ? 'aria-current="true" ' : '') + 'data-id="' +
           n +
           '" aria-label="Уровень ' +
           n +
@@ -2336,20 +2439,121 @@
           : '') +
         '</div>',
     );
+    const grid = el.paper.querySelector('.mapgrid');
+    const chosen = grid.querySelector('.chosen');
+    followMapChoice = true;
+    revealMapChoice(grid, chosen, previous);
+    // Keep an on-screen selection visible when the grid changes shape, but
+    // do not pull players back after they scrolled to browse another row.
+    if (chosen) grid.addEventListener('scroll', () => {
+      followMapChoice = chosen.offsetTop + chosen.offsetHeight > grid.scrollTop &&
+        chosen.offsetTop < grid.scrollTop + grid.clientHeight;
+    });
+    if (restoreFocus) chosen?.focus({ preventScroll: true });
+  }
+  let followMapChoice = true;
+  function revealMapChoice(grid, chosen, previous) {
+    if (!chosen || grid.scrollHeight <= grid.clientHeight) return;
+    const top = chosen.offsetTop, h = chosen.offsetHeight;
+    grid.scrollTop = previous != null && top >= previous && top + h <= previous + grid.clientHeight
+      ? previous : top - (grid.clientHeight - h) / 2;
+  }
+  // Grid columns change with orientation, safe insets and reading size. A
+  // pixel scroll offset can then point dozens of cards away from the player.
+  let kitObserver, kitAnchor, readingKit, kitTop;
+  function stopKitTracking() {
+    kitObserver?.disconnect();
+    kitObserver = kitAnchor = null;
+  }
+  function trackKit(card) {
+    kitAnchor = card;
+    readingKit = false;
+    if (typeof ResizeObserver === 'undefined') return;
+    const list = card.parentElement;
+    let width = list.clientWidth, height = list.clientHeight, content = list.scrollHeight;
+    list.addEventListener('scroll', () => {
+      // Ignore the browser clamping the old scroll position during reflow.
+      if (
+        kitAnchor?.parentElement !== list || list.scrollTop === kitTop ||
+        width !== list.clientWidth || height !== list.clientHeight || content !== list.scrollHeight
+      ) return;
+      kitTop = list.scrollTop;
+      const frame = list.getBoundingClientRect();
+      const top = Math.max(frame.top, el.paper.querySelector('h2').getBoundingClientRect().bottom);
+      const bottom = Math.min(frame.bottom, el.paper.getBoundingClientRect().bottom);
+      if (bottom <= top) return;
+      const anchor = kitAnchor.getBoundingClientRect();
+      if (anchor.top >= top && anchor.bottom <= bottom) return;
+      // Track the row being browsed even if the player has not selected it.
+      // The midpoint can land in a gap. Find the row by its lower edge
+      // without scanning 128 rectangles or relying on a fixed row height.
+      const middle = (top + bottom) / 2;
+      const cards = list.children;
+      let lo = 0, hi = cards.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cards[mid].getBoundingClientRect().bottom < middle) lo = mid + 1;
+        else hi = mid;
+      }
+      kitAnchor = cards[lo];
+      readingKit = false;
+    }, { passive: true });
+    kitObserver = new ResizeObserver(() => {
+      if (kitAnchor?.parentElement !== list || !list.clientHeight) return;
+      if (width === list.clientWidth && height === list.clientHeight && content === list.scrollHeight) return;
+      width = list.clientWidth;
+      height = list.clientHeight;
+      content = list.scrollHeight;
+      kitAnchor.scrollIntoView({ block: 'center', behavior: 'instant' });
+      kitTop = list.scrollTop;
+      if (readingKit) revealKit();
+    });
+    kitObserver.observe(list);
+    kitObserver.observe(card);
   }
   let collectionFilter = 0;
+  // Only for the collection and its isolated trials. Never persist an override in a save or replay.
+  let previewTier = null;
+  const tierNames = ['I', 'II', 'III', 'IV'];
+  function campaignTier() {
+    const power = level > save.next ? World.expedition(level).levels[0] : save.levels[0];
+    return World.effectTier(level, 1 + power * 0.07);
+  }
+  function previewControls() {
+    return (
+      '<div class="effect-choice"><label>Эффекты <select id="effectTier" aria-label="Эффекты для прослушивания и тренировки">' +
+      '<option value="">Как в бою · ' +
+      tierNames[campaignTier()] +
+      '</option>' +
+      tierNames
+        .map(
+          (name, i) =>
+            '<option value="' +
+            i +
+            '"' +
+            (previewTier === i ? ' selected' : '') +
+            '>Ранг ' +
+            name +
+            '</option>',
+        )
+        .join('') +
+      '</select></label>' +
+      btn('kitBack', 'К списку', 'kit-back') +
+      '</div>'
+    );
+  }
   function select(kind, id, filter = 0) {
     const hero = kind === 'heroes',
       items = hero ? heroes : weapons,
-      current = hero ? save.hero : save.weapon;
+      current = hero ? save.hero : save.weapon,
+      hasAll = access(hero ? 'heroes' : 'arms');
+    const unlocked = (i) => hasAll || items[i][hero ? 2 : 1] <= save.next;
     collectionFilter = filter;
     const filters = ['Все', 'Доступные', 'Новые'];
     const entries = items.map((_, i) => i);
     const visible =
       filter === 1
-        ? entries
-            .filter((i) => available(hero, items[i][hero ? 2 : 1]))
-            .sort((a, b) => items[b][hero ? 2 : 1] - items[a][hero ? 2 : 1])
+        ? entries.filter(unlocked).sort((a, b) => items[b][hero ? 2 : 1] - items[a][hero ? 2 : 1])
         : filter === 2
           ? entries.slice(-4)
           : entries;
@@ -2366,7 +2570,7 @@
       .map((i) => {
         const it = items[i];
         const req = it[hero ? 2 : 1],
-          locked = !available(hero, req);
+          locked = !unlocked(i);
         return btn(
           'inspect',
           (hero ? face(i) : weaponIcon(i)) +
@@ -2376,13 +2580,10 @@
             (locked ? 'Ур. ' + req : i === current ? '✓ Выбрано' : hero ? it[1] : 'Доступно') +
             '</small>',
           (locked ? 'locked ' : '') + (i === focusId ? 'chosen' : ''),
-          'data-id="' + i + '"',
+          'data-id="' + i + '" aria-pressed="' + (i === focusId) + '"',
         );
       })
       .join('');
-    const it = items[focusId],
-      req = it[hero ? 2 : 1],
-      allowed = available(hero, req);
     modal(
       kind,
       hero ? 'Герои' : 'Оружие',
@@ -2418,57 +2619,121 @@
         (filter === 2 ? ' latest' : '') +
         '">' +
         html +
-        '</div><div class="details"><h3>' +
-        it[0] +
-        (hero ? ' · ' + it[3] + (req > save.next && allowed ? ' · Личный зачёт' : '') : '') +
-        '</h3><p>' +
-        (hero ? it[4] : it[2]) +
-        (!hero && current !== focusId
-          ? '<br><span class="compare">Текущее оружие · ' +
-            weapons[current][0] +
-            ' · ×' +
-            (1 + 0.04 * Math.max(current, World.weaponFloor(save.next))).toFixed(2).replace('.', ',') +
-            ' · ' +
-            String(weapons[current][3]).replace('.', ',') +
-            ' залпов/с</span>'
-          : '') +
-        (!hero
-          ? '</p><p class="hint">Сила ×' +
-            (1 + Math.max(focusId, World.weaponFloor(save.next)) * 0.04).toFixed(2).replace('.', ',') +
-            ' · ' +
-            String(it[3]).replace('.', ',') +
-            ' залпов/с · Снаряды ×' +
-            it[4] +
-            (focusId < World.weaponFloor(save.next) && save.next > 2600 ? ' · Силу повысили союзники' : '') +
-            (focusId < 16 && save.next > 2200 ? ' · Дальний бой с ур. 2 201' : '') +
-            (req > save.next && allowed ? ' · Личный зачёт' : '')
-          : '') +
-        '</p><div class="actions">' +
-        btn(
-          'audition',
-          icon('volume') + 'Послушать',
-          'action audition',
-          'aria-label="Послушать ' + (hero ? it[3] : it[0]) + '"',
-        ) +
-        btn(
-          'train',
-          'Испытать',
-          'action trial',
-          'data-slot="' + (hero ? 'hero' : 'weapon') + '" data-id="' + focusId + '"',
-        ) +
-        (allowed
-          ? btn('equip', current === focusId ? 'Вернуться' : 'Выбрать', 'action primary')
-          : hero
-            ? btn('shop', 'Ур. ' + req + ' или Совет героев')
-            : btn('shop', 'Ур. ' + req + ' или Арсенал')) +
-        '</div></div>' +
+        '</div><div class="details" aria-live="polite">' +
+        kitDetails(hero) +
+        '</div>' +
         (!World.ranked(save)
           ? '<p class="notice">Сейчас доступен только личный зачёт.</p>' +
             btn('rankedKit', 'Снарядиться для общего рейтинга', 'action trial')
           : ''),
     );
-    if (id !== undefined) el.paper.querySelector('.details')?.scrollIntoView({ block: 'nearest' });
+    showInsignia();
+    openKit(id !== undefined);
+  }
+
+  function openKit(read = false) {
+    const list = el.paper.querySelector('.collection');
+    const card = list.querySelector('.chosen') || list.firstElementChild;
+    trackKit(card);
+    card.scrollIntoView({ block: 'nearest' });
+    kitTop = list.scrollTop;
+    if (read) revealKit();
     else el.paper.scrollTop = 0;
+  }
+
+  function showInsignia() {
+    const canvas = el.paper.querySelector('.kit-emblem canvas');
+    Paint.insignia(canvas, screen === 'heroes', focusId, previewTier ?? campaignTier());
+  }
+
+  function revealKit() {
+    readingKit = true;
+    // Tall descriptions can exceed an entire landscape viewport. Keep their
+    // beginning and the action controls reachable in one short swipe.
+    const details = el.paper.querySelector('.details');
+    const room = el.paper.clientHeight - el.paper.querySelector('h2').offsetHeight;
+    details.scrollIntoView({ block: details.offsetHeight > room ? 'start' : 'nearest' });
+  }
+
+  function kitDetails(hero) {
+    const items = hero ? heroes : weapons,
+      current = hero ? save.hero : save.weapon;
+    const it = items[focusId],
+      req = it[hero ? 2 : 1],
+      allowed = available(hero, req);
+    return (
+      '<h3 class="kit-heading"><span class="kit-emblem" aria-hidden="true">' +
+      '<canvas width="160" height="160"></canvas>' +
+      (hero ? face(focusId) : weaponIcon(focusId)) +
+      '</span><span>' +
+      it[0] +
+      (hero ? ' · ' + it[3] + (req > save.next && allowed ? ' · Личный зачёт' : '') : '') +
+      '</span></h3><p>' +
+      (hero ? it[4] : it[2]) +
+      (!hero && current !== focusId
+        ? '<br><span class="compare">Текущее оружие · ' +
+          weapons[current][0] +
+          ' · ×' +
+          (1 + 0.04 * Math.max(current, World.weaponFloor(save.next))).toFixed(2).replace('.', ',') +
+          ' · ' +
+          String(weapons[current][3]).replace('.', ',') +
+          ' залпов/с</span>'
+        : '') +
+      (!hero
+        ? '</p><p class="hint">Сила ×' +
+          (1 + Math.max(focusId, World.weaponFloor(save.next)) * 0.04).toFixed(2).replace('.', ',') +
+          ' · ' +
+          String(it[3]).replace('.', ',') +
+          ' залпов/с · Снаряды ×' +
+          it[4] +
+          (focusId < World.weaponFloor(save.next) && save.next > 2600 ? ' · Силу повысили союзники' : '') +
+          (focusId < 16 && save.next > 2200 ? ' · Дальний бой с ур. 2 201' : '') +
+          (req > save.next && allowed ? ' · Личный зачёт' : '')
+        : '') +
+      '</p>' +
+      previewControls() +
+      '<div class="actions">' +
+      btn(
+        'audition',
+        icon('volume') + 'Послушать',
+        'action audition',
+        'aria-label="Послушать ' + (hero ? it[3] : it[0]) + '"',
+      ) +
+      btn(
+        'train',
+        'Испытать',
+        'action trial',
+        'data-slot="' + (hero ? 'hero' : 'weapon') + '" data-id="' + focusId + '"',
+      ) +
+      (allowed
+        ? btn('equip', current === focusId ? 'Вернуться' : 'Выбрать', 'action primary')
+        : hero
+          ? btn('shop', 'Ур. ' + req + ' или Совет героев')
+          : btn('shop', 'Ур. ' + req + ' или Арсенал')) +
+      '</div>'
+    );
+  }
+  // Keep the grid and its decoded images when comparing adjacent items.
+  function chooseCard(node, selected = true) {
+    const old = el.paper.querySelector('.collection .chosen');
+    old?.classList.remove('chosen');
+    old?.setAttribute('aria-pressed', 'false');
+    if (selected) {
+      node.classList.add('chosen');
+      node.setAttribute('aria-pressed', 'true');
+    }
+    kitAnchor = node;
+    kitTop = node.parentElement.scrollTop;
+    return old;
+  }
+  function inspectKit(node, id) {
+    chooseCard(node);
+    focusId = id;
+    const details = el.paper.querySelector('.details');
+    details.innerHTML = kitDetails(screen === 'heroes');
+    showInsignia();
+    if (!touch) details.querySelector('select').focus({ preventScroll: true });
+    revealKit();
   }
   function forge() {
     const list = upgrades
@@ -2531,7 +2796,7 @@
             desc +
             '</small>',
           i === save.relic ? 'chosen' : '',
-          'data-id="' + i + '" ' + (i >= total ? 'disabled' : ''),
+          'data-id="' + i + '" aria-pressed="' + (i === save.relic) + '" ' + (i >= total ? 'disabled' : ''),
         ),
       )
       .join('');
@@ -2544,12 +2809,21 @@
         btn('forge', 'К улучшениям') +
         '</div>',
     );
+    openKit();
+  }
+  function setSoundHints(value) {
+    soundHints = value;
+    try {
+      window.localStorage.setItem(soundHintsKey, value ? '1' : '0');
+    } catch {
+      toast('Звуковые подсказки настроены до закрытия страницы.');
+    }
   }
   function settings() {
     const list = [
       ['muted', 'Без звука'],
       ['shake', 'Тряска камеры'],
-      ['tips', 'Подсказки в бою'],
+      ['tips', 'Подсказки на экране'],
     ]
       .map(([k, t]) =>
         btn(
@@ -2594,7 +2868,37 @@
           )
           .join('') +
         '</select></label>' +
+        '<label class="quality">Умение героя<select id="handControls">' +
+        '<option value="right">Справа</option><option value="left"' +
+        (leftHand ? ' selected' : '') +
+        '>Слева</option></select></label>' +
+        '<label class="quality">Движение<select id="moveControls" aria-label="Движение пальцем">' +
+        movementLabels
+          .map(
+            (label, index) =>
+              '<option value="' +
+              index +
+              '"' +
+              (movement === index ? ' selected' : '') +
+              '>' +
+              label +
+              '</option>',
+          )
+          .join('') +
+        '</select></label>' +
+        btn(
+          'sizeControls',
+          'Крупные кнопки боя<i></i>',
+          'setting',
+          'role="switch" aria-checked="' + largeButtons + '"',
+        ) +
         list +
+        btn(
+          'soundHints',
+          'Звуковые подсказки<i></i>',
+          'setting',
+          'role="switch" aria-checked="' + (soundHints ?? save.tips) + '"',
+        ) +
         '</div>' +
         (paused
           ? '<div class="actions">' + btn('close', 'К паузе', 'action primary') + '</div>'
@@ -2613,7 +2917,10 @@
               ? ''
               : btn('backup', 'Скачать копию') +
                 (cloud.player ? btn('account', 'Профиль') : btn('load', 'Загрузить'))) +
-            '</div>'),
+            '</div>') +
+        '<p class="version">Версия ' +
+        $('meta[name="application-version"]').content +
+        '</p>',
       true,
     );
   }
@@ -2635,12 +2942,29 @@
       store();
       if (key !== 'music')
         Sound.play({ fx: 'bow', menu: 'open', ambient: 'march' }[key], 0.36, 0, 0.2, 'test', 1, key, true);
+    } else if (e.target.id === 'effectTier') {
+      previewTier = e.target.value === '' ? null : Number(e.target.value);
+      showInsignia();
+      Sound.ui('tier', e.target.selectedIndex);
+    } else if (e.target.id === 'moveControls') {
+      movement = e.target.selectedIndex;
+      Sound.ui('movement', movement);
+      try {
+        window.localStorage.setItem(movementKey, String(movement));
+      } catch {
+        toast('Управление сохранится до закрытия страницы.');
+      }
+    } else if (e.target.id === 'handControls') {
+      leftHand = e.target.value === 'left';
+      storeLayout();
+      Sound.ui('hand', Number(leftHand));
     } else if (e.target.id === 'regionJump') {
       jumpToChapter(Number(e.target.value));
     } else if (e.target.id === 'quality') {
       save.quality = e.target.value;
       store();
       Paint.quality(save.quality);
+      redrawPaused();
       Sound.ui('toggle');
     }
   });
@@ -2743,10 +3067,84 @@
     );
   }
   function guide() {
+    const controls = touch
+      ? '<p><strong>Ведите отряд пальцем.</strong> Двигайтесь влево и вправо по полю. Не отпуская первый палец, вторым нажмите на готовое умение. Для паузы коснитесь кнопки вверху справа.</p>'
+      : '<p><strong>Ведите отряд мышью, стрелками или клавишами A и D.</strong> Пробел активирует умение героя. Esc или P ставит бой на паузу, M переключает звук.</p>';
+    const section = (name, body) =>
+      '<details name="lessons"><summary>' + name + '</summary>' + body + '</details>';
     modal(
       'guide',
       'Как играть',
-      '<div class="guidetext"><p><strong>Защищайте мост.</strong> Ведите отряд мышью, пальцем, клавишами A и D или стрелками. Отряд стреляет сам, точнее всего прямо перед собой. Прорыв орков к нижнему краю отнимает здоровье.</p><p><strong>Выбирайте ворота.</strong> Встаньте слева или справа до того, как ворота дойдут до отряда. Золотой указатель отмечает выбор. Попадания повышают бонус лучников и уменьшают штраф красных ворот. Множитель действует на лучников. В каждой десятой битве последние ворота дают выбор между умножением числа лучников в 100 раз с градом стрел и щитом на 12 секунд.</p><p><strong>Собирайте союзников.</strong> Маги бьют цепной молнией, гномы стреляют взрывными снарядами, орлы поражают несколько целей, рыцари снижают урон. Ловите награды, которые выпадают из врагов.</p><p><strong>Уклоняйтесь</strong> от красных полос. Нажмите пробел или значок справа внизу, чтобы применить умение. Пауза — Esc или P, звук — M.</p><p>В каждой битве есть босс, в каждой десятой — вождь, в каждой сотой — супербосс. Сохраните 40% здоровья для двух звёзд и 80% для трёх. За золото усиливайте армию в кузнице.</p><p><strong>Точное уклонение.</strong> Пройдите вдоль края красной зоны в момент удара. Два следующих залпа получат +60% урона. С уровня 1 401 оружие из ворот сохраняет как минимум силу стартового оружия.</p><p><strong>Залп рассвета с уровня 3.</strong> Каждая четверть побеждённой армии заряжает удар по полосе перед отрядом. Направьте героя на цель и нажмите E или кнопку со стрелой. Полный заряд можно сохранить до босса. В тренировке залп готов сразу.</p><p>С уровня 6 трижды подряд меняйте сторону при выборе ворот. Например, слева, справа, слева и справа. Манёвр даёт +25% урона на 5 с. Метки подскажут следующую сторону.</p><p>С уровня 2 201 старт с одним из первых 16 видов оружия увеличивает дальность стрельбы на 12% длины поля.</p><p>С уровня 12 можно попасть в золотой ромб у основания ворот. Каждые два точных прохода дают щит на 3 с и 18 звёздных стрел. Можно выбирать любую сторону.</p><p><strong>Дирижабль с уровня 40.</strong> Через 14 секунд над мостом появится дирижабль. Четыре секунды он летит с одного края на другой. Нажмите «Залп» или F, чтобы ударить с восьмикратной силой по светлой полосе. Если сберечь снаряды, экипаж сбросит три пластины брони. Следующий рейс начнётся через 24 секунды после старта. Для тренировки выберите гравировку «Дирижабль».</p><p><strong>Бумажный журавль с уровня 38.</strong> Через десять секунд от начала боя на краю моста появится журавль. Ведите отряд через три кольца по порядку за четыре секунды. За каждое получите четыре звёздные стрелы, за все три — удар по всей армии. Если путь перекрыт, пропустите кольца и уклонитесь. Следующий полёт начнётся с другой стороны через 22 секунды после старта. Для тренировки выберите гравировку «Журавль».</p><p><strong>Росток с уровня 34.</strong> Замрите на полсекунды, пока лист не станет золотым. Отойдите за стрелки, чтобы корни ударили по прежней полосе и на три секунды замедлили армию. Время на оба действия — 3,5 секунды. В красной зоне сначала уклоняйтесь. Потренируйтесь с гравировкой «Росток».</p><p><strong>Перо симурга с уровня 32.</strong> Подберите золотое перо на фланге. За 0,8 секунды вернитесь в центр ради щита на три секунды и трёх магов. Если останетесь на фланге, огненная волна ударит по всем врагам. Проверьте оба варианта в тренировке «Пух».</p><p><strong>Попутный ветер с уровня 28.</strong> Двигайтесь за бирюзовым кольцом. За три секунды проведите в кольце суммарно 1,2 секунды, чтобы стрелять на 50% быстрее пять секунд. Можно выйти из потока ради уклонения и вернуться. Попробуйте гравировку «Парус» в тренировке.</p><p><strong>Грани света с уровня 26.</strong> Примените умение героя. За 4 с соберите кристаллы слева, в центре и справа. Они дают броню, заряд и стрелы. Все три вместе наносят тройной урон по всему мосту. Можно взять один и уклониться от атаки.</p><p><strong>Солнечные часы с уровня 24.</strong> Нажмите E или Залп рассвета. Останьтесь в золотом круге на секунду для второго удара по полосе. Или добегите до снежинки за 2,4 с, чтобы заморозить всех обычных врагов на 2 с и получить две пластины брони. За один залп можно получить одну награду. Попробуйте оба приёма в тренировке гравировки «Короткая тень».</p><p><strong>Двойной звон с уровня 20.</strong> Поднимите Рубеж клавишей Q или кнопкой со щитом. На мосту на 2,5 с появятся два колокола. Коснитесь любого, чтобы вернуть 8% здоровья. Доберитесь до второго за двумя орлами и 24 стрелами. Для тренировки выберите гравировку «Долгое эхо» и нажмите «Испытать».</p><p><strong>Знак возврата с уровня 16.</strong> Уйдите из красной зоны последнего удара босса. После удара на её месте останется золотой знак на 1,6 с. Вернитесь на него за тремя магами, 18 стрелами и щитом на 1,5 с. Если начался следующий удар, сначала уклонитесь. Для тренировки выберите гравировку «Долгий след» и нажмите «Испытать».</p><p><strong>Сердца стихий.</strong> Выберите сердце в меню оружия. После каждых вторых ворот на противоположной стороне моста появится кристалл. За 2,2 секунды подведите отряд к нему, чтобы получить усиление. Пропущенный кристалл не сбрасывает серию.</p><p><strong>Рубеж с уровня 18.</strong> Пройдите через ворота три раза. Кнопка со щитом или Q отбрасывает орков и защищает на 2,5 секунды. Заряд можно сохранить до босса. В тренировке Рубеж уже готов.</p><p><strong>Сигнальные огни с уровня 24.</strong> Каждые 11 с у края моста вспыхивает маяк. Успейте коснуться его, пока светится кольцо. Первый огонь даёт двух орлов, второй — двух магов и щит на 2 с. Затем награды чередуются. Пропущенный огонь не прерывает серию.</p><p>С 2 201-го уровня к отряду постепенно присоединяются до 24 лучников. С 2 601-го базовый множитель силы любого оружия составляет хотя бы ×1,96. С 3 001-го множитель не ниже ×2,12, а подкрепление постепенно растёт до 38 лучников. С 3 401-го уровня сила оружия не ниже ×2,28, а подкрепление постепенно достигает 52 лучников. С уровня 3 801 сила оружия не ниже ×2,44, подкрепление достигнет 66 лучников. Цепная молния «Гласа грома» поражает до восьми соседних врагов. С уровня 4 201 сила оружия не ниже ×2,60, подкрепление достигнет 80 лучников. Первые 16 видов оружия поражают более широкую область.</p><p><strong>Срыв атаки с уровня 10.</strong> Сохраните залп до босса. Когда босс приготовится ударить, наведите на него полосу. Как только прицел станет бирюзовым, нажмите E или кнопку залпа. Удары босса отменятся, он замрёт на 1,5 с. Другие угрозы сохранятся.</p><p><strong>Парирование с уровня 18.</strong> Дождитесь золотой подсветки щита за 0,4 с до попадания. Нажмите Q или коснитесь Рубежа. Три следующих залпа наносят на 60% больше урона, а Залп рассвета получает 30% заряда. Для тренировки откройте гравировку «Рикошет» и нажмите «Испытать».</p><p>С уровня 4 601 сила оружия не ниже ×2,76. С уровня 5 001 сила оружия не ниже ×2,92. С уровня 5 401 сила оружия не ниже ×3,08. С уровня 5 801 сила оружия не ниже ×3,24. С уровня 6 201 сила оружия не ниже ×3,40. С уровня 6 601 сила оружия не ниже ×3,56. Первые 2,2 секунды в четырёх последних землях вас защищает щит. С уровня 7 001 сила оружия не ниже ×3,72. С уровня 7 401 сила оружия не ниже ×3,88. Подкрепление к последней битве достигнет 192 лучников. Каждые врата видны не менее 1,9 с.</p><p><strong>Боевой барабан с уровня 15.</strong> Пройдите ворота со знаком барабана. В течение двух секунд нажмите на барабан или R, чтобы получить 12 стрел. Ударьте, когда два круга совпадут, и получите ещё трёх магов и щит на 2 секунды. Для тренировки откройте гравировку «Чуткий слух».</p><p><strong>Печати с уровня 13.</strong> Пройдите ворота со знаком меча и щита. На выбор есть 1,75 с. Задержитесь слева на 0,4 с для натиска (3 орла и 18 стрел) или справа для защиты (2 секунды щита и 10% здоровья). Если нужно уклониться, пропустите обе печати. Для тренировки откройте гравировку «Быстрый выбор».</p><p><strong>Петля сна с уровня 11.</strong> Пройдите ворота со знаком бесконечности. Отойдите от метки до вспышки, чтобы выпустить 12 стрел. Вернитесь к метке за две секунды с момента прохода и получите щит на 2 секунды и 20% заряда Залпа рассвета. При угрозе уклоняйтесь. Тренировка доступна в гравировке «Шёлковая нить».</p><p><strong>Волна прилива с уровня 9.</strong> Пройдите через ворота с бирюзовой волной. В течение двух секунд нажмите кнопку справа или R. Быстрая волна отбрасывает орков, а через секунду заряженная волна наносит больше урона и замедляет врагов. Потренируйтесь в разделе «Оружие → Гравировки → Морская пена».</p><p><strong>Соколиный дозор с уровня 12.</strong> Пройдите через ворота с золотыми крыльями. У вас есть 1,75 с, чтобы удержать середину моста 0,6 с. Сокол приведёт орла и выпустит 14 стрел. В опасной зоне лучше уклониться.</p><p><strong>Два фонаря с уровня 16.</strong> Дождитесь вспышки в одном из кругов. Слева вы получите щит на 2 секунды, справа — 10 звёздных стрел и 20% заряда Залпа рассвета. На второй вспышке можно остаться или сменить сторону. Тренировка доступна в гравировке «Бумажный свет».</p><p><strong>Жемчужины с уровня 48.</strong> Подберите жемчужину и за 2,1 с дойдите до второй на другом краю моста. За пару вы получите щит на 2 с и 25% заряда Залпа рассвета. Если путь перекрыт, пропустите пару без штрафа. Испытайте «Нить жемчуга» в разделе гравировок.</p><p><strong>Падающие звёзды с уровня 42.</strong> Следуйте за звездой в золотом кольце 0,9 с. Получите 2 с защиты и 20% заряда Залпа рассвета. При угрозе уйдите с пути удара. Для тренировки откройте «Оружие», выберите гравировку «Звездолов» и нажмите «Испытать».</p><p><strong>Двойные врата с уровня 36.</strong> На некоторых воротах появится зелёный ромб. Встаньте точно посередине и получите обе награды слева направо. По краям награды остаются прежними. Если центр под ударом, сначала уклонитесь. Для тренировки откройте гравировку «Слияние» и нажмите «Испытать».</p><p><strong>Двойной залп с уровня 30.</strong> Рубеж оставляет голубую метку на 6 секунд. Отойдите в другую полосу. Когда кнопка Залпа рассвета станет голубой, нажмите E. Второй луч ударит из метки с силой 75%. Сорвать удар босса можно основным лучом. Для тренировки откройте гравировку «Двойник» и нажмите «Испытать».</p><p>В меню героя, оружия, гравировок и рун нажмите «Испытать». Пробный бой длится до 25 секунд и не меняет ваш прогресс.</p></div><div class="actions">' +
+      '<div class="guidetext lessons">' +
+        controls +
+        '<p>Отряд стреляет сам. Стойте напротив цели, чтобы нанести больше урона. Пропущенные орки отнимают здоровье.</p>' +
+        '<p><strong>Звуковые подсказки.</strong> Прислушайтесь к сигналу для парирования, срыва атаки босса, удара в барабан и прилива. На этом устройстве их можно отключить в настройках отдельно от подсказок на экране.</p>' +
+        '<p><strong>Выйдите из красной полосы</strong> до удара. Чтобы применить умение, нажмите на значок героя ' +
+        (leftHand ? 'слева' : 'справа') +
+        ' внизу. В настройках можно поменять сторону и увеличить кнопки боя на этом устройстве.</p>' +
+        (touch
+          ? '<p><strong>Движение.</strong> «По касанию» ведёт отряд к пальцу. В режиме «Сдвиг» коснитесь поля в любом месте и двигайте палец. Можно отпустить его и начать с другой точки. «Быстрый сдвиг» удваивает отклик. Пока отряд догоняет палец, золотой ромб отмечает цель. Красный треугольник предупреждает об ударе в этой точке. Значки можно убрать в настройках вместе с подсказками.</p>'
+          : '') +
+        section(
+          'С чего начать',
+          '<p><strong>Выбирайте ворота.</strong> Встаньте слева или справа до того, как ворота дойдут до отряда. Золотой указатель отмечает выбор. Каждые три залпа повышают бонус лучников или уменьшают штраф выбранных красных ворот. Золотые точки показывают заряд. Множитель действует на лучников. В каждой десятой битве последние ворота дают выбор между умножением числа лучников в 100 раз с градом стрел и щитом на 12 секунд.</p>' +
+            '<p><strong>Собирайте союзников.</strong> Маги бьют цепной молнией, гномы стреляют взрывными снарядами, орлы поражают несколько целей, рыцари снижают урон. Ловите награды, которые выпадают из врагов.</p>' +
+            '<p>В каждой битве есть босс, в каждой десятой — вождь, в каждой сотой — супербосс. Сохраните 40% здоровья для двух звёзд и 80% для трёх. За золото усиливайте армию в кузнице.</p>',
+        ) +
+        section(
+          'Оружие, звук и тренировки',
+          '<p>В меню героя, оружия, гравировок и рун нажмите «Испытать». Пробный бой длится до 25 секунд и не меняет ваш прогресс.</p>' +
+            '<p><strong>Эффекты.</strong> Откройте «Герои» или «Оружие». Выберите ранг от I до IV и нажмите «Послушать» или «Испытать». Можно пробовать даже закрытые предметы. Ранг меняет только вид и звучание атаки.</p>' +
+            '<p>В кампании ранг растёт автоматически. Ранги II, III и IV открываются при силе оружия 20, 45 и 70 или на уровнях 2 101, 6 301 и 10 501. Достаточно выполнить одно из условий для каждого ранга.</p>' +
+            '<p><strong>Громкость.</strong> На паузе откройте «Звук и графика». Громкость музыки, боя, меню и окружения можно менять по отдельности.</p>' +
+            '<p><strong>Сердца стихий.</strong> Выберите сердце в меню оружия. После каждых вторых ворот на противоположной стороне моста появится кристалл. За 2,2 секунды подведите отряд к нему, чтобы получить усиление. Пропущенный кристалл не сбрасывает серию.</p>',
+        ) +
+        section(
+          'Ворота и бонусы',
+          '<p>С уровня 6 трижды подряд меняйте сторону при выборе ворот. Например, слева, справа, слева и справа. Манёвр даёт +25% урона на 5 с. Метки подскажут следующую сторону.</p>' +
+            '<p><strong>Волна прилива с уровня 9.</strong> Пройдите через ворота с бирюзовой волной. В течение двух секунд нажмите кнопку с волной или R. Быстрая волна отбрасывает орков, а через секунду заряженная волна наносит больше урона и замедляет врагов. Потренируйтесь в разделе «Оружие → Гравировки → Морская пена».</p>' +
+            '<p><strong>Петля сна с уровня 11.</strong> Пройдите ворота со знаком бесконечности. Отойдите от метки до вспышки, чтобы выпустить 12 стрел. Вернитесь к метке за две секунды с момента прохода и получите щит на 2 секунды и 20% заряда Залпа рассвета. При угрозе уклоняйтесь. Тренировка доступна в гравировке «Шёлковая нить».</p>' +
+            '<p><strong>Соколиный дозор с уровня 12.</strong> Пройдите через ворота с золотыми крыльями. У вас есть 1,75 с, чтобы удержать середину моста 0,6 с. Сокол приведёт орла и выпустит 14 стрел. В опасной зоне лучше уклониться.</p>' +
+            '<p>С уровня 12 можно попасть в золотой ромб у основания ворот. Каждые два точных прохода дают щит на 3 с и 18 звёздных стрел. Можно выбирать любую сторону.</p>' +
+            '<p><strong>Печати с уровня 13.</strong> Пройдите ворота со знаком меча и щита. На выбор есть 1,75 с. Задержитесь слева на 0,4 с для натиска (3 орла и 18 стрел) или справа для защиты (2 секунды щита и 10% здоровья). Если нужно уклониться, пропустите обе печати. Для тренировки откройте гравировку «Быстрый выбор».</p>' +
+            '<p><strong>Боевой барабан с уровня 15.</strong> Пройдите ворота со знаком барабана. В течение двух секунд нажмите на барабан или R, чтобы получить 12 стрел. Ударьте, когда два круга совпадут, и получите ещё трёх магов и щит на 2 секунды. Для тренировки откройте гравировку «Чуткий слух».</p>' +
+            '<p><strong>Двойные врата с уровня 36.</strong> На некоторых воротах появится зелёный ромб. Встаньте точно посередине и получите обе награды слева направо. По краям награды остаются прежними. Если центр под ударом, сначала уклонитесь. Для тренировки откройте гравировку «Слияние» и нажмите «Испытать».</p>',
+        ) +
+        section(
+          'Уклонение, щит и атаки боссов',
+          '<p><strong>Точное уклонение.</strong> Пройдите вдоль края красной зоны в момент удара. Два следующих залпа получат +60% урона. С уровня 1 401 оружие из ворот сохраняет как минимум силу стартового оружия.</p>' +
+            '<p><strong>Залп рассвета с уровня 3.</strong> Каждая четверть побеждённой армии заряжает удар по полосе перед отрядом. Направьте героя на цель и нажмите E или кнопку со стрелой. Полный заряд можно сохранить до босса. В тренировке залп готов сразу.</p>' +
+            '<p><strong>Срыв атаки с уровня 10.</strong> Сохраните залп до босса. Когда босс приготовится ударить, наведите на него полосу. Как только прицел станет бирюзовым, нажмите E или кнопку залпа. Удары босса отменятся, он замрёт на 1,5 с. Другие угрозы сохранятся.</p>' +
+            '<p><strong>Знак возврата с уровня 16.</strong> Уйдите из красной зоны последнего удара босса. После удара на её месте останется золотой знак на 1,6 с. Вернитесь на него за тремя магами, 18 стрелами и щитом на 1,5 с. Если начался следующий удар, сначала уклонитесь. Для тренировки выберите гравировку «Долгий след» и нажмите «Испытать».</p>' +
+            '<p><strong>Рубеж с уровня 18.</strong> Пройдите через ворота три раза. Кнопка со щитом или Q отбрасывает орков и защищает на 2,5 секунды. Заряд можно сохранить до босса. В тренировке Рубеж уже готов.</p>' +
+            '<p><strong>Парирование с уровня 18.</strong> Дождитесь золотой подсветки щита за 0,4 с до попадания. Нажмите Q или коснитесь Рубежа. Три следующих залпа наносят на 60% больше урона, а Залп рассвета получает 30% заряда. Для тренировки откройте гравировку «Рикошет» и нажмите «Испытать».</p>' +
+            '<p><strong>Двойной звон с уровня 20.</strong> Поднимите Рубеж клавишей Q или кнопкой со щитом. На мосту на 2,5 с появятся два колокола. Коснитесь любого, чтобы вернуть 8% здоровья. Доберитесь до второго за двумя орлами и 24 стрелами. Для тренировки выберите гравировку «Долгое эхо» и нажмите «Испытать».</p>' +
+            '<p><strong>Двойной залп с уровня 30.</strong> Рубеж оставляет голубую метку на 6 секунд. Отойдите в другую полосу. Когда кнопка Залпа рассвета станет голубой, нажмите на неё или на клавишу E. Второй луч ударит из метки с силой 75%. Сорвать удар босса можно основным лучом. Для тренировки откройте гравировку «Двойник» и нажмите «Испытать».</p>',
+        ) +
+        section(
+          'Огни, ветер и кристаллы',
+          '<p><strong>Два фонаря с уровня 16.</strong> Дождитесь вспышки в одном из кругов. Слева вы получите щит на 2 секунды, справа — 10 звёздных стрел и 20% заряда Залпа рассвета. На второй вспышке можно остаться или сменить сторону. Тренировка доступна в гравировке «Бумажный свет».</p>' +
+            '<p><strong>Сигнальные огни с уровня 24.</strong> Каждые 11 с у края моста вспыхивает маяк. Успейте коснуться его, пока светится кольцо. Первый огонь даёт двух орлов, второй — двух магов и щит на 2 с. Затем награды чередуются. Пропущенный огонь не прерывает серию.</p>' +
+            '<p><strong>Солнечные часы с уровня 24.</strong> Нажмите E или Залп рассвета. Останьтесь в золотом круге на секунду для второго удара по полосе. Или добегите до снежинки за 2,4 с, чтобы заморозить всех обычных врагов на 2 с и получить две пластины брони. За один залп можно получить одну награду. Попробуйте оба приёма в тренировке гравировки «Короткая тень».</p>' +
+            '<p><strong>Грани света с уровня 26.</strong> Примените умение героя. За 4 с соберите кристаллы слева, в центре и справа. Они дают броню, заряд и стрелы. Все три вместе наносят тройной урон по всему мосту. Можно взять один и уклониться от атаки.</p>' +
+            '<p><strong>Попутный ветер с уровня 28.</strong> Двигайтесь за бирюзовым кольцом. За три секунды проведите в кольце суммарно 1,2 секунды, чтобы стрелять на 50% быстрее пять секунд. Можно выйти из потока ради уклонения и вернуться. Попробуйте гравировку «Парус» в тренировке.</p>' +
+            '<p><strong>Перо симурга с уровня 32.</strong> Подберите золотое перо на фланге. За 0,8 секунды вернитесь в центр ради щита на три секунды и трёх магов. Если останетесь на фланге, огненная волна ударит по всем врагам. Проверьте оба варианта в тренировке «Пух».</p>' +
+            '<p><strong>Росток с уровня 34.</strong> Замрите на полсекунды, пока лист не станет золотым. Отойдите за стрелки, чтобы корни ударили по прежней полосе и на три секунды замедлили армию. Время на оба действия — 3,5 секунды. В красной зоне сначала уклоняйтесь. Потренируйтесь с гравировкой «Росток».</p>',
+        ) +
+        section(
+          'Журавль, дирижабль и звёзды',
+          '<p><strong>Бумажный журавль с уровня 38.</strong> Через десять секунд от начала боя на краю моста появится журавль. Ведите отряд через три кольца по порядку за четыре секунды. За каждое получите четыре звёздные стрелы, за все три — удар по всей армии. Если путь перекрыт, пропустите кольца и уклонитесь. Следующий полёт начнётся с другой стороны через 22 секунды после старта. Для тренировки выберите гравировку «Журавль».</p>' +
+            '<p><strong>Дирижабль с уровня 40.</strong> Через 14 секунд над мостом появится дирижабль. Четыре секунды он летит с одного края на другой. Нажмите «Огонь» или F, чтобы ударить с восьмикратной силой по светлой полосе. Если сберечь снаряды, экипаж сбросит три пластины брони. Следующий рейс начнётся через 24 секунды после старта. Для тренировки выберите гравировку «Дирижабль».</p>' +
+            '<p><strong>Падающие звёзды с уровня 42.</strong> Следуйте за звездой в золотом кольце 0,9 с. Получите 2 с защиты и 20% заряда Залпа рассвета. При угрозе уйдите с пути удара. Для тренировки откройте «Оружие», выберите гравировку «Звездолов» и нажмите «Испытать».</p>' +
+            '<p><strong>Жемчужины с уровня 48.</strong> Подберите жемчужину и за 2,1 с дойдите до второй на другом краю моста. За пару вы получите щит на 2 с и 25% заряда Залпа рассвета. Если путь перекрыт, пропустите пару без штрафа. Испытайте «Нить жемчуга» в разделе гравировок.</p>',
+        ) +
+        section(
+          'Подкрепление в дальних землях',
+          '<p>С уровня 2 201 старт с одним из первых 16 видов оружия увеличивает дальность стрельбы на 12% длины поля.</p>' +
+            '<p>С уровня 2 201 вас поддерживают дополнительные лучники. С уровня 2 601 союзники повышают минимальную силу оружия до ×1,96, затем ещё на 0,16 каждые 400 уровней. В коллекции виден множитель с учётом этого бонуса.</p>' +
+            '<p>С уровня 7 001 вы начинаете бой под щитом как минимум на 2,2 секунды. В Небесном архипелаге защита длится не меньше 3,55 секунды.</p>',
+        ) +
+        '</div><div class="actions">' +
         btn('close', 'Понятно', 'action primary') +
         '</div>',
     );
@@ -2787,18 +3185,18 @@
   }
   function showLoot(t, ms = 1200) {
     clearTimeout(lootId);
-    $('#loot').textContent = t;
-    $('#loot').classList.toggle('live', !!t);
+    panel.loot.textContent = t;
+    panel.loot.classList.toggle('live', !!t);
     lootId = setTimeout(() => {
-      $('#loot').textContent = '';
-      $('#loot').classList.remove('live');
+      panel.loot.textContent = '';
+      panel.loot.classList.remove('live');
     }, ms);
   }
   function event(k, v) {
     Paint.fx(k, v, match, save.shake);
-    // Bolt segments have no separate HUD or audio event. The volley owns its sound.
-    if (k === 'chain') return;
     Sound.battle(k, v, match);
+    // Hits, deaths and individual projectiles never produce a text notification.
+    if (k === 'impact' || k === 'shot' || k === 'death' || k === 'ally' || k === 'chain') return;
     if (k === 'gem')
       showLoot(
         [
@@ -2876,7 +3274,8 @@
     if (k === 'rebirth') showLoot('Возрождение · щит на 3 с', 1150);
     if (k === 'copy') showLoot('Двойная печать', 880);
     if (k === 'wall') showLoot('Рубеж · щит на 2,5 с', 950);
-    if (k === 'wallReady' && save.tips && level < 31) showLoot('Рубеж готов · Q или кнопка со щитом');
+    if (k === 'wallReady' && save.tips && level < 31)
+      showLoot(touch ? 'Рубеж готов · нажмите на щит' : 'Рубеж готов · Q или кнопка со щитом');
     if (k === 'precision') showLoot(v % 2 ? 'Точный проход · 1 из 2' : 'Щит на 3 с и 18 стрел', 950);
     if (k === 'rally') showLoot('Манёвр · урон +25% на 5 с', 1100);
     if (k === 'engrave') showLoot('Бастион · щит на 2 с', 900);
@@ -2951,7 +3350,11 @@
       return;
     }
     clearTimeout(wait);
-    if ($('#toast').textContent === 'Загрузка поля боя…') $('#toast').style.display = 'none';
+    if (menuNotice || $('#toast').textContent === 'Загрузка поля боя…') {
+      clearTimeout(toastId);
+      $('#toast').style.display = 'none';
+      menuNotice = false;
+    }
     pending = false;
     practice = trial;
     level = target;
@@ -2968,6 +3371,7 @@
     }
     if (trial) {
       match = new Battle(target, trial.kit, event);
+      if (trial.slot === 'hero' || trial.slot === 'weapon') match.previewTier = trial.presentation;
       // A regular 25-second sparring session ends before the boss arrives.
       // Each tactical engraving has a dedicated exercise, isolated from campaign progress.
       trial.twin = trial.slot === 'engraving' && (trial.id === 19 || trial.id === 20);
@@ -3117,6 +3521,7 @@
     }
     match.early = !World.ranked(save);
     steering = null;
+    hudPress = null;
     pressed.clear();
     paused = false;
     prevCounter = '';
@@ -3132,9 +3537,11 @@
     el.cast.disabled = false;
     delete el.dawn.dataset.charge;
     delete el.wall.dataset.cells;
-    $('#arena').classList.remove('duel');
+    el.arena.classList.remove('duel');
     $('#vitals').innerHTML =
       combatFace(match.hero) + '<div><b id="hp"></b><div class="bar"><i id="life"></i></div></div>';
+    panel.hp = $('#hp');
+    panel.life = $('#life');
     el.cast.querySelector('i').outerHTML = combatSprite(h[6]);
     el.cast.querySelector('small').textContent = h[3];
     el.cast.title = h[4];
@@ -3142,8 +3549,10 @@
     $('#titleLevel').textContent = practice
       ? 'Тренировка'
       : (match.away ? 'Экспедиция ' : 'Уровень ') + level;
-    $('#bossHp').hidden = true;
-    $('#loot').textContent = '';
+    panel.bossHp.hidden = true;
+    clearTimeout(lootId);
+    panel.loot.textContent = '';
+    panel.loot.classList.remove('live');
     syncMusic();
     frameTime = performance.now();
     paintElapsed = 0;
@@ -3153,21 +3562,23 @@
     Paint.paint(match, 0);
     if (document.hidden) pause();
   }
+  // These nodes survive updates. Only hp and life are recreated at battle start.
+  const panel = Object.fromEntries([...el.arena.querySelectorAll('[id]')].map((node) => [node.id, node]));
+  function write(id, value) {
+    const node = panel[id];
+    if (node.textContent !== value) node.textContent = value;
+  }
+  function width(id, v) {
+    const style = panel[id].style,
+      value = Math.round(v * 100) + '%';
+    if (style.width !== value) style.width = value;
+  }
   function hud() {
     // When a gate crosses the message band, lift the caption above its rewards.
     const clearGate = !!match.gate && match.gate.y > 0.2 && match.gate.y < 0.56;
     el.arena.classList.toggle('gate-message', clearGate);
     const b = match,
       l = b.level;
-    const write = (id, value) => {
-      const node = document.getElementById(id);
-      if (node.textContent !== value) node.textContent = value;
-    };
-    const width = (id, v) => {
-      const s = document.getElementById(id).style,
-        n = Math.round(v * 100) + '%';
-      if (s.width !== n) s.width = n;
-    };
     const hp = Math.ceil(b.hp);
     write('hp', hp + ' / ' + b.maxHP);
     width('life', b.hp / b.maxHP);
@@ -3181,8 +3592,8 @@
           : World.modes[l.mode] + ' · ' + b.next + ' / ' + l.count,
     );
     if (b.boss) {
-      if ($('#bossHp').hidden !== b.boss.hp <= 0) $('#bossHp').hidden = b.boss.hp <= 0;
-      $('#arena').classList.toggle('duel', b.boss.hp > 0);
+      if (panel.bossHp.hidden !== b.boss.hp <= 0) panel.bossHp.hidden = b.boss.hp <= 0;
+      el.arena.classList.toggle('duel', b.boss.hp > 0);
       write('bossTitle', ['', 'Босс', 'Вождь', 'Супербосс'][l.tier] + ' · ' + l.boss);
       width('bossBar', Math.max(0, b.boss.hp / b.boss.max));
     }
@@ -3196,7 +3607,7 @@
       Math.ceil(b.shield),
       b.rainCount,
     ];
-    const squad = document.getElementById('squad');
+    const squad = panel.squad;
     if (!prevCounter) {
       squad.innerHTML =
         '<span></span>' +
@@ -3224,7 +3635,7 @@
     for (let i = 1; i < totals.length; i++)
       if (!prevCounter || totals[i] !== prevCounter[i]) {
         const cell = squad.children[i];
-        cell.hidden = !totals[i];
+        if (cell.hidden !== !totals[i]) cell.hidden = !totals[i];
         if (totals[i]) {
           const full = amount(totals[i]);
           const compact = i === 1 && totals[i] >= 1000000;
@@ -3261,8 +3672,16 @@
     let hint = '';
     if (save.tips && level <= 3) {
       if (b.time < 3.6) hint = '←  Выберите ворота  →';
-      else if (b.time < 7.8) hint = 'Ведите отряд мышью, пальцем или стрелками';
-      else if (b.time < 12 && b.skill <= 0) hint = 'Умение героя · Пробел или кнопка справа';
+      else if (b.time < 7.8)
+        hint = touch
+          ? movement
+            ? 'Сдвигайте палец по полю'
+            : 'Ведите отряд пальцем влево и вправо'
+          : 'Ведите отряд мышью, пальцем или стрелками';
+      else if (b.time < 12 && b.skill <= 0)
+        hint =
+          (touch ? 'Нажмите на умение героя ' : 'Умение героя · Пробел или кнопка ') +
+          (leftHand ? 'слева' : 'справа');
       if (b.threats.length) hint = 'Выйдите из красной зоны!';
     }
     if (
@@ -3274,9 +3693,13 @@
       !practice &&
       b.time < 18
     )
-      hint = b.canWall() ? 'Рубеж готов · Q или кнопка со щитом' : 'Три прохода через ворота заряжают Рубеж';
+      hint = b.canWall()
+        ? touch
+          ? 'Рубеж готов · нажмите на щит'
+          : 'Рубеж готов · Q или кнопка со щитом'
+        : 'Три прохода через ворота заряжают Рубеж';
     if (save.tips && b.canDawn() && !b.dawns && !b.threats.length && ((level >= 3 && level <= 5) || practice))
-      hint = 'Залп вперёд · E или кнопка со стрелой';
+      hint = touch ? 'Для залпа нажмите на стрелу' : 'Залп вперёд · E или кнопка со стрелой';
     if (save.tips && b.beacon && !b.threats.length && (level < 31 || practice))
       hint = (b.beacon.x < 0 ? '← ' : '') + 'Коснитесь сигнального огня' + (b.beacon.x > 0 ? ' →' : '');
     if (b.thunder > 0 && b.arcs && !b.threats.length && save.tips)
@@ -3308,11 +3731,14 @@
               : 'Доберитесь до края';
       if (b.echoLife > 0 && b.canDawn())
         hint = twin
-          ? 'Двойной залп · E или стрела'
+          ? touch
+            ? 'Двойной залп · нажмите на стрелу'
+            : 'Двойной залп · E или стрела'
           : b.echoX > 0
             ? '← Отойдите от метки'
             : 'Отойдите от метки →';
-      else if (practice?.twin && !b.twins) hint = 'Поставьте метку · Q или щит';
+      else if (practice?.twin && !b.twins)
+        hint = touch ? 'Поставьте метку кнопкой щита' : 'Поставьте метку · Q или щит';
       else if (!practice && level >= 30 && level < 34 && b.canWall() && b.canDawn() && !b.twins)
         hint = 'Двойной залп · сначала щит';
     }
@@ -3541,11 +3967,11 @@
     }
     const parry = b.parryWindow();
     wall.classList.toggle('parry', parry);
-    if (parry && save.tips) hint = 'Парируйте · Q или щит';
+    if (parry && save.tips) hint = touch ? 'Парируйте · нажмите на щит' : 'Парируйте · Q или щит';
     else if (practice?.parry && !b.parries && save.tips) hint = 'Дождитесь золотого щита';
-    const cue = $('#maneuver');
+    const cue = panel.maneuver;
     const on = b.lastGate !== -1 && !b.boss && (b.gate || b.rally > 0);
-    cue.hidden = !on;
+    if (cue.hidden !== !on) cue.hidden = !on;
     if (on) {
       const power = b.rally > 0;
       cue.classList.toggle('boost', power);
@@ -3561,14 +3987,14 @@
     }
     if (b.seals && level <= 15 && save.tips && b.gate && b.gateIndex < 2)
       hint = 'Попадите в золотой ромб дважды для щита и стрел';
-    const touch = innerWidth < 600 || navigator.maxTouchPoints > 0;
     const tide = el.tide,
       drum = b.canDrum(),
       available = drum || b.canTide();
     if (available) tide.classList.toggle('drum', drum);
     if (tide.hidden === available) tide.hidden = !available;
-    const guide =
-      (save.tips || practice?.tidal) && !parry && !interrupt && !b.threats.some((q) => q.life < 1.1);
+    // A telegraph takes priority over all optional mechanic prompts.
+    const safeToGuide = !parry && !interrupt && !b.threats.some((q) => q.life < 1.1);
+    const guide = (save.tips || practice?.tidal) && safeToGuide;
     if (drum) {
       const on = b.inTime(),
         time = b.drumLife;
@@ -3578,7 +4004,7 @@
       tide.style.setProperty('--remaining', Math.round(time * 50) + '%');
       const action = on ? 'Удар в такт · маги и щит' : 'Удар в барабан · 12 стрел';
       if (tide.title !== action) tide.title = action;
-      if ((save.tips || practice?.drum) && !parry && !interrupt && !b.threats.some((q) => q.life < 1.1))
+      if ((save.tips || practice?.drum) && safeToGuide)
         hint = on
           ? touch
             ? 'Нажмите на барабан!'
@@ -3598,10 +4024,16 @@
       const action = full ? 'Урон и замедление' : 'Отбросить орков';
       if (tide.title !== action) tide.title = action;
       if (guide && (practice?.tidal || !b.surges))
-        hint = full ? 'R · Ударьте волной!' : 'R · Отброс или ждите прилив';
+        hint = touch
+          ? full
+            ? 'Ударьте волной!'
+            : 'Отбросьте врагов или ждите прилив'
+          : full
+            ? 'R · Ударьте волной!'
+            : 'R · Отброс или ждите прилив';
     } else if (guide && b.gate?.tidal && (practice?.tidal || (level === 9 && !b.surges)))
-      hint = 'После ворот нажмите волну или R';
-    if ((save.tips || practice?.thread) && !parry && !interrupt && !b.threats.some((q) => q.life < 1.1)) {
+      hint = touch ? 'После ворот нажмите на волну' : 'После ворот нажмите волну или R';
+    if ((save.tips || practice?.thread) && safeToGuide) {
       if (b.thread) {
         const t = b.thread,
           dir = t.stretched ? t.x - b.x : t.x > 0 ? -1 : 1;
@@ -3613,7 +4045,7 @@
           ' с';
       } else if (b.gate?.thread && (practice?.thread || !b.loops)) hint = 'После ворот отойдите и вернитесь';
     }
-    if ((save.tips || practice?.pact) && !parry && !interrupt && !b.threats.some((q) => q.life < 1.1)) {
+    if ((save.tips || practice?.pact) && safeToGuide) {
       if (b.pact) {
         const t = b.pact;
         hint = t.side
@@ -3621,36 +4053,21 @@
           : '← Орлы и стрелы    Щит и лечение →';
       } else if (b.gate?.pact && (practice?.pact || !(b.assaults + b.refuges))) hint = '← Натиск    Защита →';
     }
-    if (
-      !available &&
-      b.gate?.drum &&
-      (practice?.drum || (save.tips && !b.beats)) &&
-      !parry &&
-      !interrupt &&
-      !b.threats.some((q) => q.life < 1.1)
-    )
+    if (!available && b.gate?.drum && (practice?.drum || (save.tips && !b.beats)) && safeToGuide)
       hint = touch ? 'После ворот нажмите на барабан' : 'После ворот · барабан или R';
     if (practice?.trace && b.threats.length)
       hint = b.threats.some((q) => Math.abs(q.x - b.x) < q.radius)
         ? 'Уйдите из красной зоны'
         : 'Дождитесь золотого знака';
-    if (
-      b.traceLife > 0 &&
-      (practice?.trace || save.tips) &&
-      !parry &&
-      !interrupt &&
-      !b.threats.some((q) => q.life < 1.1)
-    )
+    if (b.traceLife > 0 && (practice?.trace || save.tips) && safeToGuide)
       hint = b.x < b.traceX ? 'На золотой знак →' : '← На золотой знак';
     if (practice?.bells && !b.chimeLife && !b.chimeFlash)
-      hint = b.canWall() ? 'Поднимите Рубеж · Q или щит' : 'Рубеж скоро зарядится';
-    if (
-      b.chimeLife > 0 &&
-      (practice?.bells || save.tips) &&
-      !parry &&
-      !interrupt &&
-      !b.threats.some((q) => q.life < 1.1)
-    )
+      hint = b.canWall()
+        ? touch
+          ? 'Поднимите Рубеж кнопкой щита'
+          : 'Поднимите Рубеж · Q или щит'
+        : 'Рубеж скоро зарядится';
+    if (b.chimeLife > 0 && (practice?.bells || save.tips) && safeToGuide)
       hint =
         (b.chimeMask === 1
           ? 'Второй колокол →'
@@ -3661,14 +4078,12 @@
         b.chimeLife.toFixed(1).replace('.', ',') +
         ' с';
     if (practice?.sundial && !b.sunLife)
-      hint = b.canDawn() ? 'Залп рассвета · E или кнопка луча' : 'Залп скоро зарядится';
-    if (
-      b.sunLife > 0 &&
-      (practice?.sundial || save.tips) &&
-      !parry &&
-      !interrupt &&
-      !b.threats.some((q) => q.life < 1.1)
-    )
+      hint = b.canDawn()
+        ? touch
+          ? 'Нажмите на стрелу залпа'
+          : 'Залп рассвета · E или кнопка луча'
+        : 'Залп скоро зарядится';
+    if (b.sunLife > 0 && (practice?.sundial || save.tips) && safeToGuide)
       hint =
         (b.sunFocus > 0 ? 'Луч · ' + Math.ceil((b.sunFocus / b.sunHold) * 100) + '%' : 'Вернитесь в круг') +
         ' · ' +
@@ -3678,14 +4093,12 @@
         ' с';
     if (practice?.glass && !b.facetLife)
       hint =
-        b.skill <= 0 ? 'Грани света · умение героя или пробел' : 'До умения · ' + Math.ceil(b.skill) + ' с';
-    if (
-      b.facetLife > 0 &&
-      (practice?.glass || save.tips) &&
-      !parry &&
-      !interrupt &&
-      !b.threats.some((q) => q.life < 1.1)
-    )
+        b.skill <= 0
+          ? touch
+            ? 'Грани света · нажмите на умение героя'
+            : 'Грани света · умение героя или пробел'
+          : 'До умения · ' + Math.ceil(b.skill) + ' с';
+    if (b.facetLife > 0 && (practice?.glass || save.tips) && safeToGuide)
       hint =
         'Грани · ' +
         b.facetCount() +
@@ -3694,7 +4107,7 @@
         ' · ' +
         b.facetLife.toFixed(1).replace('.', ',') +
         ' с';
-    if ((practice?.wind || save.tips) && !parry && !interrupt && !b.threats.some((q) => q.life < 1.1)) {
+    if ((practice?.wind || save.tips) && safeToGuide) {
       if (b.gustLife > 0)
         hint =
           (b.gustDir > 0 ? 'За ветром →' : '← За ветром') +
@@ -3709,7 +4122,7 @@
             ? 'Попутный ветер · темп +50% · ' + Math.ceil(b.tailwind) + ' с'
             : 'До потока · ' + Math.ceil(b.nextGust - b.time) + ' с';
     }
-    if ((practice?.plume || save.tips) && !parry && !interrupt && !b.threats.some((q) => q.life < 1.1)) {
+    if ((practice?.plume || save.tips) && safeToGuide) {
       if (b.carry > 0) hint = 'Центр · щит / Край · огонь · ' + b.carry.toFixed(1).replace('.', ',') + ' с';
       else if (b.plumeLife > 0)
         hint =
@@ -3727,7 +4140,7 @@
           Math.ceil(b.nextPlume - b.time) +
           ' с';
     }
-    if ((practice?.seed || save.tips) && !parry && !interrupt && !b.threats.some((q) => q.life < 1.1)) {
+    if ((practice?.seed || save.tips) && safeToGuide) {
       if (b.seedLife > 0)
         hint =
           (b.planted
@@ -3739,7 +4152,7 @@
       else if (practice?.seed)
         hint = 'Корни · ' + b.awakenings + '  До ростка · ' + Math.ceil(b.nextSeed - b.time) + ' с';
     }
-    if ((practice?.crane || save.tips) && !parry && !interrupt && !b.threats.some((q) => q.life < 1.1)) {
+    if ((practice?.crane || save.tips) && safeToGuide) {
       if (b.craneLife > 0)
         hint =
           'Журавль ' +
@@ -3768,8 +4181,8 @@
       if (el.air.style.getPropertyValue('--flight') !== progress)
         el.air.style.setProperty('--flight', progress);
     }
-    if ((practice?.air || save.tips) && !parry && !interrupt && !b.threats.some((q) => q.life < 1.1)) {
-      if (air) hint = touch ? 'Жмите «Залп» или ждите броню' : 'F · Залп или ждите броню';
+    if ((practice?.air || save.tips) && safeToGuide) {
+      if (air) hint = touch ? 'Жмите «Огонь» или ждите броню' : 'F · Огонь или ждите броню';
       else if (practice?.air)
         hint =
           'Залпов · ' +
@@ -3780,7 +4193,7 @@
           Math.ceil(b.nextFlight - b.time) +
           ' с';
     }
-    const streak = $('#streak');
+    const streak = panel.streak;
     const milestones = Math.floor(b.streak / 10);
     if (b.streak >= 10) {
       const label = 'Серия ×' + b.streak;
@@ -3799,6 +4212,7 @@
     airNext = tideNext = dawnNext = wallNext = castNext = false;
     paused = true;
     steering = null;
+    hudPress = null;
     pressed.clear();
     modal(
       'pause',
@@ -3809,6 +4223,7 @@
             '</p><p>Бой не затрагивает сохранение и рейтинг.</p><div class="column">' +
             btn('resume', 'Продолжить', 'action primary') +
             btn('retry', 'Повторить') +
+            btn('settings', 'Звук и графика') +
             btn('returnKit', 'К выбору') +
             btn('home', 'В главное меню') +
             '</div>'
@@ -4134,6 +4549,9 @@
       refresh();
     }
   }
+  // These actions can be declined or fail an affordability check. Play the
+  // equipment cue only once the player has accepted the change.
+  const confirmedCues = new Set(['buy', 'relic', 'heart', 'engraving', 'rune', 'setBanner', 'soundHints']);
   document.addEventListener('click', (e) => {
     const node = e.target.closest('button');
     if (!node || node.disabled || pending || screen === 'ending') return;
@@ -4141,12 +4559,14 @@
     else Sound.init();
     const act = node.dataset.act,
       id = Number(node.dataset.id);
-    Sound.ui(
-      act === 'inspect' &&
-        !available(screen === 'heroes', screen === 'heroes' ? heroes[id][2] : weapons[id][1])
-        ? 'locked'
-        : act,
-    );
+    if (!confirmedCues.has(act))
+      Sound.ui(
+        act === 'inspect' &&
+          !available(screen === 'heroes', screen === 'heroes' ? heroes[id][2] : weapons[id][1])
+          ? 'locked'
+          : act,
+        id,
+      );
     switch (act) {
       case 'banners':
         banners();
@@ -4158,8 +4578,9 @@
         if (!styles[id] || !World.bannerOpen(save, rights(), id)) break;
         save.banner = id;
         store({ type: 'banner', value: id });
+        Sound.ui(act, id);
         home();
-        toast('Выбрано · ' + styles[id]);
+        toast('Выбрано · ' + styles[id], true);
         break;
       case 'shop':
         loadShop();
@@ -4227,17 +4648,18 @@
       case 'seals':
         modBook('engraving');
         break;
-      case 'inspectSeal':
-        modBook('engraving', id);
-        el.paper.querySelector('.details')?.scrollIntoView({ block: 'nearest' });
-        break;
       case 'runes':
         modBook('rune');
         break;
-      case 'inspectRune':
-        modBook('rune', id);
-        el.paper.querySelector('.details')?.scrollIntoView({ block: 'nearest' });
+      case 'inspectSeal':
+      case 'inspectRune': {
+        chooseCard(node);
+        const details = el.paper.querySelector('.details');
+        details.innerHTML = modDetails(act === 'inspectSeal' ? 'engraving' : 'rune', id);
+        if (!touch) details.querySelector('.kit-back').focus({ preventScroll: true });
+        revealKit();
         break;
+      }
       case 'hearts':
         if (screen === 'results') {
           level = save.next;
@@ -4262,7 +4684,8 @@
           save[act] = id;
           clearRun();
           store({ type: 'equip', slot: act, value: id });
-        }
+          Sound.ui(act, id);
+        } else Sound.ui('close');
         select('weapons');
         break;
       case 'account':
@@ -4298,7 +4721,7 @@
       case 'sync':
         work(async () => {
           await cloud.reload();
-          if (!cloud.issue) toast('Сохранение обновлено');
+          if (!cloud.issue) toast('Сохранение обновлено', true);
         });
         break;
       case 'remote':
@@ -4356,7 +4779,9 @@
       case 'train': {
         const slot = node.dataset.slot;
         const kit = World.training(save, slot, id);
-        start(50, true, { slot, id, kit, previous: level });
+        const presentation =
+          slot === 'hero' || slot === 'weapon' ? (previewTier ?? campaignTier()) : undefined;
+        start(50, true, { slot, id, kit, previous: level, presentation });
         break;
       }
       case 'returnKit':
@@ -4419,8 +4844,21 @@
         settings();
         syncMusic();
         break;
+      case 'soundHints':
+        setSoundHints(!(soundHints ?? save.tips));
+        node.setAttribute('aria-checked', String(soundHints));
+        Sound.ui('soundHints', Number(soundHints));
+        break;
+      case 'sizeControls':
+        largeButtons = !largeButtons;
+        node.setAttribute('aria-checked', String(largeButtons));
+        storeLayout();
+        break;
       case 'toggle': {
         const key = node.dataset.key;
+        // A visible switch must not silently change a second one. Detach
+        // the defaults the first time either setting is edited.
+        if (key === 'tips' && soundHints === undefined) setSoundHints(save.tips);
         save[key] = !save[key];
 
         node.setAttribute('aria-checked', String(save[key]));
@@ -4443,20 +4881,18 @@
 
         store();
         home();
-        toast('Прогресс восстановлен');
+        toast('Прогресс восстановлен', true);
         break;
       case 'map':
         currentChapter = stage(level).chapter;
         map();
         break;
       case 'front':
-        level = save.next;
-        currentChapter = stage(level).chapter;
-        map();
-        break;
       case 'pickLevel':
-        level = id;
-        map();
+        level = act === 'front' ? save.next : id;
+        currentChapter = stage(level).chapter;
+        map(act === 'pickLevel');
+        el.paper.querySelector('.actions').scrollIntoView({ block: 'nearest' });
         break;
       case 'prev':
       case 'nextChapter':
@@ -4464,25 +4900,40 @@
         break;
       case 'weapons':
       case 'heroes':
+        previewTier = null;
         select(act);
         break;
       case 'audition': {
-        if (save.muted || save.volumes.fx === 0) {
+        showInsignia();
+        if (save.muted || !save.fx || save.volumes.fx === 0) {
           toast('Звуки боя отключены в настройках');
           break;
         }
-        const hero = screen === 'heroes';
-        const sound = hero ? Sound.heroSounds[focusId] : weapons[focusId][6];
-        Sound.play(sound, 0.39, 0, 0.24, 'test', hero ? 0.86 : 1, 'fx', true);
+        Sound.preview(
+          screen === 'heroes' ? 'hero' : 'weapon',
+          focusId,
+          save,
+          level,
+          previewTier ?? campaignTier(),
+        );
         break;
       }
       case 'kitFilter':
         select(screen, undefined, id);
-        el.paper.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+        el.paper.querySelector('.filter-kit [aria-pressed=true]')?.focus({ preventScroll: true });
         break;
       case 'inspect':
-        select(screen, id, collectionFilter);
+        inspectKit(node, id);
         break;
+      case 'kitBack': {
+        const card = el.paper.querySelector('.collection .chosen');
+        kitAnchor = card;
+        readingKit = false;
+        card.focus({ preventScroll: true });
+        card.scrollIntoView({ block: 'center' });
+        kitTop = card.parentElement.scrollTop;
+        break;
+      }
       case 'equip': {
         const slot = screen === 'heroes' ? 'hero' : 'weapon';
         if (!available(slot === 'hero', slot === 'hero' ? heroes[focusId][2] : weapons[focusId][1])) return;
@@ -4491,22 +4942,26 @@
           save[slot] = focusId;
           clearRun();
           store({ type: 'equip', slot, value: focusId });
-        }
+          Sound.ui(slot === 'hero' ? 'equipHero' : 'equipWeapon', focusId);
+        } else Sound.ui('close');
         home();
         break;
       }
       case 'treasury':
         treasury();
         break;
-      case 'relic':
+      case 'relic': {
         if (id >= Math.floor(save.stars.length / 100)) break;
         if (!canReplaceRun()) return;
         save.relic = id === save.relic ? -1 : id;
         clearRun();
         store({ type: 'equip', slot: 'relic', value: save.relic });
-        treasury();
-
+        Sound.ui(act, save.relic);
+        const old = chooseCard(node, save.relic === id);
+        if (old) old.querySelector('small').textContent = 'Надеть';
+        if (save.relic === id) node.querySelector('small').textContent = '✓ Надето';
         break;
+      }
       case 'forge':
         if (screen === 'results' && match.status === 'settled')
           back = () => {
@@ -4524,6 +4979,7 @@
         save.gold -= price;
         clearRun();
         store({ type: 'buy', index: id });
+        Sound.ui(act, id);
 
         refresh();
         forge();
@@ -4539,43 +4995,90 @@
   });
   // Keep the first steering contact until release. A second thumb can use
   // an ability without becoming the new movement target.
+  const instant = new Set([el.cast, el.wall, el.dawn, el.tide, el.air]);
   const isTouch = (e) => e.pointerType === 'touch' || e.pointerType === 'pen';
   function pointer(e) {
     if (screen !== 'battle') return;
     if (isTouch(e)) {
       if (e.pointerId !== steering) return;
+      // Waiting for a skill must not pull the squad sideways. Only a
+      // deliberate horizontal drag on a cooling-down control starts steering.
+      if (cooldownX !== null) {
+        if (Math.abs(e.clientX - cooldownX) < 7) return;
+        cooldownX = null;
+      }
+      touch = true;
       lastTouch = performance.now();
+      if (movement) {
+        // Increment from the previous point, so dragging back from either
+        // clamp responds immediately. Keep absolute targets in the replay.
+        if (previousFingerX !== null)
+          match.move(match.target + (Paint.aim(e.clientX) - Paint.aim(previousFingerX)) * movement);
+        previousFingerX = e.clientX;
+        return;
+      }
     } else if (steering !== null || performance.now() - lastTouch < 350) return;
     match.move(Paint.aim(e.clientX));
   }
-  el.field.addEventListener('pointerdown', (e) => {
+  function beginSteering(e, cooldown) {
     if (screen !== 'battle' || steering !== null) return;
-    if (isTouch(e)) steering = e.pointerId;
+    if (initialized) Sound.init();
+    if (isTouch(e)) {
+      steering = e.pointerId;
+      previousFingerX = cooldownX = cooldown ? e.clientX : null;
+      lastTouch = performance.now();
+    }
     if (e.isTrusted && !el.field.hasPointerCapture?.(e.pointerId)) {
       // A WebView may already have cancelled a contact while gaining focus.
       try {
         el.field.setPointerCapture?.(e.pointerId);
       } catch {}
     }
-    pointer(e);
-  });
-  el.field.addEventListener('pointermove', pointer);
+    if (!cooldown) pointer(e);
+  }
+  el.field.addEventListener('pointerdown', (e) => beginSteering(e, false));
+  // Capture before the disabled control can swallow the pointer. The field
+  // takes the drag even if the ability becomes available before release.
+  el.arena.addEventListener('pointerdown', (e) => {
+    if (isTouch(e) && instant.has(e.target.closest('button:disabled'))) beginSteering(e, true);
+  }, true);
+  // A second finger can tap pause or sound while the first is steering.
+  // Implicit touch capture keeps e.target on the original button even
+  // outside its bounds. A slide off or cancellation must abandon the tap.
+  const overButton = (e, button) => button.contains(document.elementFromPoint(e.clientX, e.clientY));
+  el.arena.addEventListener('pointermove', (e) => {
+    if (e.target === el.field || e.pointerId === steering) pointer(e);
+    if (e.pointerId === hudPress?.id && !overButton(e, hudPress.button)) hudPress = null;
+  }, true);
   const release = (e) => {
     if (e.pointerId === steering) steering = null;
+    if (e.pointerId !== hudPress?.id) return;
+    const { button } = hudPress;
+    hudPress = null;
+    if (e.type === 'pointerup' && screen === 'battle' && overButton(e, button)) button.click();
   };
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
-    el.field.addEventListener(name, release);
+    el.arena.addEventListener(name, release, true);
 
   // A mobile browser can synthesize a click on the pause dialog after the
   // field has become inert, even if it delivered pointerup to the canvas.
   // Stop compatibility mouse events at their source. Keep scrolling and
-  // native clicks everywhere else, including the pause and sound buttons.
-  const instant = new Set([el.cast, el.wall, el.dawn, el.tide, el.air]);
+  // native clicks for single-finger taps on the pause and sound buttons.
   const preventTap = (e) => {
     if (e.cancelable) e.preventDefault();
   };
   el.field.addEventListener('touchstart', preventTap, { passive: false });
   el.field.addEventListener('contextmenu', preventTap);
+  const hudButtons = new Set(el.arena.querySelectorAll('[data-act=pause], [data-act=sound]'));
+  for (const button of hudButtons) {
+    button.addEventListener(
+      'touchstart',
+      (e) => {
+        if (hudPress?.button === button) preventTap(e);
+      },
+      { passive: false },
+    );
+  }
   for (const button of instant) {
     button.addEventListener('touchstart', preventTap, { passive: false });
     button.addEventListener('pointerdown', (e) => {
@@ -4590,6 +5093,12 @@
     'pointerdown',
     (e) => {
       arenaPress = isTouch(e) && el.arena.contains(e.target) ? e.target.closest('button') || el.field : null;
+      if (steering !== null && screen === 'battle' && hudButtons.has(arenaPress)) {
+        hudPress = { id: e.pointerId, button: arenaPress };
+        // The release handler owns this tap. As for field drags, never let
+        // a follow-up compatibility click toggle sound or enter a dialog.
+        arenaPress = el.field;
+      }
     },
     true,
   );
@@ -4643,6 +5152,7 @@
       )
     ) {
       e.preventDefault();
+      touch = false;
       pressed.add(e.code);
       if (e.code === 'KeyF' && !e.repeat && match.canBombard()) airNext = true;
       if (e.code === 'KeyR' && !e.repeat && (match.canTide() || match.canDrum())) tideNext = true;
@@ -4670,10 +5180,41 @@
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && screen === 'battle') pause();
-    if (document.hidden) portal?.flush();
+    if (document.hidden) {
+      stopIdleTimer();
+      portal?.flush();
+    } else {
+      redrawPaused();
+      scheduleFrame();
+    }
     syncMusic();
   });
+  // Static dialogs should let the display sleep. All paths back to the field
+  // or lobby go through hideModal(). Never queue two simultaneous game clocks.
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let framePending = false;
+  let idleTimer;
+  function stopIdleTimer() {
+    if (idleTimer === undefined) return;
+    clearTimeout(idleTimer);
+    idleTimer = undefined;
+  }
+  function scheduleFrame() {
+    stopIdleTimer();
+    if (framePending || document.hidden) return;
+    if (screen !== 'battle' && screen !== 'ending' && (screen !== 'home' || reducedMotion.matches)) return;
+    framePending = true;
+    requestAnimationFrame(loop);
+  }
+  function redrawPaused() {
+    // Resizing a canvas erases the entire action layer, including the paused army.
+    if (paused && match && !pending && !document.hidden) Paint.paint(match, 0);
+  }
+  window.addEventListener('resize', redrawPaused);
+  reducedMotion.addEventListener('change', scheduleFrame);
   function loop(now) {
+    framePending = false;
+    if (document.hidden) return;
     const elapsed = Math.min(0.09, Math.max(0, (now - frameTime) * 0.001));
     frameTime = now;
     if (screen === 'ending') {
@@ -4689,7 +5230,7 @@
       // frame instead of redrawing the same army on every 120/144 Hz callback.
       paintElapsed += elapsed;
       if (acc < dt && match.status === 'battle') {
-        requestAnimationFrame(loop);
+        scheduleFrame();
         return;
       }
       while (acc >= dt && match.status === 'battle') {
@@ -4732,7 +5273,8 @@
         if (match.status === 'battle' && run.steps % 600 === 0) checkpoint();
         acc -= dt;
       }
-      Paint.paint(match, paintElapsed);
+      Sound.cues(match, soundHints);
+      Paint.paint(match, paintElapsed, steering !== null && cooldownX === null && save.tips);
       paintElapsed = 0;
       if (match.status !== 'battle' || now - lastHud >= 32) {
         hud();
@@ -4761,8 +5303,12 @@
         finishDelay = settlement.won ? 0.87 : 0.65;
         syncMusic();
       }
-    } else if (screen === 'home') Paint.idle(now * 0.001);
-    requestAnimationFrame(loop);
+    } else if (screen === 'home') {
+      const delay = Paint.idle(now * 0.001);
+      if (delay > 0) idleTimer = setTimeout(scheduleFrame, delay);
+      return;
+    }
+    scheduleFrame();
   }
   Paint.quality(save.quality);
   refresh();
@@ -4776,5 +5322,5 @@
     if (hidden && screen === 'battle') pause();
     syncMusic();
   });
-  requestAnimationFrame(loop);
+  scheduleFrame();
 })();

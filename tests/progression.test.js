@@ -243,7 +243,9 @@ test('sound bank covers all 128 weapons, prevents overlapping bursts and stops m
     }
   }
   const context = {
+    World,
     window: { AudioContext },
+    performance,
     document: { hidden: false },
     Paint: { media: (key) => key },
     Audio: class {
@@ -264,9 +266,9 @@ test('sound bank covers all 128 weapons, prevents overlapping bursts and stops m
     context,
   );
   const save = World.fresh();
-  engine.init();
+  const decoded = engine.init();
   engine.update(save, 'army');
-  await new Promise((resolve) => setImmediate(resolve));
+  await decoded;
   assert.ok(sources[0].loop);
   for (const [i, w] of World.weapons.entries()) {
     if (i >= 16) sources[i - 15].onended();
@@ -276,7 +278,8 @@ test('sound bank covers all 128 weapons, prevents overlapping bursts and stops m
   assert.equal(engine.heroSounds.length, World.heroes.length);
   for (const s of sources.slice(1)) assert.ok(s.offset > 0 && s.duration > 0);
   sources[World.weapons.length - 15].onended(); // Free a voice after auditioning the full arsenal.
-  for (let i = 0; i < 100; i++) engine.battle('death', { type: 0, x: 0 }, { x: 0 });
+  const battle = { x: 0, level: World.stage(1), base: 1 };
+  for (let i = 0; i < 100; i++) engine.battle('death', { type: 0, x: 0 }, battle);
   assert.equal(sources.length, World.weapons.length + 2);
   engine.update(save, 'pause');
   assert.ok(sources.slice(World.weapons.length - 14).every((s) => s.stopped));
