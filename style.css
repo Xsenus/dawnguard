@@ -2980,7 +2980,7 @@ body.low #modal {
 #arena #hint {
   height: max-content;
 }
-@media (max-width: 740px) and (orientation: portrait) {
+@media (max-width: 740px) and (orientation: portrait), (max-width: 740px) and (min-height: 551px) {
   #arena:has(#dawn:not([hidden])) #dawn {
     inset-inline-start: 22px;
     inset-inline-end: auto;
@@ -3778,7 +3778,9 @@ body.low #modal {
     width: 102px;
   }
 }
-@media (max-width: 740px) and (orientation: portrait) {
+/* Give each side a dedicated column on nearly square, tall windows.
+   Short landscape windows instead use the compact bottom row. */
+@media (max-width: 740px) and (orientation: portrait), (max-width: 740px) and (min-height: 551px) {
   #arena #battleInfo {
     left: 115px;
     right: 51px;
@@ -3804,6 +3806,7 @@ body.low #modal {
   #arena #streak,
   #arena #maneuver {
     top: calc(var(--hud-top) + 78px);
+    bottom: auto;
   }
   #arena:has(#hint:not(:empty)) :is(#streak, #maneuver),
   #arena.duel #streak {
@@ -3851,7 +3854,7 @@ body.low #modal {
     font-size: 11px;
   }
 }
-@media (max-height: 550px) and (min-aspect-ratio: 6/5) {
+@media (max-height: 550px) and (orientation: landscape) {
   #arena:not(.duel) #hint,
   #arena.duel #hint {
     top: auto;
@@ -3906,6 +3909,11 @@ body.low #modal {
   }
   #arena #maneuver {
     right: var(--hud-edge);
+  }
+}
+@media (max-height: 550px) and (max-width: 460px) and (orientation: landscape) {
+  #arena.gate-message:not(.duel) #loot {
+    top: calc(var(--hud-top) + 77px);
   }
 }
 
@@ -4036,7 +4044,7 @@ body.low #modal {
 #arena.large-buttons :is(#air, #tide) {
   min-width: 74px;
 }
-@media (max-width: 740px) and (orientation: portrait) {
+@media (max-width: 740px) and (orientation: portrait), (max-width: 740px) and (min-height: 551px) {
   #arena.large-buttons.duel:has(#dawn:not([hidden])) #hint {
     bottom: max(30%, var(--hud-bottom) + 197px);
   }
@@ -4052,7 +4060,7 @@ body.low #modal {
     bottom: calc(var(--hud-bottom) + 200px);
   }
 }
-@media (max-height: 550px) and (min-aspect-ratio: 6/5) {
+@media (max-height: 550px) and (orientation: landscape) {
   #arena.large-buttons #cast {
     min-width: 60px;
   }
@@ -4176,6 +4184,7 @@ body.low #modal {
 /* With both browser bars visible, a landscape phone can have less than
    250px above its home indicator. Keep the whole pause menu tappable. */
 @media (max-height: 300px) and (min-width: 460px),
+       (max-height: 520px) and (max-width: 459px),
        (max-height: 520px) and (orientation: portrait) {
   #paper[data-screen='pause'] .column {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4527,5 +4536,16 @@ body.low #modal {
 @media (max-width: 610px) {
   #paper .offers {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-height: 470px) and (orientation: portrait) {
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) #loot {
+    width: calc(100% - 188px);
+    min-width: 0;
+    padding-inline: 5px;
+  }
+  #arena:has(:is(#air, #tide):not([hidden])) :is(#streak, #maneuver) {
+    top: calc(var(--hud-top) + 106px);
   }
 }

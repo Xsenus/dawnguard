@@ -649,6 +649,26 @@ async function audit(browser, origin, width, height, errors) {
     await tick(32);
     assert.equal(await page.textContent('#titleLevel'), 'Уровень ' + World.limit);
     await capture('late-battle');
+    // A floating window or a foldable can be landscape without reaching a
+    // 6:5 aspect ratio. Keep Wall reachable while Tide is in front of it.
+    if (label === '320x480') {
+      const field = page.locator('#arena');
+      const original = await field.getAttribute('class');
+      for (const [width, height] of [[320, 416], [414, 375], [640, 580], [678, 560]]) {
+        await page.setViewportSize({ width, height });
+        for (const left of [false, true]) {
+          await field.evaluate((el, left) => {
+            el.classList.toggle('left-hand', left);
+            el.classList.toggle('large-buttons', left);
+          }, left);
+          assert.deepEqual(await page.evaluate(layout, insets), [], 'Foldable ' + width + '×' + height);
+          await inView('#wall');
+          await inView('#tide');
+        }
+      }
+      await field.evaluate((el, cls) => { el.className = cls || ''; }, original);
+      await page.setViewportSize({ width, height });
+    }
     await tick(55);
     await capture('late-squad');
     await view('pause', 'late-pause');
