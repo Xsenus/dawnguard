@@ -147,8 +147,7 @@ const Paint = (() => {
     }
     c.drawImage(shadow, x - w, y - h, w * 2, h * 2);
   }
-  let corpses = [],
-    cast = null,
+  let cast = null,
     fireTime = -10,
     lean = 0,
     fallTime = 0,
@@ -2373,7 +2372,8 @@ const Paint = (() => {
         light(x, sy - s * 0.86, s * (0.27 + tier * 0.049), World.weapons[firedWeapon][5], recoil * 0.52);
     }
     if (b.hp <= 0) {
-      light(x, sy - s * 0.47, s * 1.4, '#ff2209', 0.44);
+      if (reduced.matches) light(x, sy - s * 0.47, s * 1.4, '#ff2209', 0.44);
+      else if (fallTime < 1) breakSeal(0, tier, '#ff472a', x, sy - s * 0.5, s * 1.48, fallTime);
     }
     if (b.eagle) {
       const birds = Math.min(4, b.eagle);
@@ -4416,49 +4416,7 @@ const Paint = (() => {
       firedWeapon = b.weapon;
       volleyPower = 1 - 1 / Math.max(1, b.shotBoost || 1);
     }
-    if (event === 'lost') {
-      burst(b.x, 0.81, '#ff9944', 32);
-      ring(b.x, 0.82, '#e56b40', 2);
-    }
-    if (event === 'death') {
-      const march = v.boss ? bossMarch : marches[v.type];
-      const duration = v.boss ? bossMarch.fall : World.fallDurations[v.type];
-      const frozen = v.freeze > 0;
-      const tint = frozen ? '#9be6ff' : v.dot > 0 ? '#ff7b32' : march.tint;
-      if (!reduced.matches) {
-        if (!v.boss) burst(v.x, v.y - 0.018, tint, 4);
-        // Preserve the leader during a simultaneous wipe of the remaining army.
-        if (corpses.length >= (economy ? 8 : maxCorpses)) corpses.splice(corpses[0].big ? 1 : 0, 1);
-        corpses.push({
-          x: v.x,
-          y: v.y,
-          id: v.id,
-          big: v.boss,
-          effect: v.boss ? 0 : frozen ? 1 : v.dot > 0 ? 2 : 0,
-          age: 0,
-          life: duration,
-          rank: b.previewTier ?? World.effectTier(b.level.n, b.base),
-          crown: b.level.tier,
-          tint: v.boss ? World.weapons[b.weapon][5] : tint,
-          // A frozen target settles in place, light troops tumble and a
-          // troll falls under its own weight instead of flying sideways.
-          inertia: frozen ? 0 : 0.32 / duration,
-          sheet: v.boss ? bossSheet(b.level) : 'horde',
-          tile: v.boss
-            ? b.level.bossSprite
-            : v.type
-              ? v.type + 3
-              : frozen ? 0 : Math.floor((b.time * 10 + v.id * 7) * 0.68) % 4,
-          scale: v.boss
-            ? 2.55 + 0.45 * b.level.tier
-            : v.type === 8 || v.type === 5
-              ? 1.24
-              : v.type === 4
-                ? 0.75
-                : 0.96,
-        });
-      }
-    }
+    if (event === 'death') return recordFall(v, b);
     if (event === 'hurt') {
       shakes = 0.22;
       flash = 0.39;
@@ -4490,10 +4448,6 @@ const Paint = (() => {
       mark.age = 0;
     }
     if (event === 'boss' || event === 'fall') shakes = 0.45;
-    if (event === 'fall' && !reduced.matches) {
-      burst(v.x, v.y, '#ffcf6a', 24);
-      ring(v.x, v.y, '#fff2a3', 2.4 + b.level.tier * 0.44);
-    }
     if (event === 'pearl') {
       const col = v === 2 ? '#ffeb89' : '#6ffaff';
       ring(b.x, 0.79, col, v === 2 ? 3 : 1.55);
@@ -4530,44 +4484,155 @@ const Paint = (() => {
       particles.splice(0, excess);
     }
   }
-  // The defeat sequence fits the existing 0.87 s results delay. Broken
-  // crown points rise, turn and fall away from the collapsing silhouette.
-  function brokenCrown(p, x, y, size, age) {
-    const t = Math.max(0, (age - 0.1) / 0.9);
-    const pulse = Math.sin(Math.PI * t);
-    const radius = size * (0.13 + t * (1.3 - t * 0.6));
-    const pieces = (economy ? 5 : 8) + p.rank + p.crown;
+  // Shattered diadem for a defeated leader, split shield for the squad.
+  // Keep the 0.8/0.6 s motion inside the existing results delays. Each
+  // half is cached separately so its spin stays smooth at any frame rate.
+  const brokenSeals = [];
+  function regalia(crown, rank, side) {
+    const id = (crown * 4 + rank) * 2 + (side > 0 ? 1 : 0);
+    if (brokenSeals[id]) return brokenSeals[id];
+    const art = brokenSeals[id] = document.createElement('canvas');
+    art.width = art.height = 144;
+    const q = art.getContext('2d');
+    q.translate(72, 72);
+    q.lineJoin = 'round';
+    const metal = q.createLinearGradient(0, -48, 0, 40);
+    metal.addColorStop(0, '#fffddd');
+    metal.addColorStop(0.5, crown ? '#ffba36' : '#f47a54');
+    metal.addColorStop(0.61, '#7b3624');
+    metal.addColorStop(1, '#fff9bd');
+    const ink = ['#fa5143', '#5be8fc', '#e071ff', '#ff4a46'][crown];
+    q.drawImage(haloTexture(ink), -72, -72, 144, 144);
+    q.scale(side, 1);
+    // Opposing fracture edges meet at the beginning of the fall.
+    const crack = side > 0 ? 'L-28 9L-18 1L-30 -6L-20 -17' : 'L-22 9L-32 1L-20 -6L-30 -17';
+    if (crown) {
+      inlay(q, 'M-25 -37L-6 -13L5 -32L12 -7L42 -34L27 25L-25 25' + crack + 'Z', metal, '#371925', 6);
+      inlay(q, 'M-18 9L25 6L23 18L-21 19Z', '#572127', '#ffde78');
+      inlay(q, 'M-2 -18L9 -2L-2 12L-11 -1Z', ink, '#fffac6');
+      for (let j = 0; j < crown; j++) {
+        q.save();
+        q.translate(-21 + j * 24, j === 0 ? -40 : j === 1 ? -35 : -27);
+        inlay(q, 'M0 -9L6 0L0 8L-6 0Z', ink, '#fff9af');
+        q.restore();
+      }
+    } else {
+      inlay(q, 'M-25 -46L32 -24Q31 26 -25 52' + crack + 'Z', metal, '#3f101a', 6);
+      inlay(q, 'M-15 -28L21 -16Q17 10 -15 32L-8 7L-17 -2Z', '#551828', '#fffab7');
+      inlay(q, 'M-5 -19L12 -10L0 4Z', '#fb5535');
+    }
+    for (let i = 0; i <= rank; i++) {
+      q.save();
+      q.translate(-16 + i * 12, crown ? 34 : -47 + i * 5);
+      inlay(q, 'M0 -6L4 0L0 6L-4 0Z', '#fff8c6', '#b95a22', 2);
+      q.restore();
+    }
+    return art;
+  }
+  function breakSeal(crown, rank, tint, x, y, size, t) {
+    const pulse = accentAt(t, crown || 2);
+    const reach = 1 - (1 - t) ** 3;
+    const span = size * (0.32 + rank * 0.025 + pulse * 0.046);
+    const dx = span * 0.34 + reach * size * (crown ? 0.67 : 0.49);
+    const dy = size * t * (1.92 * t - (crown ? 1.21 : 0.84));
     c.save();
-    c.globalCompositeOperation = 'lighter';
-    c.globalAlpha = pulse;
-    light(x, y, size * 0.73, p.tint, 0.62);
-    c.lineWidth = Math.max(1, size * 0.026 * (1 - t));
-    oval(x, y, radius, radius * 0.81, '#ffdc85', true);
-    for (let i = 0; i < pieces; i++) {
-      const angle = (i * Math.PI * 2) / pieces + p.tile * 0.31;
-      const d = radius * (i % 2 ? 0.85 : 1.16);
-      const px = x + d * Math.cos(angle);
-      const py = y + d * Math.sin(angle) * 0.76 + size * (t * t * 0.6 - t * 0.45);
-      const length = size * (0.1 + (i % 3) * 0.025) * (1 - t * 0.5);
+    c.globalAlpha = Math.min(1, (1 - t) * 2.8);
+    const ring = size * (0.17 + reach * 0.73 + pulse * 0.07);
+    light(x, y, ring, tint, 0.43 + 0.35 * pulse);
+    c.lineWidth = Math.max(1, size * (0.013 + 0.015 * pulse));
+    oval(x, y, ring, ring * (crown ? 0.69 : 0.39), crown ? '#ffdf91' : '#ff6743', true);
+    for (let side = -1; side <= 1; side += 2) {
       c.save();
-      c.translate(px, py);
-      c.rotate(angle + t * (i % 2 ? 2 : -3));
-      c.fillStyle = i % 2 ? '#ffb537' : p.tint;
-      c.beginPath();
-      c.moveTo(-length, 0);
-      c.lineTo(0, -length * 0.39);
-      c.lineTo(length, 0);
-      c.lineTo(-length * 0.23, length * 0.32);
-      c.fill();
-      c.fillStyle = '#fff6cf';
-      c.beginPath();
-      c.moveTo(-length, 0);
-      c.lineTo(0, -length * 0.39);
-      c.lineTo(length, 0);
-      c.fill();
+      c.translate(x + side * dx, y + dy);
+      c.rotate(side * t * (crown ? 2.9 : 1.62));
+      c.drawImage(regalia(crown, rank, side), -span, -span, 2 * span, 2 * span);
       c.restore();
     }
     c.restore();
+  }
+  // Preserve the leader during a simultaneous wipe. Each slot contains
+  // numbers and short asset keys only, never a reference to a combat unit.
+  const fallen = Array.from({ length: maxCorpses }, () => ({}));
+  let fallenCount = 0, replaceAt = 0;
+  function recordFall(u, b) {
+    if (reduced.matches) return;
+    const limit = economy ? 8 : maxCorpses;
+    let p;
+    if (fallenCount < limit) {
+      p = fallen[fallenCount++];
+    } else {
+      if (replaceAt >= limit) replaceAt = 0;
+      if (fallen[replaceAt].big) replaceAt = (replaceAt + 1) % limit;
+      p = fallen[replaceAt++];
+    }
+    const big = !!u.boss, frozen = u.freeze > 0;
+    p.x = u.x;
+    p.y = u.y;
+    p.id = u.id;
+    p.type = u.type;
+    p.big = big;
+    p.effect = big ? 0 : frozen ? 1 : u.dot > 0 ? 2 : 0;
+    p.age = 0;
+    p.life = big ? bossMarch.fall : World.fallDurations[u.type];
+    p.rank = b.previewTier ?? World.effectTier(b.level.n, b.base);
+    p.crown = b.level.tier;
+    p.tint = big ? World.weapons[b.weapon][5] : null;
+    p.inertia = frozen ? 0 : 0.32 / p.life;
+    p.sheet = big ? bossSheet(b.level) : 'horde';
+    p.tile = big ? b.level.bossSprite : u.type ? u.type + 3
+      : frozen ? 0 : Math.floor((b.time * 10 + u.id * 7) * 0.68) % 4;
+    p.scale = big ? 2.55 + 0.45 * p.crown : u.type === 8 || u.type === 5 ? 1.24 : u.type === 4 ? 0.75 : 0.96;
+  }
+  // Equipment takes a separate arc as the silhouette falls. These are
+  // decorative fragments, never pick-ups or incoming projectiles.
+  const relicShapes = [
+    'M-16 20L9 -21L13 -18L-12 23Z M-7 -26Q4 -14 22 -13L26 0Q0 3 -12 -15Z', // axe
+    'M-23 -17L0 -25L-5 -2L5 0L-9 22Q-23 13 -23 -17Z M7 -23L23 -17Q21 8 0 23L13 -4L3 -7Z',
+    'M-20 18Q9 23 23 -21Q5 13 -20 11Z M-20 18L-6 -5 M23 -21L5 -12', // snapped bow
+    'M0 -27L15 -6L1 3L-16 -5Z M-16 1L0 10L16 0L0 25Z', // staff crystal
+    'M-20 -19Q-20 10 2 22Q-7 0 -3 -12Z M6 -12L22 -18Q22 1 11 11Z',
+    'M-21 -18L20 -21L23 0L-21 4Z M-3 6L5 5L8 22L-2 23Z', // hammer
+    'M-21 -21L12 -2L16 9L5 6Z M-21 18L-3 -3L4 2L-5 11Z M7 -8L21 -19L14 -4Z',
+    'M-22 8L-11 -9L-4 0L8 -13L11 -5L22 -8Q23 19 0 20Q-14 20 -22 8Z M-4 -14L-9 -24L3 -20L2 -12Z',
+    'M-23 -5L-9 -17L0 -3L-8 13Z M2 3L10 -26L23 -7L12 16Z M-9 19L-2 9L6 22Z',
+  ];
+  const relicArt = [];
+  function looseGear(type, rank) {
+    const id = type * 4 + rank;
+    if (relicArt[id]) return relicArt[id];
+    const art = relicArt[id] = document.createElement('canvas');
+    art.width = art.height = 96;
+    const q = art.getContext('2d');
+    const ink = marches[type].tint;
+    q.drawImage(haloTexture(ink), 0, 0, 96, 96);
+    q.translate(48, 48);
+    const metal = q.createLinearGradient(-14, -19, 9, 20);
+    metal.addColorStop(0, '#fffde6');
+    metal.addColorStop(0.44, ink);
+    metal.addColorStop(0.5, '#533229');
+    metal.addColorStop(0.81, ink);
+    metal.addColorStop(1, '#fff3cb');
+    q.lineJoin = q.lineCap = 'round';
+    inlay(q, relicShapes[type], metal, '#251426', 5);
+    for (let j = 0; j < rank + 1; j++) {
+      inlay(q, 'M29 0L34 -4L44 0L34 4Z', '#fff8ce', ink, 2);
+      q.rotate(1.63);
+    }
+    return art;
+  }
+  // Contact on the bridge, a rising arc and a shorter ground bounce.
+  // Heavy shields spin less than axes and arrowheads.
+  const tumble = [4.1, 1.5, 3.9, 2.1, 4.7, 2.4, 5.3, 3.3, 1.3];
+  function disarm(p, t, size, side) {
+    const pulse = accentAt(t, World.breachBeats[p.type]);
+    const arc = t < 0.72 ? 4 * t * (0.72 - t) : 2.4 * (t - 0.72) * (1 - t);
+    const x = side * size * (0.06 + t * (0.63 + 0.34 * p.inertia));
+    const y = size * (-0.53 + 0.66 * t - arc * (0.61 + p.inertia * 0.44));
+    const r = size * (0.32 + p.rank * 0.027 + pulse * 0.06) * (1 - t * 0.26);
+    c.globalAlpha = Math.min(1, (1 - t) * 2.4);
+    c.translate(x, y);
+    c.rotate(side * (0.4 - t * tumble[p.type]));
+    c.drawImage(looseGear(p.type, p.rank), -r, -r, 2 * r, 2 * r);
   }
   // Shards fall under gravity, embers drift upward. Keep each burst to a
   // single draw and limit the atlas to two elements × four ranks × six poses.
@@ -4600,18 +4665,21 @@ const Paint = (() => {
         q.restore();
       }
     }
-    const r = size * (0.74 + 0.36 * age + 0.055 * p.rank);
+    const pulse = accentAt(age, ice ? 3 : 2);
+    const r = size * (0.74 + 0.36 * age + 0.055 * p.rank + 0.08 * pulse);
     c.globalAlpha = Math.min(1, (1 - age) * 2);
     c.drawImage(art, -r, -r - size * 0.48, 2 * r, 2 * r);
   }
   function aftermath(dt) {
-    if (!corpses.length) return;
-    if (reduced.matches) corpses.length = 0;
+    if (!fallenCount) return;
+    if (reduced.matches) fallenCount = 0;
     let write = 0;
-    for (const p of corpses) {
+    for (let i = 0; i < fallenCount; i++) {
+      const p = fallen[i];
       const age = (p.age += dt) / p.life;
       if (age >= 1) continue;
-      corpses[write++] = p;
+      fallen[i] = fallen[write];
+      fallen[write++] = p;
       const size = unit * scale(p.y) * p.scale,
         side = p.id % 2 === 0 ? -1 : 1;
       const x = screenX(p.x, p.y) + size * age * side * 0.21 * p.inertia;
@@ -4628,13 +4696,17 @@ const Paint = (() => {
         c.restore();
         fracture(p, age, size);
       } else {
+        c.save();
         c.rotate(side * age * age * (p.big ? 0.88 : 1.55 * p.inertia));
         tile(p.sheet, p.tile, 0, 0, size * (1 - age * 0.2));
+        c.restore();
+        if (!p.big) disarm(p, age, size, -side);
       }
       c.restore();
-      if (p.big) brokenCrown(p, x, y - size * 0.47, size, age);
+      if (p.big) breakSeal(p.crown, p.rank, p.tint, x, y - size * 0.47, size, age);
     }
-    corpses.length = write;
+    fallenCount = write;
+    if (write < maxCorpses) replaceAt = 0;
   }
   function drawEclipseSpell(cast, sx, sy, t) {
     const f = Math.min(1, t),
@@ -10353,7 +10425,7 @@ const Paint = (() => {
   }
   function clear() {
     for (const p of particles) recycle(p);
-    particles.length = corpses.length = 0;
+    particles.length = fallenCount = replaceAt = 0;
     arcs = 0;
     activeArcs.clear();
     activeHits = 0;
