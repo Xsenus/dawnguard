@@ -6,7 +6,12 @@ const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-const previous = execFileSync('git', ['show', '729673a:src/paint.js']);
+// The previous build is pixel-compatible across all eight dense volleys.
+// Use the pre-artwork baseline to measure the whole release series instead.
+const beforeArtwork = process.argv.includes('--before-artwork');
+const revision = beforeArtwork ? '8996159' : '729673a';
+const baseline = beforeArtwork ? '1.32.5' : '1.32.6';
+const previous = execFileSync('git', ['show', revision + ':src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -18,7 +23,7 @@ const server = createServer({ file: ':memory:', origin: '' });
   const reports = {};
   const menu = [];
   const errors = [];
-  console.log('Mobile Canvas 390 × 844, DPR 2, 1.32.6 (729673a) and current');
+  console.log('Mobile Canvas 390 × 844, DPR 2, ' + baseline + ' (' + revision + ') and current');
   for (const i of [0, 1, 1, 0, 0, 1]) {
     const p = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -51,7 +56,7 @@ const server = createServer({ file: ':memory:', origin: '' });
       }
       return counts;
     });
-    const report = await p.evaluate(async () => {
+    const report = await p.evaluate(async (beforeArtwork) => {
       let seed = 4421;
       Math.random = () => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
       document.querySelector('#home').hidden = true;
@@ -191,7 +196,7 @@ const server = createServer({ file: ':memory:', origin: '' });
         // Compare both versions in the same browser at the same tick, above
         // the squad, after all timed samples have been taken.
         let digest = 0;
-        if (kind in packed) {
+        if (kind in packed && (!beforeArtwork || kind === 'mortar' || kind === 'cannon')) {
           const image = ctx.getImageData(0, 340, ctx.canvas.width, 860);
           for (const word of new Uint32Array(image.data.buffer))
             digest = Math.imul(digest ^ word, 16777619);
@@ -199,7 +204,7 @@ const server = createServer({ file: ':memory:', origin: '' });
         out[kind] = { draws, ops, samples, digest };
       }
       return out;
-    });
+    }, beforeArtwork);
     for (const [k, v] of Object.entries(report)) {
       const r = (reports[k] ??= { samples: [[], []], draws: [0, 0], ops: [0, 0] });
       if (r.digest != null) assert.equal(v.digest, r.digest, 'Changed device pixels for ' + k);
@@ -234,7 +239,7 @@ const server = createServer({ file: ':memory:', origin: '' });
   assert.ok(reports.warnings.ops[1] <= reports.warnings.ops[0], 'Batch synchronized lanes and captions');
   assert.ok(reports.loot.draws[1] === reports.idle.draws[1] + 6, 'One sprite per pickup');
   assert.equal(reports.wounded.ops[1] - reports.idle.ops[1], 88, 'Two pixel-aligned fills per injured foe');
-  assert.equal(reports.wounded.ops[0] - reports.idle.ops[0], 88, 'Two fills per foe in 1.32.6');
+  assert.equal(reports.wounded.ops[0] - reports.idle.ops[0], 88, 'Two fills per foe in ' + baseline);
   for (const name of ['mortar', 'cannon', 'flame', 'thorn', 'glacier', 'wing', 'prism', 'foxfire']) {
     const [before, now] = reports[name].ops;
     assert.ok(now <= before, 'Retain the per-volley budget for ' + name);
