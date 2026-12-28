@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="application-version" content="1.32.6">
+  <meta name="application-version" content="1.32.7">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#071619">
   <meta name="description" content="Стражи Рассвета — фэнтезийная игра о защите ста двадцати шести земель. Выбирайте ворота, призывайте союзников и пройдите 12 600 битв.">
@@ -2992,7 +2992,7 @@ body.low #modal {
 #arena #hint {
   height: max-content;
 }
-@media (max-width: 740px) and (orientation: portrait) {
+@media (max-width: 740px) and (orientation: portrait), (max-width: 740px) and (min-height: 551px) {
   #arena:has(#dawn:not([hidden])) #dawn {
     inset-inline-start: 22px;
     inset-inline-end: auto;
@@ -3790,7 +3790,9 @@ body.low #modal {
     width: 102px;
   }
 }
-@media (max-width: 740px) and (orientation: portrait) {
+/* Give each side a dedicated column on nearly square, tall windows.
+   Short landscape windows instead use the compact bottom row. */
+@media (max-width: 740px) and (orientation: portrait), (max-width: 740px) and (min-height: 551px) {
   #arena #battleInfo {
     left: 115px;
     right: 51px;
@@ -3816,6 +3818,7 @@ body.low #modal {
   #arena #streak,
   #arena #maneuver {
     top: calc(var(--hud-top) + 78px);
+    bottom: auto;
   }
   #arena:has(#hint:not(:empty)) :is(#streak, #maneuver),
   #arena.duel #streak {
@@ -3863,7 +3866,7 @@ body.low #modal {
     font-size: 11px;
   }
 }
-@media (max-height: 550px) and (min-aspect-ratio: 6/5) {
+@media (max-height: 550px) and (orientation: landscape) {
   #arena:not(.duel) #hint,
   #arena.duel #hint {
     top: auto;
@@ -3918,6 +3921,11 @@ body.low #modal {
   }
   #arena #maneuver {
     right: var(--hud-edge);
+  }
+}
+@media (max-height: 550px) and (max-width: 460px) and (orientation: landscape) {
+  #arena.gate-message:not(.duel) #loot {
+    top: calc(var(--hud-top) + 77px);
   }
 }
 
@@ -4048,7 +4056,7 @@ body.low #modal {
 #arena.large-buttons :is(#air, #tide) {
   min-width: 74px;
 }
-@media (max-width: 740px) and (orientation: portrait) {
+@media (max-width: 740px) and (orientation: portrait), (max-width: 740px) and (min-height: 551px) {
   #arena.large-buttons.duel:has(#dawn:not([hidden])) #hint {
     bottom: max(30%, var(--hud-bottom) + 197px);
   }
@@ -4064,7 +4072,7 @@ body.low #modal {
     bottom: calc(var(--hud-bottom) + 200px);
   }
 }
-@media (max-height: 550px) and (min-aspect-ratio: 6/5) {
+@media (max-height: 550px) and (orientation: landscape) {
   #arena.large-buttons #cast {
     min-width: 60px;
   }
@@ -4188,6 +4196,7 @@ body.low #modal {
 /* With both browser bars visible, a landscape phone can have less than
    250px above its home indicator. Keep the whole pause menu tappable. */
 @media (max-height: 300px) and (min-width: 460px),
+       (max-height: 520px) and (max-width: 459px),
        (max-height: 520px) and (orientation: portrait) {
   #paper[data-screen='pause'] .column {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4539,6 +4548,17 @@ body.low #modal {
 @media (max-width: 610px) {
   #paper .offers {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-height: 470px) and (orientation: portrait) {
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) #loot {
+    width: calc(100% - 188px);
+    min-width: 0;
+    padding-inline: 5px;
+  }
+  #arena:has(:is(#air, #tide):not([hidden])) :is(#streak, #maneuver) {
+    top: calc(var(--hud-top) + 106px);
   }
 }
 </style>
@@ -17566,7 +17586,7 @@ const Paint = (() => {
     dwarf: { cell: 7, rate: 1.28 },
   };
   let glimmer;
-  function lootPose(kind, data, sheet, px, phase) {
+  function lootPose(kind, data, sheet, px, phase, tier) {
     const tint = prizes[kind][0];
     const icon =
       typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(px, px) : document.createElement('canvas');
@@ -17603,6 +17623,35 @@ const Paint = (() => {
     const a = phase * Math.PI * 2,
       sin = Math.sin(a),
       cos = Math.cos(a);
+    // Gemstones stay below the item so the player can still identify it
+    // while the eagle flaps or a potion pulses. Bake them into the same pose.
+    q.save();
+    q.lineJoin = 'round';
+    q.strokeStyle = '#091424';
+    q.lineWidth = 3;
+    for (let i = 0; i <= tier; i++) {
+      q.save();
+      q.rotate((i - tier / 2) * 0.335);
+      q.translate(0, 51);
+      q.beginPath();
+      q.moveTo(0, -9);
+      q.lineTo(7, 0);
+      q.lineTo(0, 11);
+      q.lineTo(-7, 0);
+      q.closePath();
+      q.stroke();
+      q.fillStyle = tint;
+      q.fill();
+      q.fillStyle = '#fffce1';
+      q.globalAlpha = 0.68 + 0.3 * Math.cos(a + i * 1.65);
+      q.beginPath();
+      q.moveTo(0, -9);
+      q.lineTo(7, 0);
+      q.lineTo(-7, 0);
+      q.fill();
+      q.restore();
+    }
+    q.restore();
     if (kind === 'heal') {
       // Pulse inside the fixed ring, then let a second wave travel outwards.
       q.lineWidth = 4;
@@ -17652,20 +17701,22 @@ const Paint = (() => {
     }
     return icon.transferToImageBitmap?.() || icon;
   }
-  function pickup(o, time) {
+  function pickup(o, time, tier) {
     const kind = o.kind, data = loot[kind];
     const sheet = kind === 'coin' ? images.relics : images.guard;
     // Keep only one scale per kind. Mini and full atlases never share poses.
     const px = economy ? 64 : unit * ratio <= 66 ? 80 : 112;
     const count = economy ? 8 : 12;
-    if (data.px !== px || data.sheetWidth !== sheet.width) {
+    if (data.px !== px || data.sheetWidth !== sheet.width || data.tier !== tier) {
+      if (data.poses) for (const pose of data.poses) pose?.close?.();
+      data.tier = tier;
       data.px = px;
       data.sheetWidth = sheet.width;
       data.poses = new Array(count);
     }
     const cycle = time ? time * data.rate + o.x * 0.3 : 0;
     const phase = Math.floor((cycle - Math.floor(cycle)) * count);
-    const frame = (data.poses[phase] ??= lootPose(kind, data, sheet, px, phase / count));
+    const frame = (data.poses[phase] ??= lootPose(kind, data, sheet, px, phase / count, tier));
     const s = unit * 0.61;
     c.drawImage(frame, screenX(o.x, o.y) - s, screenY(o.y) - s, s * 2, s * 2);
   }
@@ -18070,6 +18121,10 @@ const Paint = (() => {
       }
     }
     if (ink) c.stroke();
+    // In a uniform volley each stamp already has the desired pixel size.
+    // Avoid a scale and a five-argument draw for every head. Fall back to
+    // individual transforms for mixed volleys, zoomed sprites or camera shake.
+    if (n > 8 && ratio !== 1 && shakes <= 0 && pixelVolley(n, tier)) return;
     let tips = null;
     const width = 1 / (unit * 0.44);
     for (let i = 0; i < n; i++) {
@@ -18461,17 +18516,46 @@ const Paint = (() => {
   // Twenty-four headings for a dense formation. Single projectiles are
   // drawn at their exact angle with articulated wings and a breathing tail.
   const flockAngles = stampCache(72, 7 * 4 * 24 * 64);
+  function flightType(p) {
+    return p.kind === 'bounce' && p.origin === 'sky' ? flights.falcon : flights[p.kind];
+  }
+  function flightRadius(type, size, tier) {
+    return Math.max(12, size * (type < 3 ? 0.86 : 1.02)) * (1 + tier * 0.065);
+  }
+  function pixelVolley(n, tier) {
+    const first = trails[0].p, kind = first.kind;
+    const shell = kind === 'mortar' || kind === 'cannon';
+    const type = shell ? (kind === 'cannon' ? 1 : 0) : flightType(first);
+    if (type === undefined) return false;
+    const size = unit * 0.44;
+    const radius = Math.ceil(ratio * (shell
+      ? Math.max(10, size * (0.8 + tier * 0.045)) : flightRadius(type, size, tier)));
+    if (radius > 64) return false;
+    for (let i = 1; i < n; i++) {
+      const p = trails[i].p;
+      if (p.kind !== kind || (kind === 'bounce' && p.origin !== 'sky')) return false;
+    }
+    const cache = shell ? shellAngles : flockAngles;
+    const steps = shell ? 48 : 24;
+    const base = (type * 4 + tier) * steps;
+    c.resetTransform();
+    for (let i = 0; i < n; i++) {
+      const v = trails[i];
+      const image = orientedTip(cache, base, steps, Math.atan2(v.dy, v.dx), radius, type, tier);
+      c.drawImage(image, Math.round(v.x * ratio) - radius, Math.round(v.y * ratio) - radius);
+      v.p = null;
+    }
+    c.setTransform(ratio, 0, 0, ratio, 0, 0);
+    return true;
+  }
   function flight(type, time, x, y, dx, dy, dense, tier, size) {
     const turn = Math.atan2(dy, dx);
     const t = !dense && !reduced.matches && !economy ? time * (type === 4 ? 21 : 18) : 0;
     const pose = type < 3 ? 0 : Math.abs(2 - (((t + 2) | 0) & 3));
-    const r = Math.max(12, size * (type < 3 ? 0.86 : 1.02)) * (1 + tier * 0.065);
+    const r = flightRadius(type, size, tier);
+    if (dense && r * ratio <= 64)
+      return rotatedTip(flockAngles, type, tier, 24, turn, r, x, y);
     const art = flightTip(type, tier, pose);
-    if (dense && r * ratio <= 64) {
-      const step = ((Math.round(turn * 12 / Math.PI) % 24) + 24) % 24;
-      const frame = (type * 4 + tier) * 24 + step;
-      return rotatedTip(flockAngles, art, frame, step * Math.PI / 12, r, x, y);
-    }
     c.save();
     c.translate(x, y);
     c.rotate(turn);
@@ -18479,26 +18563,30 @@ const Paint = (() => {
     c.drawImage(art, -r, -r * glint, 2 * r, 2 * r * glint);
     c.restore();
   }
-  function denseShell(p, tier, turn, r, x, y) {
-    const step = ((Math.round(turn * 24 / Math.PI) % 48) + 48) % 48;
-    const frame = ((p.kind === 'cannon' ? 4 : 0) + tier) * 48 + step;
-    rotatedTip(shellAngles, shellTip(p.kind, tier), frame, step * Math.PI / 24, r, x, y);
-  }
-  function rotatedTip(cache, sprite, frame, turn, r, x, y) {
-    const radius = Math.ceil(r * ratio);
+  function orientedTip(cache, base, steps, turn, radius, type, tier) {
+    const step = Math.round(turn * (steps / 2) / Math.PI);
+    const frame = base + (step < 0 ? step + steps : step);
     const key = frame * 64 + radius - 1;
-    const side = 2 * radius;
     let image = cache.data[key];
     if (!image) {
+      const sprite = cache === shellAngles
+        ? shellTip(type ? 'cannon' : 'mortar', tier) : flightTip(type, tier, 0);
+      const side = 2 * radius;
       const art = typeof OffscreenCanvas === 'function'
         ? new OffscreenCanvas(side, side) : document.createElement('canvas');
       art.width = art.height = side;
       const q = art.getContext('2d');
       q.translate(radius, radius);
-      q.rotate(turn);
+      q.rotate((frame - base) * Math.PI / (steps / 2));
       q.drawImage(sprite, -radius, -radius, side, side);
       image = cache.store(key, art.transferToImageBitmap?.() || art);
     }
+    return image;
+  }
+  function rotatedTip(cache, type, tier, steps, turn, r, x, y) {
+    const radius = Math.ceil(r * ratio);
+    const side = 2 * radius;
+    const image = orientedTip(cache, (type * 4 + tier) * steps, steps, turn, radius, type, tier);
     const tx = Math.round(x * ratio) - radius, ty = Math.round(y * ratio) - radius;
     if (ratio === 1) c.drawImage(image, tx, ty);
     else c.drawImage(image, tx / ratio, ty / ratio, side / ratio, side / ratio);
@@ -18521,7 +18609,8 @@ const Paint = (() => {
     } else if (p.kind === 'mortar' || p.kind === 'cannon') {
       const r = Math.max(10, size * (0.8 + tier * 0.045));
       const turn = Math.atan2(dy, dx);
-      if (dense && r * ratio <= 64) return denseShell(p, tier, turn, r, x, y);
+      if (dense && r * ratio <= 64)
+        return rotatedTip(shellAngles, p.kind === 'cannon' ? 1 : 0, tier, 48, turn, r, x, y);
       c.save();
       c.translate(x, y);
       c.rotate(turn);
@@ -25038,7 +25127,7 @@ const Paint = (() => {
     // targets on a presentation clock without mutating pooled shots or saves.
     if (b.shots.length && (!still || !afterMatch)) volley(b, tier, still, aftermathTime);
     if (activeHits && !b.boss) drawContacts(dt, still);
-    for (const o of b.drops) pickup(o, still ? 0 : b.time);
+    for (const o of b.drops) pickup(o, still ? 0 : b.time, tier);
     // Keep the boss in front of the spell lane and converging projectiles.
     // Keep the labels of an active choice readable throughout the cast.
     // Sample one cast age for the spell and the hero pose, irrespective of
@@ -26380,14 +26469,44 @@ const Sound = (() => {
     add: 'pick',
     mul: 'pick',
   };
+  // Source, level, speed, pitch bend, duration, accents. The sand field can
+  // collect an entire row on one tick. Keep one voice per reward family,
+  // so a recruit never masks healing and the gate remains independent.
+  const loot = {
+    coin: ['coin', 0.32, 1, 89, 0.52, 2],
+    heal: ['halo', 0.21, 1.14, 312, 0.41, 1],
+    mage: ['ice', 0.2, 1.29, 176, 0.33, 2],
+    eagle: ['eagle', 0.11, 1.37, 238, 0.38, 1],
+    guard: ['forge', 0.2, 1.09, -193, 0.32, 1],
+    dwarf: ['pierce', 0.2, 1.23, -116, 0.35, 3],
+  };
+  function collectLoot(kind, x, b) {
+    const [key, gain, rate, bend, length, beats] = loot[kind];
+    const rank = tier(b);
+    const lane = kind === 'coin' ? 'coin' : kind === 'heal' ? 'potion' : 'drop';
+    play(
+      key,
+      gain,
+      x,
+      kind === 'coin' ? 0.28 : 0.36,
+      lane,
+      rate * weight(b, rank),
+      'fx',
+      false,
+      length + rank * 0.024,
+      0,
+      bend * (1 + rank * 0.16),
+      b.x,
+      0.26,
+      beats,
+    );
+  }
   function pickup(v, b) {
-    // Loot also calls Combat.collect. Keep it quieter and independent, so a
-    // dropped potion cannot consume the next gate's feedback.
-    const drop = Number.isFinite(v.x);
-    const pair = !drop && b.gate?.paired && b.atUnion() && b.gate.options.includes(v);
+    if (Number.isFinite(v.x) && loot[v.kind]) return collectLoot(v.kind, v.x, b);
+    const pair = b.gate?.paired && b.atUnion() && b.gate.options.includes(v);
     const right = pair && b.gate.options[1] === v;
-    const lane = drop ? 'drop' : right ? 'pairRight' : 'gate';
-    const pan = drop ? v.x : pair ? (right ? 0.6 : -0.6) : b.x;
+    const lane = right ? 'pairRight' : 'gate';
+    const pan = pair ? (right ? 0.6 : -0.6) : b.x;
     const weapon = v.kind === 'weapon' && World.weapons[v.v]?.[6];
     const hundred = v.kind === 'mul' && v.v === 100;
     const key = weapon || (hundred ? 'arrows' : gates[v.kind]);
@@ -26402,14 +26521,14 @@ const Sound = (() => {
     const gain = weapon ? clips[weapon][3] * 1.5 : key === 'eagle' ? 0.18 : 0.34;
     play(
       key,
-      gain * (drop ? 0.62 : pair ? 0.78 : 1),
+      gain * (pair ? 0.78 : 1),
       pan,
-      drop ? 0.36 : 0.14,
+      0.14,
       lane,
-      drop ? 1.31 : rate,
+      rate,
       'fx',
-      !drop,
-      drop ? 0.37 : hundred ? 1.58 : 0.76,
+      true,
+      hundred ? 1.58 : 0.76,
       right ? 0.095 : 0,
       v.kind === 'drain' ? -180 : weapon ? contacts[World.material(key)][3] : hundred ? 240 : 74,
     );
@@ -27277,7 +27396,7 @@ const Sound = (() => {
         break;
       }
       case 'coin':
-        play('coin', 0.34, v.x, 0.28, 'coin', 1, 'fx', false, 0.65);
+        collectLoot('coin', v.x, b);
         break;
       case 'gate':
         pickup(v, b);
