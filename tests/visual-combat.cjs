@@ -208,21 +208,25 @@ async function main() {
         let moving = 0;
         for (let type = 0; type < World.troops.length; type++) {
           const crop = () => pixels(50, 643, 90, 110);
-          Paint.clear();
-          Paint.paint(b, 0);
-          const blank = crop();
-          Paint.fx('breach', { x: -0.53, y: 0.801, type }, b, false);
-          Paint.paint(b, 0.025);
-          const key = crop();
-          frames.add(key);
-          if (key === blank) throw Error('Missing breach ' + type);
-          Paint.paint(b, 0);
-          if (key !== crop()) throw Error('Paused breach changed ' + type);
-          Paint.paint(b, 0.045);
-          if (key !== crop()) moving++;
-          Paint.paint(b, 0.55);
-          if (crop() !== blank) throw Error('Expired breach remained on screen');
+          for (let rank = 0; rank < 4; rank++) {
+            b.previewTier = rank;
+            Paint.clear();
+            Paint.paint(b, 0);
+            const blank = crop();
+            Paint.fx('breach', { x: -0.53, y: 0.801, type }, b, false);
+            Paint.paint(b, 0.025);
+            const key = crop();
+            frames.add(key);
+            if (key === blank) throw Error('Missing breach ' + type);
+            Paint.paint(b, 0);
+            if (key !== crop()) throw Error('Paused breach changed ' + type);
+            Paint.paint(b, 0.045);
+            if (key !== crop()) moving++;
+            Paint.paint(b, 0.55);
+            if (crop() !== blank) throw Error('Expired breach remained on screen');
+          }
         }
+        delete b.previewTier;
         const releases = new Set();
         for (const type of [2, 3]) {
           Paint.clear();
@@ -255,10 +259,10 @@ async function main() {
         Paint.quality('high');
         return [frames.size, moving, releases.size, ...counts];
       });
-      assert.deepEqual(attacks, [9, reducedMotion === 'reduce' ? 0 : 9, 2, 7, 3]);
+      assert.deepEqual(attacks, [36, reducedMotion === 'reduce' ? 0 : 36, 2, 7, 3]);
     }
     await artBrowser.motion(page, 'no-preference');
-    console.log('Six squad reactions, nine breaches, two ranged senders and 21 flank positions');
+    console.log('Six squad reactions, 36 ranked breaches, two ranged senders and 21 flank positions');
 
     // Fix the hero pose and the scene, then test the event supplied by
     // Combat.shoot. Compare the flash independently of projectile travel.

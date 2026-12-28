@@ -1332,15 +1332,15 @@ const Paint = (() => {
   // The same stride drives both axes. No second trigonometric pass or sprite
   // transform is needed, even for an entire mixed regiment.
   const marches = [
-    { rate: 10, lift: 0.068, sway: 0.012, fall: 0.32, tint: '#ffce72' }, // Orc
-    { rate: 7, lift: 0.032, sway: 0.035, fall: 0.39, tint: '#d3e2ef' }, // Shield bearer
-    { rate: 8.6, lift: 0.05, sway: 0.02, fall: 0.3, tint: '#ffd7a3' }, // Archer
-    { rate: 4.2, lift: 0.09, sway: 0.013, fall: 0.42, tint: '#e0a2ff' }, // Shaman
-    { rate: 16, lift: 0.11, sway: 0.024, fall: 0.23, tint: '#e2ffac' }, // Warg
-    { rate: 5.9, lift: 0.045, sway: 0.04, fall: 0.45, tint: '#ffc692' }, // Crusher
-    { rate: 13, lift: 0.081, sway: 0.037, fall: 0.28, tint: '#ff8b67' }, // Berserker
-    { rate: 11, lift: 0.076, sway: 0.025, fall: 0.25, tint: '#ff993a' }, // Sapper
-    { rate: 5.1, lift: 0.039, sway: 0.052, fall: 0.5, tint: '#a4e7ff' }, // Troll
+    { rate: 10, lift: 0.068, sway: 0.012, tint: '#ffce72' }, // Orc
+    { rate: 7, lift: 0.032, sway: 0.035, tint: '#d3e2ef' }, // Shield bearer
+    { rate: 8.6, lift: 0.05, sway: 0.02, tint: '#ffd7a3' }, // Archer
+    { rate: 4.2, lift: 0.09, sway: 0.013, tint: '#e0a2ff' }, // Shaman
+    { rate: 16, lift: 0.11, sway: 0.024, tint: '#e2ffac' }, // Warg
+    { rate: 5.9, lift: 0.045, sway: 0.04, tint: '#ffc692' }, // Crusher
+    { rate: 13, lift: 0.081, sway: 0.037, tint: '#ff8b67' }, // Berserker
+    { rate: 11, lift: 0.076, sway: 0.025, tint: '#ff993a' }, // Sapper
+    { rate: 5.1, lift: 0.039, sway: 0.052, tint: '#a4e7ff' }, // Troll
   ];
   const bossMarch = { rate: 10, lift: 0.016, sway: 0, fall: 0.8, tint: '#ffce72' };
   // Each attack has a distinct silhouette. Construct the Paths lazily so
@@ -1356,9 +1356,16 @@ const Paint = (() => {
     'M-38 -16 L-12 -11 L0 -39 L9 -10 L36 -18 L16 4 L34 25 L6 18 L-6 39 L-15 17 L-40 20 L-21 0 Z',
     'M-43 4 L-27 -12 L-12 7 L0 -31 L12 7 L27 -12 L43 4 M-27 21 L0 32 L27 21',
   ];
-  const strikes = [];
+  // Audio and movement share a start time. A second accent falls at
+  // 38.5% of the clip, or two shorter echoes at 25.7% and 51.3%.
+  function accentAt(age, beats) {
+    const beat = age * beats / 0.77;
+    const i = Math.round(beat);
+    return i < beats ? Math.max(0, 1 - 3.2 * Math.abs(beat - i)) : 0;
+  }
+  const strikes = [], strikeArt = [];
   let strikeCount = 0;
-  function recordStrike(u, ranged) {
+  function recordStrike(u, ranged, b) {
     if (strikeCount >= (economy ? 3 : 7)) return;
     const hit = (strikes[strikeCount++] ??= {});
     hit.x = u.x;
@@ -1366,44 +1373,66 @@ const Paint = (() => {
     hit.type = u.type;
     hit.age = 0;
     hit.ranged = ranged;
+    hit.rank = b.previewTier ?? World.effectTier(b.level.n, b.base);
   }
-  function strikeMark(type) {
-    const style = marches[type];
-    if (style.mark) return style.mark;
-    const mark = (style.mark = document.createElement('canvas'));
-    mark.width = mark.height = 96;
+  function strikeMark(type, rank) {
+    const id = type * 4 + rank;
+    if (strikeArt[id]) return strikeArt[id];
+    const tint = marches[type].tint;
+    const mark = strikeArt[id] = document.createElement('canvas');
+    mark.width = mark.height = 144;
     const q = mark.getContext('2d');
-    q.drawImage(haloTexture(style.tint), 0, 0, 96, 96);
-    q.translate(48, 48);
-    const path = new Path2D(attackMarks[type]);
+    q.drawImage(haloTexture(tint), 0, 0, 144, 144);
+    q.translate(72, 72);
     q.lineCap = q.lineJoin = 'round';
-    q.lineWidth = 9;
+    const rim = q.createLinearGradient(0, -50, 0, 45);
+    rim.addColorStop(0, '#fffde3');
+    rim.addColorStop(0.46, tint);
+    rim.addColorStop(1, '#e7723b');
+    for (let side = 0; side < 2; side++) {
+      q.scale(-1, 1);
+      q.save();
+      q.rotate(-rank * 0.2);
+      for (let n = 0; n <= rank; n++) {
+        inlay(q, 'M45 0L56 -5L68 0L54 5Z', rim, '#512231');
+        q.rotate(0.4);
+      }
+      q.restore();
+    }
+    const path = new Path2D(attackMarks[type]);
+    q.lineWidth = 12;
     q.strokeStyle = '#43101c';
     q.stroke(path);
-    q.fillStyle = style.tint;
+    q.fillStyle = '#571726';
     if (type !== 2 && type !== 4 && type !== 5 && type !== 8) q.fill(path, 'evenodd');
-    q.lineWidth = 5;
-    q.strokeStyle = '#fff2ca';
+    q.lineWidth = 6;
+    q.strokeStyle = rim;
     q.stroke(path);
     return mark;
   }
+  // Principal displacement of each attack: swipe, bash, plunge, lift,
+  // rake, slam, scissor, detonation, ice quake. No per-hit rotations.
+  const strikeDx = [0.34, 0, 0, 0, -0.29, 0, 0.13, 0, 0];
+  const strikeDy = [-0.12, 0.09, 0.35, -0.3, 0.08, 0.3, 0.1, -0.12, 0.16];
   function drawStrikes(dt, still) {
     let count = 0;
     for (let i = 0; i < strikeCount; i++) {
       const hit = strikes[i];
-      const age = (hit.age += dt) / (hit.ranged ? 0.32 : marches[hit.type].fall);
+      const type = hit.type;
+      const age = (hit.age += dt) / (hit.ranged ? 0.32 : World.fallDurations[type]);
       if (age >= 1) continue;
       strikes[i] = strikes[count];
       strikes[count++] = hit;
       const f = still ? 0.4 : age;
-      const x = screenX(hit.x, hit.y);
-      // Draw a ranged release above the sender. A breach lands below
-      // the line, clear of the active dodge lanes and the squad counter.
-      const y =
-        screenY(hit.y) + (hit.ranged ? -unit * scale(hit.y) * (1.1 + f * 0.4) : unit * (0.32 + f * 0.6));
-      const r = unit * (hit.ranged ? 0.31 : 0.44) * (0.8 + f * 0.55);
+      const pulse = still || hit.ranged ? 0 : accentAt(age, World.breachBeats[type]);
+      const arc = still || hit.ranged ? 0 : 1 - (1 - age) ** 3 - 0.55;
+      const x = screenX(hit.x, hit.y) + unit * arc * strikeDx[type];
+      const y = screenY(hit.y) + unit * (hit.ranged ? -scale(hit.y) * (1.1 + f * 0.4)
+        : 0.36 + f * 0.51 + arc * strikeDy[type]);
+      const r = unit * (hit.ranged ? 0.4 : 0.53) * (0.83 + hit.rank * 0.05 + f * 0.38 + pulse * 0.2);
+      const h = r * (1 + pulse * (type === 5 || type === 8 ? -0.28 : 0.1));
       c.globalAlpha = Math.min(1, (1 - age) * 1.65);
-      c.drawImage(strikeMark(hit.type), x - r, y - r, r * 2, r * 2);
+      c.drawImage(strikeMark(type, hit.rank), x - r, y - h, r * 2, h * 2);
     }
     c.globalAlpha = 1;
     strikeCount = count;
@@ -4183,11 +4212,11 @@ const Paint = (() => {
     if (event === 'chain') return chainArc(v);
     if (event === 'warn') {
       const source = b.threats[b.threats.length - 1]?.source;
-      if (source && !source.boss && (source.type === 2 || source.type === 3)) recordStrike(source, true);
+      if (source && !source.boss && (source.type === 2 || source.type === 3)) recordStrike(source, true, b);
       return;
     }
     if (event === 'breach') {
-      recordStrike(v, false);
+      recordStrike(v, false, b);
       return;
     }
     if (event === 'ally') {
@@ -4393,6 +4422,7 @@ const Paint = (() => {
     }
     if (event === 'death') {
       const march = v.boss ? bossMarch : marches[v.type];
+      const duration = v.boss ? bossMarch.fall : World.fallDurations[v.type];
       const frozen = v.freeze > 0;
       const tint = frozen ? '#9be6ff' : v.dot > 0 ? '#ff7b32' : march.tint;
       if (!reduced.matches) {
@@ -4406,13 +4436,13 @@ const Paint = (() => {
           big: v.boss,
           effect: v.boss ? 0 : frozen ? 1 : v.dot > 0 ? 2 : 0,
           age: 0,
-          life: march.fall,
+          life: duration,
           rank: b.previewTier ?? World.effectTier(b.level.n, b.base),
           crown: b.level.tier,
           tint: v.boss ? World.weapons[b.weapon][5] : tint,
           // A frozen target settles in place, light troops tumble and a
           // troll falls under its own weight instead of flying sideways.
-          inertia: frozen ? 0 : 0.32 / march.fall,
+          inertia: frozen ? 0 : 0.32 / duration,
           sheet: v.boss ? bossSheet(b.level) : 'horde',
           tile: v.boss
             ? b.level.bossSprite
