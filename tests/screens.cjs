@@ -686,6 +686,28 @@ async function audit(browser, origin, width, height, errors) {
       }
       await click('forge');
       await click('close');
+      for (const [book, act, active, preview] of [
+        ['seals', 'inspectSeal', 56, 47],
+        ['runes', 'inspectRune', 6, 5],
+      ]) {
+        await click('weapons');
+        await click(book);
+        const card = '.runes .chosen[aria-pressed="true"]';
+        await inView(card);
+        assert.equal(await page.getAttribute(card, 'data-id'), String(active));
+        const grid = await page.locator('.runes').elementHandle();
+        await click(act, preview);
+        assert.ok(await grid.evaluate((el) => el.isConnected), 'replaced the ' + book + ' grid');
+        await turn(height, width);
+        await inView('.kit-back');
+        await inView('.details [data-act="train"]');
+        await click('kitBack');
+        await inView(card);
+        await turn(width, height);
+        await inView(card);
+        assert.equal(await page.getAttribute(card, 'data-id'), String(preview));
+        await click('close');
+      }
     }
     await view('map', 'late-map');
     const shortWindow = !touch && width >= 460 && height <= 550 && width > height;

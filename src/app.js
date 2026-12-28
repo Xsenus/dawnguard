@@ -1752,12 +1752,11 @@
         '</div></div><p class="hint">Можно сочетать с руной и гравировкой. Открывается за звёзды или отдельно в лавке.</p>',
     );
   }
-  function modBook(slot, selected = save[slot]) {
+  function modBook(slot, id) {
+    const selected = id ?? save[slot];
     const engraving = slot === 'engraving',
       list = engraving ? World.engravings : World.runes;
     const mark = (i) => (engraving ? seal(i) : i ? jewel(i - 1) : sprite(13));
-    const [name, req, desc] = list[selected];
-    const canEquip = available(false, req);
     const choices = list
       .map(([name, req], i) => {
         const locked = !available(false, req);
@@ -1770,7 +1769,7 @@
             (i === save[slot] ? 'Активно' : locked ? 'Ур. ' + req : 'Доступно') +
             '</small>',
           (i === selected ? 'chosen ' : '') + (locked ? 'locked' : ''),
-          'data-id="' + i + '"',
+          'data-id="' + i + '" aria-pressed="' + (i === selected) + '"',
         );
       })
       .join('');
@@ -1782,10 +1781,22 @@
         (engraving ? 'seals' : '') +
         '">' +
         choices +
-        '</div>' +
-        '<div class="details"><h3>' +
+        '</div><div class="details">' +
+        modDetails(slot, selected) +
+        '</div>',
+    );
+    openKit(id !== undefined);
+  }
+  function modDetails(slot, selected) {
+    const engraving = slot === 'engraving';
+    const [name, req, desc] = (engraving ? World.engravings : World.runes)[selected];
+    const canEquip = available(false, req);
+    return (
+      '<div class="mod-heading"><h3>' +
         name +
-        '</h3><p>' +
+        '</h3>' +
+        btn('kitBack', 'К списку', 'kit-back') +
+        '</div><p>' +
         desc +
         (engraving && selected >= 55
           ? '<br>Нажмите «Огонь» или F, когда дирижабль окажется над врагами. Если пропустите залп, получите броню.'
@@ -1833,7 +1844,7 @@
           : btn('shop', 'Ур. ' + req + ' или Арсенал')) +
         btn('train', 'Испытать', 'action trial', 'data-slot="' + slot + '" data-id="' + selected + '"') +
         btn('weapons', 'Назад') +
-        '</div></div>',
+        '</div>'
     );
   }
   function account() {
@@ -4637,17 +4648,18 @@
       case 'seals':
         modBook('engraving');
         break;
-      case 'inspectSeal':
-        modBook('engraving', id);
-        el.paper.querySelector('.details')?.scrollIntoView({ block: 'nearest' });
-        break;
       case 'runes':
         modBook('rune');
         break;
-      case 'inspectRune':
-        modBook('rune', id);
-        el.paper.querySelector('.details')?.scrollIntoView({ block: 'nearest' });
+      case 'inspectSeal':
+      case 'inspectRune': {
+        chooseCard(node);
+        const details = el.paper.querySelector('.details');
+        details.innerHTML = modDetails(act === 'inspectSeal' ? 'engraving' : 'rune', id);
+        if (!touch) details.querySelector('.kit-back').focus({ preventScroll: true });
+        revealKit();
         break;
+      }
       case 'hearts':
         if (screen === 'results') {
           level = save.next;

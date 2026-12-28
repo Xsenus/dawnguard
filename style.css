@@ -3989,7 +3989,7 @@ body.low #modal {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-#paper .collection:is(.heroes, .weapons, .treasures):not(.latest) {
+#paper .collection:is(.heroes, .weapons, .treasures, .runes):not(.latest) {
   max-height: clamp(180px, 42vh, 550px);
   max-height: clamp(180px, 42dvh, 550px);
   overflow-y: auto;
@@ -3998,6 +3998,13 @@ body.low #modal {
   scroll-padding: 7px;
   border-block: 1px solid #aa925459;
   background: #05131b55;
+}
+.mod-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  column-gap: 12px;
 }
 /* Leave the forge action reachable without crossing all 126 relics. */
 #paper .collection.treasures:not(.latest) {
@@ -4328,7 +4335,7 @@ body.low #modal {
 /* Match roster columns to the user's reading size and the actual space
    inside the scrollable list, including any inset or scrollbar. */
 @media (max-width: 940px), (pointer: coarse) {
-  #paper .collection:is(.heroes, .weapons):not(.latest) {
+  #paper .collection:is(.heroes, .weapons, .runes):not(.latest) {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 5.55rem), 1fr));
   }
   #paper .collection:is(.heroes, .weapons, .runes) button b {
