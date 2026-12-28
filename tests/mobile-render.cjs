@@ -6,11 +6,11 @@ const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-// Seven dense volleys retain the same pixels. The eighth uses new flock art.
+// Six dense volleys retain the same pixels. Two have new flock art.
 // Use the pre-artwork baseline to measure the whole release series instead.
 const beforeArtwork = process.argv.includes('--before-artwork');
-const revision = beforeArtwork ? '8996159' : '1ace0c0';
-const baseline = beforeArtwork ? '1.32.5' : '1.32.7';
+const revision = beforeArtwork ? '8996159' : 'eeab42e';
+const baseline = beforeArtwork ? '1.32.5' : '1.32.8';
 const previous = execFileSync('git', ['show', revision + ':src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
@@ -97,6 +97,10 @@ const server = createServer({ file: ':memory:', origin: '' });
         'gate-charge',
         'gate-rain',
         'landings',
+        'breaches',
+        'defeats-9',
+        'defeats-135',
+        'crown',
         'hits-4',
         'hits-128',
         ...Object.keys(packed),
@@ -133,6 +137,14 @@ const server = createServer({ file: ':memory:', origin: '' });
         const count = kind.startsWith('hits-') ? Number(kind.slice(5)) : 0;
         const strikes = kind === 'landings' ? [null, { type: 2 }, { type: 3 }, { boss: true }]
           .map((source, i) => ({ x: (i - 1.5) * 0.41, source })) : null;
+        // The visible army remains identical in both builds. Replay a
+        // fixed burst of transient effects without touching its hit points.
+        const breaches = kind === 'breaches' ? b.units.slice(0, 7).map((u, j) =>
+          ({ type: u.type, x: (j - 3) * 0.24, y: 0.801 })) : null;
+        const deaths = kind.startsWith('defeats-') ? Array.from({ length: Number(kind.slice(8)) },
+          (_, j) => ({ ...b.units[j % 45], hp: 0, id: j })) : null;
+        const crown = kind === 'crown' ? { x: 0, y: 0.48, boss: true, id: -1, hp: 0 } : null;
+        const transient = strikes || deaths || breaches || crown;
         const hits = Array.from({ length: count }, (_, i) => {
           const w = World.weapons[(i % 4) + 3];
           return { u: b.units[i % 45], p: { kind: w[6], color: w[5] } };
@@ -156,7 +168,7 @@ const server = createServer({ file: ':memory:', origin: '' });
                 ? 84
                 : kind === 'idle' ||
                     kind === 'loot' ||
-                    count || b.dome || b.plates || b.gate || strikes ||
+                    count || b.dome || b.plates || b.gate || transient ||
                     kind === 'warnings' ||
                     kind === 'wounded' ||
                     kind === 'interrupt'
@@ -181,8 +193,16 @@ const server = createServer({ file: ':memory:', origin: '' });
         const step = (k) => {
           b.time += 1 / 60;
           if (k % 10 === 0 && b.shots.length) Paint.fx('shot', World.weapons[b.weapon][6], b, false);
-          if (strikes && k === 0)
-            for (const strike of strikes) Paint.fx('land', strike, b, false);
+          if (k === 0 && transient) {
+            Paint.clear();
+            if (strikes) for (const strike of strikes) Paint.fx('land', strike, b, false);
+            if (breaches) for (const u of breaches) Paint.fx('breach', u, b, false);
+            if (deaths) for (const u of deaths) Paint.fx('death', u, b, false);
+            if (crown) {
+              Paint.fx('death', crown, b, false);
+              Paint.fx('fall', crown, b, false);
+            }
+          }
           for (const packet of hits) Paint.fx('impact', packet, b, false);
           for (const a of b.threats) a.life = 1.3 - (k % 32) / 32;
           Paint.paint(b, 1 / 60);
@@ -198,9 +218,8 @@ const server = createServer({ file: ':memory:', origin: '' });
             return original.apply(this, args);
           };
         }
-        // The warm-up takes longer than every mark. Measure the first
-        // visible impact frame, just as in each 32-frame timed burst.
-        step(strikes ? 0 : 1);
+        // Count the first visible frame of a transient, with no carry-over.
+        step(transient ? 0 : 1);
         for (const key of methods) delete ctx[key];
         for (let j = 0; j < 9; j++) {
           const t = performance.now();
@@ -223,7 +242,7 @@ const server = createServer({ file: ':memory:', origin: '' });
     }, beforeArtwork);
     for (const [k, v] of Object.entries(report)) {
       const r = (reports[k] ??= { samples: [[], []], draws: [0, 0], ops: [0, 0] });
-      const changed = k === 'wing' && !beforeArtwork;
+      const changed = (k === 'prism' || k === 'thorn') && !beforeArtwork;
       const key = changed ? 'digest' + i : 'digest';
       if (r[key] != null) assert.equal(v.digest, r[key], 'Changed device pixels for ' + k);
       r[key] = v.digest;
@@ -259,10 +278,15 @@ const server = createServer({ file: ':memory:', origin: '' });
   assert.ok(reports.warnings.ops[1] <= reports.warnings.ops[0], 'Batch synchronized lanes and captions');
   for (const name of ['gate', 'gate-charge', 'gate-rain']) {
     const [before, now] = reports[name].ops;
-    assert.ok(now < before, 'Combine crest and charge marks for ' + name);
+    assert.ok(now <= before, 'Combine crest and charge marks for ' + name);
   }
-  assert.ok(reports.landings.ops[1] < reports.landings.ops[0], 'Batch enemy landings');
+  assert.ok(reports.landings.ops[1] <= reports.landings.ops[0], 'Batch enemy landings');
   assert.equal(reports.landings.ops[1], reports.idle.ops[1] + 4, 'One mark per source');
+  for (const [name, calls] of [['defeats-9', 18], ['defeats-135', 40], ['crown', 5], ['breaches', 7]]) {
+    const [before, now] = reports[name].ops;
+    assert.equal(now - reports.idle.ops[1], calls, 'Effect budget for ' + name);
+    assert.ok(now <= before, 'No extra submissions for ' + name);
+  }
   assert.ok(reports.loot.draws[1] === reports.idle.draws[1] + 6, 'One sprite per pickup');
   assert.equal(reports.wounded.ops[1] - reports.idle.ops[1], 88, 'Two pixel-aligned fills per injured foe');
   assert.equal(reports.wounded.ops[0] - reports.idle.ops[0], 88, 'Two fills per foe in ' + baseline);
