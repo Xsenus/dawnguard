@@ -281,15 +281,31 @@ async function main() {
               fire: () => sound.battle(k, a, { ...b, x: 0.85, threats: [a] }),
             });
         }
-        for (const [k, attr] of [
-          ['plate', { plates: 1 }],
-          ['plate', { plates: 0 }],
-          ['block', { dome: 1 }],
-          ['block', { dome: 0 }],
-          ['hurt', { hp: 11, maxHP: 100 }],
-          ['hurt', { hp: 91, maxHP: 100 }],
-        ]) {
-          samples.push({ name: k + '-' + samples.length, fire: () => sound.battle(k, 1, { ...b, ...attr }) });
+        // Exercise one representative of every material with actual PCM.
+        // The faster clock suite exhaustively checks the other weapons.
+        const weapons = new Map(World.weapons.map((w, i) => [World.material(w[6]), i]));
+        if (weapons.size !== 14) throw Error('Missing defence material');
+        for (const [material, weapon] of weapons) {
+          for (let rank = 0; rank < 4; rank++) {
+            for (const [event, state] of [
+              ['block', { dome: 0 }],
+              ['block', { dome: 1 }],
+              ['plate', { plates: 1 }],
+              ['plate', { plates: 0 }],
+              ['hurt', { hp: 91, maxHP: 100 }],
+              ['hurt', { hp: 11, maxHP: 100 }],
+              ['parry', {}],
+              ['wall', {}],
+              ['wallReady', {}],
+            ]) {
+              const kind = World.defenceKind(event, state);
+              const field = { ...b, ...state, x: -0.75, weapon, base: 1, previewTier: rank };
+              samples.push({
+                name: 'defence-' + material + '-' + rank + '-' + kind,
+                fire: () => sound.battle(event, 1, field),
+              });
+            }
+          }
         }
         for (const [key, stages] of [
           ['signal', [-0.73, 0.73]],
@@ -500,6 +516,7 @@ async function main() {
       'charged-',
       'gate-',
       'landing-',
+      'defence-',
       'death-',
       'breach-',
       'fall-',
@@ -509,6 +526,9 @@ async function main() {
       assert.ok(voices.length > 1);
       assert.equal(new Set(voices.map(({ l }) => l)).size, voices.length, prefix);
     }
+    const defences = results.filter((s) => s.name.startsWith('defence-'));
+    assert.equal(defences.length, 14 * 4 * 9);
+    for (const cue of defences) assert.ok(cue.l > 2 * cue.r, cue.name);
     for (const cue of results.filter((s) => s.name.startsWith('breach-')))
       assert.ok(cue.biasStart > 0 && cue.biasEnd > 0, cue.name + ' missed the squad');
     for (const gate of results.filter((s) => s.name.startsWith('gate-')))
