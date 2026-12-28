@@ -215,6 +215,25 @@ async function audit(browser, origin, width, height, errors) {
     assert.ok(reachable, label + ' ' + selector + ' out of view');
   };
   const tick = (n) => page.evaluate((n) => window.step(n), n);
+  // Browser chrome can change height and safe insets while a screen is open.
+  // Exercise that case without resetting the current battle or save.
+  async function checkInsets(name, sizes) {
+    if (label !== '360x640') return;
+    for (const [w, h, side, top, bottom] of sizes) {
+      const safe = { left: side, right: side, top, bottom };
+      await page.setViewportSize({ width: w, height: h });
+      await session.send('Emulation.setSafeAreaInsetsOverride', { insets: safe });
+      const issues = await page.evaluate(layout, safe);
+      if (issues.length) errors.push(w + 'x' + h + ' ' + name + ' ' + issues.join(', '));
+      if (name === 'late-menu') {
+        await press(page.locator('#stageName'));
+        await wait('#regionJump');
+        await click('close');
+      }
+    }
+    await page.setViewportSize({ width, height });
+    await session.send('Emulation.setSafeAreaInsetsOverride', { insets });
+  }
   let count = 0,
     combatLayouts = 0;
   const capture = async (name) => {
@@ -460,6 +479,7 @@ async function audit(browser, origin, width, height, errors) {
         assert.ok(shown, name + ' drill did not start');
       }
       await capture(name);
+      if (id === 15) await checkInsets(name, [[640, 270, 24, 16, 21], [768, 460, 24, 16, 24]]);
       if (id !== 15) {
         await press(page.locator('#tide'));
         await tick(2);
@@ -599,6 +619,12 @@ async function audit(browser, origin, width, height, errors) {
     await page.reload();
     await wait('#profile:not([hidden])');
     await capture('late-menu');
+    await checkInsets('late-menu', [
+      [375, 500, 0, 44, 34],
+      [340, 510, 0, 32, 28],
+      [568, 272, 18, 0, 18],
+      [640, 260, 32, 0, 21],
+    ]);
     for (const act of ['heroes', 'weapons']) {
       await view(act, 'late-' + act);
       assert.ok(
@@ -648,6 +674,17 @@ async function audit(browser, origin, width, height, errors) {
     await wait('#arena:not([hidden])');
     await tick(32);
     assert.equal(await page.textContent('#titleLevel'), 'Уровень ' + World.limit);
+    if (label === '360x640') {
+      const field = page.locator('#arena');
+      await field.evaluate((el) => el.classList.add('left-hand', 'large-buttons'));
+      await checkInsets('large-tide', [
+        [375, 500, 0, 44, 34],
+        [400, 400, 0, 0, 0],
+        [360, 427, 0, 24, 16],
+        [640, 240, 47, 0, 21],
+      ]);
+      await field.evaluate((el) => el.classList.remove('left-hand', 'large-buttons'));
+    }
     await capture('late-battle');
     // A floating window or a foldable can be landscape without reaching a
     // 6:5 aspect ratio. Keep Wall reachable while Tide is in front of it.

@@ -1356,7 +1356,7 @@ h2 + .rule {
 }
 @media (max-height: 500px) {
   .duel #bossHp {
-    top: 8px;
+    top: max(8px, var(--safe-top));
     left: 55%;
     width: 40%;
     font-size: 14px;
@@ -3594,12 +3594,25 @@ body.low #modal {
   }
 }
 
+/* Anchor the play button above the five menu entries when browser bars
+   shorten the portrait viewport. Allow for the icons, captions and home bar. */
+@media (max-height: 610px) and (max-aspect-ratio: 4/5) {
+  #home .titleblock {
+    top: auto;
+    bottom: calc(max(12px, var(--safe-bottom)) + 7.6vh + 36px);
+    transform: translateX(-50%);
+  }
+  #home #stageName {
+    font-size: 13px;
+  }
+}
 /* Reserve space between the two button rows in a shallow landscape window.
    The title stays centered against the usable area above the navigation. */
 @media (max-height: 360px) and (orientation: landscape) {
   #home .titleblock {
     top: calc(50% - var(--safe-bottom) / 2);
-    width: 49%;
+    left: calc(25.5% + var(--safe-side) / 2);
+    width: calc(49% - var(--safe-side));
   }
   #home .crest {
     display: none;
@@ -4264,7 +4277,27 @@ body.low #modal {
     width: max(150px, 52vh);
   }
   #home .titleblock {
-    top: calc(48% - var(--safe-bottom) / 2);
+    top: calc(50% + (var(--safe-top) - var(--safe-bottom)) / 2);
+  }
+  #home h1 {
+    display: flex;
+    align-items: baseline;
+    gap: .3em;
+    font-size: min(4vw, 10vh);
+  }
+}
+@media (max-height: 260px) and (min-width: 560px) {
+  #arena #battleInfo {
+    left: 50%;
+  }
+  #arena:not(.duel):has(#loot:not(:empty)) :is(#hint, #loot) {
+    padding-block: 1px;
+  }
+  #arena:has(:is(#air, #tide):not([hidden])) #streak {
+    left: calc(var(--hud-edge) + 76px);
+  }
+  #arena:has(:is(#air, #tide):not([hidden])) #maneuver {
+    right: calc(var(--hud-edge) + 76px);
   }
 }
 @media (max-height: 520px) and (orientation: portrait) {
@@ -4539,13 +4572,14 @@ body.low #modal {
   }
 }
 
-@media (max-height: 470px) and (orientation: portrait) {
-  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) #loot {
+/* Share one row with the hint to free both edges for the timed actions. */
+@media (max-height: 550px) and (orientation: portrait) {
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) :is(#hint, #loot) {
     width: calc(100% - 188px);
     min-width: 0;
     padding-inline: 5px;
   }
-  #arena:has(:is(#air, #tide):not([hidden])) :is(#streak, #maneuver) {
-    top: calc(var(--hud-top) + 106px);
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) :is(#streak, #maneuver) {
+    top: calc(var(--hud-top) + 78px);
   }
 }
