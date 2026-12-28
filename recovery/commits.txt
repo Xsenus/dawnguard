@@ -1,0 +1,10 @@
+f87799e Share native spell stamps across matching volleys and bypass atlas lookups for arrow paths
+535a564 Open dense phoenix, fox and ice volleys and split live frost targets into three points
+584f77d Open dense prism and thorn volleys, split marked crystals and preserve lone tips in mixed fire
+622c826 Animate ranked enemy volleys and replace particle bursts with timed impact marks
+e589b49 Stage 10 combat scenes and verify audible weakness hits, shield blocks and counterattacks
+13e5f03 Exercise 480 ranked hero casts, reflected volleys, protection and constant-cost armour
+0d18b5b Pair hero skill poses and mirrored volleys with layered rank motifs
+920062e Animate shield blocks and heavy hits, bound armour drawing and keep the count clear of cast pickups
+53793bb Verify reinforcement windows, rank effects and crowded airship strikes on mobile
+89670fe Animate support beacons, show live airship targets and depict the armour delivery

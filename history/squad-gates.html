@@ -1,0 +1,120 @@
+<div id="squad-gates-explainer" lang="ru">
+  <style>
+    #squad-gates-explainer {
+      --road: color-mix(in srgb,var(--foreground) 5%,var(--background));
+      --edge: color-mix(in srgb,var(--foreground) 18%,var(--background));
+      --ink: color-mix(in srgb,var(--foreground) 84%,var(--background));
+      font-variant-numeric: tabular-nums;
+    }
+    #squad-gates-explainer .gate-shape {display:block;width:100%;height:174px}
+    #squad-gates-explainer .gate-control {margin:0 0 6px;max-width:calc(100% - 78px)}
+    #squad-gates-explainer .gate-results {display:grid;grid-template-columns:1fr 1fr;text-align:center;padding:5px 0 0;gap:4px}
+    #squad-gates-explainer .gate-line {grid-column:1 / -1;color:var(--ink);margin-top:2px}
+    #squad-gates-explainer .gate-label {font-size:21px;font-weight:650;fill:var(--foreground)}
+    #squad-gates-explainer .gate-n {font-size:17px;font-weight:550}
+    #squad-gates-explainer .gate-banner {fill:color-mix(in srgb,currentColor 21%,var(--background))}
+    #squad-gates-explainer .gate-shade {fill:color-mix(in srgb,currentColor 68%,var(--foreground))}
+    #squad-gates-explainer .gate-glint {fill:color-mix(in srgb,currentColor 48%,var(--background))}
+  </style>
+  <div class="gate-control">
+    <label class="form-label" for="gate-size">Отряд до ворот · <span id="gate-size-value">3 бойца</span></label>
+    <input class="form-range" id="gate-size" type="range" min="1" max="12" value="3" step="1">
+  </div>
+  <svg class="gate-shape" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <g id="gate-soldier">
+        <ellipse cx="0" cy="8" rx="8.5" ry="2.8" fill="var(--edge)"/>
+        <path d="M-5 3h4v6h-4zM1 3h4v5H1z" fill="var(--ink)"/>
+        <rect x="-7.5" y="-3" width="15" height="8" rx="3" class="gate-shade"/>
+        <rect x="-5.5" y="-3" width="11" height="9.5" rx="2" fill="currentColor"/>
+        <path d="M-3.5 0h7v4h-7z" class="gate-shade"/>
+        <rect x="-6.9" y="-9.5" width="13.8" height="10" rx="4" fill="var(--ink)"/>
+        <path d="M-7.5-4v-1a7.5 7 0 0 1 15 0v1z" fill="currentColor"/>
+        <path d="M-5-6a5.2 5.2 0 0 1 5-4" fill="none" stroke="var(--background)" stroke-width="1.2" stroke-linecap="round" opacity=".66"/>
+        <rect x="-8" y="-5.5" width="16" height="2.3" rx="1.1" class="gate-shade"/>
+        <path d="M-4-2.6h8v1.5h-8z" class="gate-glint"/>
+      </g>
+    </defs>
+    <g class="gate-view"></g>
+  </svg>
+  <div class="gate-results" aria-live="polite" aria-atomic="true">
+    <div><span class="sr-only">После +10 </span><span class="gate-n"></span></div>
+    <div><span class="sr-only">После ×3 </span><span class="gate-n"></span></div>
+    <div class="gate-line text-small"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('squad-gates-explainer')
+  const slider = root.querySelector('#gate-size')
+  const value = root.querySelector('#gate-size-value')
+  const svg = root.querySelector('svg')
+  const scene = root.querySelector('.gate-view')
+  const results = root.querySelectorAll('.gate-n')
+  const summary = root.querySelector('.gate-line')
+  const unit = n => n+' '+(n%100>=11 && n%100<=14 ? 'бойцов' : n%10===1 ? 'боец' : [2,3,4].includes(n%10) ? 'бойца' : 'бойцов')
+  function draw(){
+    const w = Math.max(1,svg.getBoundingClientRect().width)
+    const n = slider.valueAsNumber
+    const a = n+10, b = n*3
+    value.textContent = unit(n)
+    slider.setAttribute('aria-valuetext',unit(n))
+    results[0].textContent = unit(a)
+    results[1].textContent = unit(b)
+    summary.textContent = a===b ? 'Оба пути дают одинаковый отряд' : 'Выгоднее '+(a>b ? '+10' : '×3')+' · на '+unit(Math.abs(a-b))+' больше'
+    svg.setAttribute('viewBox','0 0 '+w+' 174')
+    const half = Math.min(139,w/4-5)
+    const gate = half*.78
+    const size = Math.min(1.07,half/83)
+    function lane(total,index,mark){
+      let out = '<g transform="translate('+w*(.25+.5*index)+' 0)" style="color:var(--viz-series-'+(index+1)+')">'
+      const path = (d,fill) => '<path d="'+d+'" fill="'+fill+'"/>'
+      out+=path('M'+(-gate)+' 38H'+gate+'L'+half+' 170H'+(-half)+'Z','var(--road)')
+      for (const dir of [-1,1]){
+        out+='<g transform="scale('+dir+' 1)">'
+        out+=path('M'+(gate-1)+' 38L'+(half-2)+' 170h-3L'+(gate-3)+' 38Z','var(--edge)')
+        out+='<path d="M'+(gate-9)+' 48L'+(half-12)+' 164" stroke="var(--edge)" stroke-dasharray="9 9" stroke-width="2.2"/>'
+        out+='</g>'
+      }
+      out+='<rect x="'+(-gate)+'" y="6" width="'+(gate*2)+'" height="34" rx="3" class="gate-banner"/>'
+      for(const dir of [-1,1]){
+        out+='<g transform="translate('+(dir*gate)+' 0)">'
+        out+='<rect x="-4" y="3" width="8" height="42" rx="2" fill="currentColor"/>'
+        out+=path('M-3 3l3-2h6l-2 3h-7Z','var(--edge)')
+        out+='<rect x="-6" y="38" width="12" height="8" rx="1" class="gate-shade"/>'
+        out+='<path d="M-2 8v24" stroke="var(--background)" opacity=".6" stroke-width="1.7"/>'
+        out+='</g>'
+      }
+      out+='<text x="0" y="30" text-anchor="middle" class="gate-label">'+mark+'</text>'
+      const cols = Math.max(3,Math.ceil(Math.sqrt(total)))
+      const rows = Math.ceil(total/cols)
+      for(let r=0;r<rows;r++){
+        const rowCount=Math.min(cols,total-r*cols)
+        const y=108+(r-(rows-1)/2)*Math.min(26,99/(rows-1 || 1))
+        const scale=size*(.88+(y-55)/730)
+        for(let c=0;c<rowCount;c++){
+          const x=(c-(rowCount-1)/2)*scale*Math.min(29,half*.30)
+          out+='<use href="#gate-soldier" transform="translate('+x+' '+y+') scale('+scale+')"/>'
+        }
+      }
+      return out+'</g>'
+    }
+    scene.innerHTML = lane(a,0,'+10')+lane(b,1,'×3')
+  }
+  function restore(state){
+    const saved=state?.modelContent?.squadSize
+    const n=Number.isInteger(saved) && saved>=1 && saved<=12 ? saved : 3
+    if(slider.valueAsNumber!==n) slider.value=n
+    draw()
+  }
+  restore(window.openai?.widgetState)
+  new ResizeObserver(draw).observe(svg)
+  slider.addEventListener('input',draw)
+  slider.addEventListener('change',()=>{
+    window.openai?.setWidgetState?.({modelContent:{squadSize:slider.valueAsNumber},privateContent:null}).catch(()=>{})
+  })
+  window.addEventListener('openai:set_globals',({detail})=>{
+    if(detail?.globals && 'widgetState' in detail.globals) restore(detail.globals.widgetState)
+  })
+})()
+</script>

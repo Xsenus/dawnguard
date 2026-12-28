@@ -1,0 +1,7 @@
+* -text
+*.png binary
+*.webp binary
+*.jpg binary
+*.wav binary
+*.zip binary
+*.bundle binary
