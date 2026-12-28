@@ -3495,48 +3495,155 @@ const Paint = (() => {
   // A telegraph stays on its lane while the charge animates. Rebuild only
   // if the attacking unit advances or the viewport changes.
   const markers = new WeakMap();
-  // Cache the warning head with its bright core. Avoid two canvas blend
-  // transitions plus a new ellipse for each incoming strike in each frame.
-  const warningHeads = [];
-  function attackHead(px, py, source) {
-    const kind = !source ? 0 : source.boss ? 1 : source.type === 2 ? 2 : 3;
-    if (!warningHeads[kind]) {
-      const texture = document.createElement('canvas');
-      texture.width = texture.height = 96;
-      const ctx = texture.getContext('2d');
-      ctx.globalAlpha = 0.78;
-      ctx.drawImage(haloTexture('#ff4a00'), 0, 0, 96, 96);
-      ctx.globalAlpha = 1;
-      ctx.translate(48, 48);
-      ctx.fillStyle = '#fff0b0';
-      if (kind === 1) {
-        ctx.fill(new Path2D('M-16 -10 L-6 -4 L0 -18 L6 -4 L16 -10 L11 8 L0 15 L-11 8 Z'));
-        ctx.fillStyle = '#cc2e19';
-        ctx.fill(new Path2D('M0 -7 L5 0 L0 8 L-5 0 Z'));
-      } else if (kind === 2) {
-        ctx.fill(new Path2D('M0 17 L-11 -7 L-2 -2 L-2 -18 L2 -18 L2 -2 L11 -7 Z'));
-      } else {
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 7.5, 11.2, 0, 0, Math.PI * 2);
-        ctx.fill();
-        if (kind === 3) {
-          ctx.strokeStyle = '#ffb583';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(0, 0, 15, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-      }
-      warningHeads[kind] = texture;
+  // Terrain, boss, archer, shaman. The same source and rank choose the
+  // silhouette in flight and the brief mark left on the stone.
+  const attackGlow = ['#ff4a0b', '#fc1443', '#ff9214', '#b334ff'];
+  const attackEdge = ['#ffae43', '#ff6486', '#ffd664', '#ea9aff'];
+  const warningHeads = [], landingMarks = [];
+  function attackKind(source) {
+    return !source ? 0 : source.boss ? 1 : source.type === 2 ? 2 : 3;
+  }
+  function inlay(q, path, color, edge, width = 3) {
+    const shape = new Path2D(path);
+    if (edge) {
+      q.strokeStyle = edge;
+      q.lineWidth = width;
+      q.stroke(shape);
     }
-    const r = unit * 0.48;
-    c.drawImage(warningHeads[kind], px - r, py - r, r * 2, r * 2);
+    q.fillStyle = color;
+    q.fill(shape);
+  }
+  // One sprite per lane, independent of rank. At most four frames per
+  // variant. Sampling the telegraph clock also freezes the art on pause.
+  function attackHead(kind, tier, frame) {
+    const key = (kind * 4 + tier) * 4 + frame;
+    if (warningHeads[key]) return warningHeads[key];
+    const art = document.createElement('canvas');
+    art.width = art.height = 112;
+    const q = art.getContext('2d'),
+      edge = attackEdge[kind], hot = attackGlow[kind],
+      beat = [0, 1, 0.35, -1][frame], sway = [1, 0, -1, 0][frame];
+    q.drawImage(haloTexture(hot), 0, 0, 112, 112);
+    q.translate(56, 56);
+    q.lineJoin = 'round';
+    const tail = q.createLinearGradient(0, -54, 0, 14);
+    tail.addColorStop(0, hot + '00');
+    tail.addColorStop(0.65, hot);
+    tail.addColorStop(1, '#fffdd9');
+    for (const sign of [-1, 1]) {
+      q.save();
+      q.scale(sign, 1);
+      inlay(q, 'M2 14 Q25 -4 9 -55 Q9 -21 0 -12 Z', tail);
+      for (let i = 0; i < tier; i++) {
+        q.translate(i ? 7 : 25, i ? -11 : beat * 3);
+        inlay(q, 'M-3 -5 L0 -13 L3 -5 L0 2 Z', '#fffad3', hot);
+      }
+      q.restore();
+    }
+    if (kind === 0) {
+      // A broken basalt shell with a flickering molten core.
+      inlay(q, `M-11 13 Q-28 4 -19 -28 L-12 -17 L${beat * 6} -51 L12 -11 L20 -23 Q23 10 11 15 Z`, tail);
+      q.rotate(beat * 0.19);
+      inlay(q, 'M-18 6 L-9 -10 L7 -13 L18 2 L13 16 L0 23 L-14 17 Z', '#5a1921', edge, 5);
+      inlay(q, 'M-13 10 L-3 5 L-7 -5 L3 1 L11 -4 L8 9 L14 13 L3 12 L-1 20 L-4 11 Z', '#fff68f', hot);
+    } else if (kind === 1) {
+      inlay(q, 'M-23 -15 L-9 -6 L0 -25 L9 -6 L23 -15 L16 11 L0 23 L-16 11 Z', '#590624', '#ffce80', 5);
+      inlay(q, 'M-17 -6 L-11 7 L0 17 L11 7 L17 -6 L0 4 Z', '#ff3154');
+      q.scale(1 + beat * 0.16, 1 + beat * 0.16);
+      inlay(q, 'M0 -13 L7 1 L0 12 L-7 1 Z', '#fff6dc', '#f94269', 5);
+    } else if (kind === 2) {
+      q.scale(1 + beat * 0.15, 1);
+      inlay(q, 'M-13 -39 L0 -30 L13 -39 L10 -20 L0 -15 L-10 -20 Z', hot, edge);
+      inlay(q, 'M-2 -31 H2 V1 L14 -9 L0 29 L-14 -9 L-2 1 Z', '#fff9bd', '#5c1913', 5);
+      inlay(q, 'M0 1 L11 -5 L0 25 Z', '#ff9921');
+    } else {
+      inlay(q, 'M0 -25 L14 1 L0 25 L-14 1 Z', '#660bbf', edge, 5);
+      inlay(q, 'M0 -19 L9 1 L0 16 L-7 1 Z', '#ffedff');
+      q.rotate(-0.3 + beat * 0.32);
+      inlay(q, 'M15 -8 C47 -7 -12 23 -24 7 Q-27 2 -13 -3 C-44 17 42 0 15 -8 Z', '#fff3ff', hot);
+      q.translate(21 * sway, 6 * beat);
+      inlay(q, 'M0 -6 L4 0 L0 6 L-4 0 Z', '#fffaff', edge);
+    }
+    return (warningHeads[key] = art);
+  }
+  function landingMark(kind, tier) {
+    const key = kind * 4 + tier;
+    if (landingMarks[key]) return landingMarks[key];
+    const art = document.createElement('canvas');
+    art.width = 152;
+    art.height = 112;
+    const q = art.getContext('2d'), edge = attackEdge[kind], hot = attackGlow[kind];
+    q.drawImage(haloTexture(hot), 0, 20, 152, 84);
+    q.translate(76, 64);
+    q.lineJoin = 'round';
+    for (const sign of [-1, 1]) {
+      q.save();
+      q.scale(sign, 1);
+      for (let i = 0; i <= tier; i++) {
+        q.save();
+        q.translate(30 + i * 11, -34 + (i % 2) * 16);
+        q.rotate(0.45 + i * 0.21);
+        inlay(q, 'M-3 1 L0 -9 L3 1 L0 8 Z', '#fffbdd', hot);
+        q.restore();
+      }
+      if (kind === 0) {
+        inlay(q, 'M0 4 L17 -5 L36 -4 L64 -14 L40 0 L21 1 L29 10 L57 17 L26 15 L14 5 Z', '#fff9aa', hot);
+        inlay(q, 'M0 3 L12 -21 L19 -30 L16 -14 L8 3 L18 25 L0 14 Z', edge, hot);
+      } else if (kind === 1) {
+        inlay(q, 'M2 17 L9 -32 L19 -9 L40 -21 L27 10 Z', '#a7003b', '#ffd994', 4);
+        inlay(q, 'M11 8 L14 -7 L21 2 Z', '#ffefc2');
+      } else if (kind === 2) {
+        inlay(q, 'M0 3 L24 -11 L16 -3 L51 -1 L17 4 L23 10 Z', '#fff9bb', hot);
+      } else {
+        inlay(q, 'M0 -22 Q82 0 0 22 Q108 0 0 -22 Z M0 -14 L36 0 L0 14 L24 0 Z', '#fff8ff', edge);
+      }
+      q.restore();
+    }
+    if (kind === 2) {
+      inlay(q, 'M0 4 L-17 -39 L-13 -40 L4 0 Z M-12 -23 L-24 -29 L-27 -49 L-14 -41 L-8 -54 L-6 -35 Z', edge, '#6d2518');
+    } else if (kind === 3) {
+      inlay(q, 'M0 -30 L10 -6 L0 13 L-10 -6 Z', '#fff8ff', hot, 5);
+    }
+    return (landingMarks[key] = art);
+  }
+  // Retain no references to attackers or threats. Reuse up to eight slots
+  // across overlapping volleys instead of scheduling 16 particles per hit.
+  const landings = Array.from({ length: 8 }, () => ({}));
+  let landingCount = 0;
+  function paintLandings(dt) {
+    const y = screenY(0.84);
+    for (let i = landingCount - 1; i >= 0; i--) {
+      const mark = landings[i];
+      const t = (mark.age += dt) / mark.duration;
+      if (t >= 1) {
+        landings[i] = landings[--landingCount];
+        landings[landingCount] = mark;
+        continue;
+      }
+      // Follow the landing sound's accent pattern even with sound muted.
+      // The crystal rises on its second beat, the crown splits sideways,
+      // and the stone shudders twice after the initial shock.
+      let w = (unit / 100) * (1 + mark.tier * 0.06), h = w, lift = 0;
+      if (!reduced.matches) {
+        const spread = 0.65 + 0.48 * (1 - (1 - t) ** 4);
+        const beats = mark.kind === 2 ? 1 : mark.kind === 0 ? 3 : 2;
+        const beat = (t * beats) / 0.77;
+        const accent = Math.round(beat);
+        const pulse = accent > 0 && accent < beats ? Math.max(0, 1 - Math.abs(beat - accent) * 3) : 0;
+        w *= spread + (mark.kind === 1 ? 0.23 : 0.11) * pulse;
+        h *= spread + (mark.kind === 3 ? 0.22 : 0.08) * pulse;
+        if (mark.kind === 3) lift = unit * t * 0.29;
+      }
+      c.globalAlpha = 1 - t * t;
+      c.drawImage(mark.art, screenX(mark.x, 0.84) - w * 76, y - h * 64 - lift, w * 152, h * 112);
+    }
+    c.globalAlpha = 1;
   }
   // Distant warnings do not move along the bridge. Build each outline once
   // and group the dashed strokes under a single canvas state change.
   const futureRings = new WeakMap(),
     dash = [5, 6];
-  function warnings(b) {
+  function warnings(b, tier) {
     const hits = b.threats,
       combos = b.level.chapter >= 50;
     let pending = false;
@@ -3595,13 +3702,26 @@ const Paint = (() => {
       c.stroke(group.strip);
       const t = charge ** 1.8;
       const y = screenY(0.84);
-      const py = screenY(top) * (1 - t) + y * t;
+      const startY = screenY(top);
+      const py = startY * (1 - t) + y * t;
+      const phase = (charge * 12) & 3;
+      const frame = reduced.matches ? 0 : economy ? phase | 1 : phase;
+      const head = attackHead(attackKind(a.source), tier, frame);
+      const size = unit * (1.02 + 0.06 * tier);
       for (const lane of group.lanes) {
         const { x, r, tile } = lane;
         c.drawImage(tile.rim, x - tile.w, y - tile.y, tile.w * 2, tile.height);
         if (charge > 0) oval(x, y, r * charge, unit * 0.27 * charge, '#ff4629b9');
         const originX = a.source?.x ?? lane.aim;
-        attackHead(screenX(originX, top) * (1 - t) + x * t, py, a.source);
+        const startX = screenX(originX, top);
+        const px = startX * (1 - t) + x * t;
+        if (a.source && x !== startX) {
+          c.save();
+          c.translate(px, py);
+          c.rotate(Math.atan2(startX - x, y - startY));
+          c.drawImage(head, -size / 2, -size / 2, size, size);
+          c.restore();
+        } else c.drawImage(head, px - size / 2, py - size / 2, size, size);
       }
       i = end;
     }
@@ -4323,9 +4443,14 @@ const Paint = (() => {
       ring(v, 0.82, '#ffec92', 1.72);
       burst(v, 0.79, '#ffd265', 22);
     }
-    if (event === 'land') {
-      ring(v.x, 0.84, '#ff5140', 1.45);
-      burst(v.x, 0.84, '#ff5731', 15);
+    if (event === 'land' && landingCount < landings.length) {
+      const mark = landings[landingCount++];
+      mark.x = v.x;
+      mark.kind = attackKind(v.source);
+      mark.tier = b.previewTier ?? World.effectTier(b.level.n, b.base);
+      mark.duration = (mark.kind === 2 ? 0.21 : 0.46) + mark.tier * 0.024;
+      mark.art = landingMark(mark.kind, mark.tier);
+      mark.age = 0;
     }
     if (event === 'boss' || event === 'fall') shakes = 0.45;
     if (event === 'fall' && !reduced.matches) {
@@ -9940,7 +10065,9 @@ const Paint = (() => {
     else if (b.hero >= 44) celestialField(b);
     else if (b.hero >= 40) solsticeField(b);
     if (b.tideFlash > 0) tidalWave(b);
-    if (b.threats.length) warnings(b);
+    const tier = b.previewTier ?? World.effectTier(b.level.n, b.base);
+    if (landingCount) paintLandings(dt);
+    if (b.threats.length) warnings(b, tier);
     aftermath(dt);
     const still = reduced.matches;
     let nearest = 0,
@@ -9970,7 +10097,6 @@ const Paint = (() => {
       layerSize[i] = 0;
     }
     if (direct) c.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const tier = b.previewTier ?? World.effectTier(b.level.n, b.base);
     // At settlement the simulation stops. Let the last shots reach their
     // targets on a presentation clock without mutating pooled shots or saves.
     if (b.shots.length && (!still || !afterMatch)) volley(b, tier, still, aftermathTime);
@@ -10197,7 +10323,7 @@ const Paint = (() => {
     rewards.length = 0;
     supplyCount = salvoSize = 0;
     contacts.length = 0;
-    strikeCount = 0;
+    strikeCount = landingCount = 0;
     impactColors.fill(null);
     lastBoss = null;
     defence = volleyPower = firedWeapon = 0;

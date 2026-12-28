@@ -142,7 +142,7 @@ async function main() {
           function stamps(battle, size, matches = () => true) {
             const blit = ctx.drawImage, result = [];
             ctx.drawImage = function (src, ...args) {
-              if (src.width === size && matches(src, args)) result.push({ src, args });
+              if (src.width === size && matches(src, args)) result.push({ src, args, matrix: ctx.getTransform() });
               return blit.call(this, src, ...args);
             };
             try {
@@ -156,6 +156,51 @@ async function main() {
             if (items.length !== 1) throw Error(label + ': expected one sprite, got ' + items.length);
             return items[0];
           }
+          // A lane always gets one warning rim and one projectile. Exercise
+          // different clocks without changing b.time to catch pause drift.
+          Paint.clear();
+          b.units = [];
+          const flights = new Set(), marks = new Set();
+          const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+          const head = () => single(stamps(b, 112, src => src.height === 112), 'Warning');
+          const mark = () => single(stamps(b, 152, src => src.height === 112), 'Landing');
+          for (const source of [null, { type: 2 }, { type: 3 }, { boss: true }]) {
+            if (source) Object.assign(source, { x: -0.75, y: 0.3 });
+            for (let rank = 0; rank < 4; rank++) {
+              b.previewTier = rank;
+              b.warn(0.58, 0.2, 1.4, 1, source);
+              const a = b.threats[0];
+              a.life = 0.91;
+              const early = head();
+              flights.add(early.src.toDataURL());
+              if (early.src !== head().src || draws() - idle !== 2) throw Error('Uncached threat');
+              a.life = 0.61;
+              const late = head();
+              if ((late.src.toDataURL() === early.src.toDataURL()) !== still)
+                throw Error('Wrong motion in flight');
+              if (source && !(late.matrix.b < 0 && late.matrix.e > early.matrix.e))
+                throw Error('Warning missed its lane');
+              b.threats = [];
+              Paint.fx('land', a, b, false);
+              const strike = mark();
+              marks.add(strike.src.toDataURL());
+              if (draws() - idle !== 1) throw Error('Extra impact draws');
+              Paint.paint(b, 0.1);
+              const fading = mark();
+              if ((strike.args[2] === fading.args[2]) !== still) throw Error('Wrong impact motion');
+              if (mark().args[2] !== fading.args[2]) throw Error('Unstable paused impact');
+              Paint.paint(b, 0.2);
+              if ((draws() === idle) !== (source?.type === 2 && !source.boss))
+                throw Error('Wrong landing duration');
+              Paint.paint(b, 0.25);
+              if (draws() !== idle) throw Error('Impact survived its decay');
+            }
+          }
+          for (let i = 0; i < 12; i++) Paint.fx('land', { x: 0, source: null }, b, false);
+          if (draws() - idle !== 8) throw Error('Landing budget');
+          Paint.clear();
+          if (draws() !== idle) throw Error('Landings survived reset');
+          delete b.previewTier;
           const soldier = { ...unit, id: 0, type: 0, freeze: 0, dot: 0, flash: 0 };
           b.units = [soldier];
           for (const hp of [1, 25, 26, 50, 97, 98, 100]) {
@@ -247,6 +292,7 @@ async function main() {
           const crests = new Set([calm, rage, ice].map(({ src }) => src.toDataURL()));
           return {
             forms: forms.size, cues: warnings.size, moving, crowd, windup,
+            flights: flights.size, marks: marks.size,
             reticles: reticles.size, fractures: fragments.size, crests: crests.size,
           };
         }, quality);
@@ -257,6 +303,8 @@ async function main() {
           moving: reducedMotion === 'reduce' ? 0 : 2,
           crowd: 135,
           windup: reducedMotion !== 'reduce',
+          flights: 16,
+          marks: 16,
           reticles: 16,
           fractures: reducedMotion === 'reduce' ? 0 : 8,
           crests: 3,
