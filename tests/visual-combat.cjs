@@ -98,6 +98,15 @@ async function main() {
         const heads = new Set();
         let moving = 0;
         try {
+          shot.kind = 'wing';
+          const solo = frame(0.06);
+          for (let i = 0; i < 10; i++) {
+            const x = (i - 5) * 0.15;
+            b.shots.push({ ...shot, kind: 'bow', origin: 'ally', startX: x, u: { ...shot.u, x } });
+          }
+          const mixed = frame(0.06);
+          if (mixed[0] !== solo[0] || mixed[1] !== solo[1]) throw Error('Allied arrows folded a lone wing');
+          b.shots.length = 1;
           for (const kind of ['wing', 'flame', 'foxfire', 'prism', 'glacier', 'thorn', 'bounce']) {
             shot.kind = kind;
             shot.origin = kind === 'bounce' || kind === 'foxfire' ? 'sky' : 'hero';

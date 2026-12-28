@@ -2909,7 +2909,7 @@ const Paint = (() => {
     const cellSize = Math.max(8, unit * (economy ? 0.42 : 0.23), W / 127, H / 127);
     // Submit shafts in colour runs, then paint arrowheads in batches.
     // Quantise only the drawing grid. Collision and damage still use every shot.
-    let n = 0, ink = null;
+    let n = 0, birds = 0, ink = null;
     const length = unit * (0.44 + tier * 0.025);
     c.lineWidth = Math.max(2, unit * 0.053);
     for (const p of b.shots) {
@@ -2923,6 +2923,7 @@ const Paint = (() => {
       const cell = ((y / cellSize) | 0) * 128 + ((x / cellSize) | 0);
       if (shotCells[cell] === shotStamp) continue;
       shotCells[cell] = shotStamp;
+      if (p.kind === 'wing') birds++;
       const dx = x - screenX(p.u.x, p.u.y);
       const boost = charge(p);
       const k = (length * (1 + boost * 0.66)) / (Math.sqrt(dx * dx + dy * dy) || 1);
@@ -2975,7 +2976,9 @@ const Paint = (() => {
           c.fill();
           tips = null;
         }
-        projectile(p, time, v.x, v.y, v.dx, v.dy, true, tier);
+        // Allied arrows must not fold the wings of a lone bird.
+        const dense = p.kind !== 'wing' || birds > 8;
+        projectile(p, time, v.x, v.y, v.dx, v.dy, dense, tier, birds);
       }
     }
     if (tips) c.fill();
@@ -3364,10 +3367,14 @@ const Paint = (() => {
   function flightType(p) {
     return p.kind === 'bounce' && p.origin === 'sky' ? flights.falcon : flights[p.kind];
   }
-  function flightRadius(type, size, tier, dense) {
+  function flightRadius(type, size, tier, birds) {
     // Limit alpha overdraw inside the formation. The spread, trails and
     // actual hit tests are independent of this visual radius.
-    if (dense && type === flights.wing) return Math.max(9, size * 0.60) * (1 + tier * 0.065);
+    if (type === flights.wing && birds > 8) {
+      // Ease into the compact footprint as the flock fills the screen.
+      const k = Math.min(1, (birds - 8) / 16);
+      return Math.max(12 - 3 * k, size * (1.02 - 0.42 * k)) * (1 + tier * 0.065);
+    }
     return Math.max(12, size * (type < 3 ? 0.86 : 1.02)) * (1 + tier * 0.065);
   }
   function pixelVolley(n, tier) {
@@ -3377,7 +3384,7 @@ const Paint = (() => {
     if (type === undefined) return false;
     const size = unit * 0.44;
     const radius = Math.ceil(ratio * (shell
-      ? Math.max(10, size * (0.8 + tier * 0.045)) : flightRadius(type, size, tier, true)));
+      ? Math.max(10, size * (0.8 + tier * 0.045)) : flightRadius(type, size, tier, n)));
     if (radius > 64) return false;
     for (let i = 1; i < n; i++) {
       const p = trails[i].p;
@@ -3396,11 +3403,11 @@ const Paint = (() => {
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
     return true;
   }
-  function flight(type, time, x, y, dx, dy, dense, tier, size) {
+  function flight(type, time, x, y, dx, dy, dense, tier, size, birds) {
     const turn = Math.atan2(dy, dx);
     const t = !dense && !reduced.matches && !economy ? time * (type === 4 ? 21 : 18) : 0;
     const pose = type < 3 ? 0 : Math.abs(2 - (((t + 2) | 0) & 3));
-    const r = flightRadius(type, size, tier, dense);
+    const r = flightRadius(type, size, tier, birds);
     if (dense && r * ratio <= 64)
       return rotatedTip(flockAngles, type, tier, 24, turn, r, x, y);
     const art = flightTip(type, tier, dense && type === flights.wing ? 3 : pose);
@@ -3439,7 +3446,7 @@ const Paint = (() => {
     if (ratio === 1) c.drawImage(image, tx, ty);
     else c.drawImage(image, tx / ratio, ty / ratio, side / ratio, side / ratio);
   }
-  function projectile(p, time, x, y, dx, dy, dense, tier) {
+  function projectile(p, time, x, y, dx, dy, dense, tier, birds = 0) {
     const size = unit * 0.44;
     const special = specials[p.kind];
     if (special && p.origin === 'hero') {
@@ -3453,7 +3460,7 @@ const Paint = (() => {
       c.restore();
     } else if (p.kind in flights || (p.kind === 'bounce' && p.origin === 'sky')) {
       const type = p.kind === 'bounce' ? flights.falcon : flights[p.kind];
-      flight(type, time, x, y, dx, dy, dense, tier, size);
+      flight(type, time, x, y, dx, dy, dense, tier, size, birds);
     } else if (p.kind === 'mortar' || p.kind === 'cannon') {
       const r = Math.max(10, size * (0.8 + tier * 0.045));
       const turn = Math.atan2(dy, dx);
