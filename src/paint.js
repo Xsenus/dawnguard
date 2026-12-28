@@ -2344,7 +2344,7 @@ const Paint = (() => {
     dwarf: { cell: 7, rate: 1.28 },
   };
   let glimmer;
-  function lootPose(kind, data, sheet, px, phase) {
+  function lootPose(kind, data, sheet, px, phase, tier) {
     const tint = prizes[kind][0];
     const icon =
       typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(px, px) : document.createElement('canvas');
@@ -2381,6 +2381,35 @@ const Paint = (() => {
     const a = phase * Math.PI * 2,
       sin = Math.sin(a),
       cos = Math.cos(a);
+    // Gemstones stay below the item so the player can still identify it
+    // while the eagle flaps or a potion pulses. Bake them into the same pose.
+    q.save();
+    q.lineJoin = 'round';
+    q.strokeStyle = '#091424';
+    q.lineWidth = 3;
+    for (let i = 0; i <= tier; i++) {
+      q.save();
+      q.rotate((i - tier / 2) * 0.335);
+      q.translate(0, 51);
+      q.beginPath();
+      q.moveTo(0, -9);
+      q.lineTo(7, 0);
+      q.lineTo(0, 11);
+      q.lineTo(-7, 0);
+      q.closePath();
+      q.stroke();
+      q.fillStyle = tint;
+      q.fill();
+      q.fillStyle = '#fffce1';
+      q.globalAlpha = 0.68 + 0.3 * Math.cos(a + i * 1.65);
+      q.beginPath();
+      q.moveTo(0, -9);
+      q.lineTo(7, 0);
+      q.lineTo(-7, 0);
+      q.fill();
+      q.restore();
+    }
+    q.restore();
     if (kind === 'heal') {
       // Pulse inside the fixed ring, then let a second wave travel outwards.
       q.lineWidth = 4;
@@ -2430,20 +2459,22 @@ const Paint = (() => {
     }
     return icon.transferToImageBitmap?.() || icon;
   }
-  function pickup(o, time) {
+  function pickup(o, time, tier) {
     const kind = o.kind, data = loot[kind];
     const sheet = kind === 'coin' ? images.relics : images.guard;
     // Keep only one scale per kind. Mini and full atlases never share poses.
     const px = economy ? 64 : unit * ratio <= 66 ? 80 : 112;
     const count = economy ? 8 : 12;
-    if (data.px !== px || data.sheetWidth !== sheet.width) {
+    if (data.px !== px || data.sheetWidth !== sheet.width || data.tier !== tier) {
+      if (data.poses) for (const pose of data.poses) pose?.close?.();
+      data.tier = tier;
       data.px = px;
       data.sheetWidth = sheet.width;
       data.poses = new Array(count);
     }
     const cycle = time ? time * data.rate + o.x * 0.3 : 0;
     const phase = Math.floor((cycle - Math.floor(cycle)) * count);
-    const frame = (data.poses[phase] ??= lootPose(kind, data, sheet, px, phase / count));
+    const frame = (data.poses[phase] ??= lootPose(kind, data, sheet, px, phase / count, tier));
     const s = unit * 0.61;
     c.drawImage(frame, screenX(o.x, o.y) - s, screenY(o.y) - s, s * 2, s * 2);
   }
@@ -9816,7 +9847,7 @@ const Paint = (() => {
     // targets on a presentation clock without mutating pooled shots or saves.
     if (b.shots.length && (!still || !afterMatch)) volley(b, tier, still, aftermathTime);
     if (activeHits && !b.boss) drawContacts(dt, still);
-    for (const o of b.drops) pickup(o, still ? 0 : b.time);
+    for (const o of b.drops) pickup(o, still ? 0 : b.time, tier);
     // Keep the boss in front of the spell lane and converging projectiles.
     // Keep the labels of an active choice readable throughout the cast.
     // Sample one cast age for the spell and the hero pose, irrespective of

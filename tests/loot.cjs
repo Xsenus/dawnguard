@@ -88,6 +88,35 @@ async function main() {
           } finally {
             delete ctx.drawImage;
           }
+          // Compare each actual pickup texture independently. A change to
+          // the scene, another drop or the skill badge must not satisfy this.
+          const stamp = document.createElement('canvas');
+          stamp.width = stamp.height = 112;
+          const q = stamp.getContext('2d');
+          const rewards = kinds.map(() => new Set());
+          const first = [];
+          ctx.drawImage = function (src, ...args) {
+            if (args[1] > 530 && args[1] < 550) {
+              q.clearRect(0, 0, 112, 112);
+              q.drawImage(src, 0, 0);
+              const art = stamp.toDataURL();
+              if (first.length < kinds.length) first.push(art);
+              if (b.previewTier === 0 && art !== first[index]) throw Error('Rank leaked into retry');
+              rewards[index++].add(art);
+            }
+            return blit.call(this, src, ...args);
+          };
+          try {
+            for (b.previewTier of [0, 1, 2, 3, 0]) {
+              index = 0;
+              Paint.paint(b, 0);
+              if (index !== kinds.length) throw Error('Rank changed pickup draw budget');
+            }
+          } finally {
+            delete ctx.drawImage;
+            delete b.previewTier;
+          }
+          if (rewards.some((v) => v.size !== 4)) throw Error('Missing rank on a drop');
           b.drops.length = 0;
           b.x = b.target = -0.5;
           const loss = { kind: 'drain', v: 1, charge: 0 };
