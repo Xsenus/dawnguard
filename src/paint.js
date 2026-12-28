@@ -2395,6 +2395,8 @@ const Paint = (() => {
         if (!i && dive > 0) allyFlare(eagle, sx, syBird - s * 0.68, dive, tier);
       }
     }
+    // The squad has fallen. Retire the last live count before the results.
+    if (b.hp <= 0) return;
     const total = b.followers + 1 + b.mage + b.eagle + b.dwarf + b.guard;
     const label = total >= 1000000 ? World.squadSize(total) : String(total);
     const f = squadLabelSize();

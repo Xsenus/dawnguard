@@ -30,9 +30,13 @@ async function main() {
           const original = ctx.drawImage;
           const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
           const gear = new Set(), shields = new Set(), crowns = new Set();
-          let calls = 0, group, b;
+          let calls = 0, group, b, countTag, tagged;
+          const tagW = Math.ceil((25 + 14 * 0.7) * ratio);
+          const tagH = Math.ceil((6 + 14 * 1.4) * ratio);
           ctx.drawImage = function (art, ...rest) {
             calls++;
+            if (art.width === tagW && art.height === tagH) countTag = art;
+            if (art === countTag) tagged = true;
             if (group && art.width === group.px && art.height === group.px) {
               group.keys.add(art.toDataURL());
             }
@@ -62,6 +66,7 @@ async function main() {
           try {
             await prepare(1);
             const idle = frame();
+            if (!countTag) throw Error('Missing living squad counter');
             const empty = crop(280);
             for (let type = 0; type < World.troops.length; type++) {
               for (let rank = 0; rank < 4; rank++) {
@@ -93,7 +98,9 @@ async function main() {
               Object.assign(b, { hp: 0, status: 'lost', previewTier: rank });
               Paint.fx('lost', undefined, b, true);
               group = { px: 144, keys: shields };
+              tagged = false;
               frame(0.231);
+              if (tagged) throw Error('Squad counter survived the hero');
               const impact = crop(610);
               frame();
               if (impact !== crop(610)) throw Error('Shield moved on pause');
