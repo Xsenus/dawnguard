@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="application-version" content="1.32.8">
+  <meta name="application-version" content="1.32.9">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#071619">
   <meta name="description" content="Стражи Рассвета — фэнтезийная игра о защите ста двадцати шести земель. Выбирайте ворота, призывайте союзников и пройдите 12 600 битв.">
@@ -7957,6 +7957,10 @@ const World = (() => {
     ['Подрывник', 0.77, 1.1, 1.8],
     ['Тролль', 2.8, 0.61, 2.4],
   ];
+  // Presentation only, in troops order. The animation and its sound share
+  // a clock in seconds and a count of accents without changing simulation.
+  const fallDurations = Object.freeze([0.32, 0.39, 0.3, 0.42, 0.23, 0.45, 0.28, 0.25, 0.5]);
+  const breachBeats = Object.freeze([1, 2, 1, 1, 3, 2, 2, 3, 2]);
   const relics = [
     ['Штандарт дозора', '+4 лучника', 0],
     ['Золотая ветвь', '+1 рыцарь', 14],
@@ -8920,6 +8924,8 @@ const World = (() => {
     random,
     clamp,
     troops,
+    fallDurations,
+    breachBeats,
     fresh,
     read,
   };
@@ -15460,8 +15466,7 @@ const Paint = (() => {
     }
     c.drawImage(shadow, x - w, y - h, w * 2, h * 2);
   }
-  let corpses = [],
-    cast = null,
+  let cast = null,
     fireTime = -10,
     lean = 0,
     fallTime = 0,
@@ -16645,15 +16650,15 @@ const Paint = (() => {
   // The same stride drives both axes. No second trigonometric pass or sprite
   // transform is needed, even for an entire mixed regiment.
   const marches = [
-    { rate: 10, lift: 0.068, sway: 0.012, fall: 0.32, tint: '#ffce72' }, // Orc
-    { rate: 7, lift: 0.032, sway: 0.035, fall: 0.39, tint: '#d3e2ef' }, // Shield bearer
-    { rate: 8.6, lift: 0.05, sway: 0.02, fall: 0.3, tint: '#ffd7a3' }, // Archer
-    { rate: 4.2, lift: 0.09, sway: 0.013, fall: 0.42, tint: '#e0a2ff' }, // Shaman
-    { rate: 16, lift: 0.11, sway: 0.024, fall: 0.23, tint: '#e2ffac' }, // Warg
-    { rate: 5.9, lift: 0.045, sway: 0.04, fall: 0.45, tint: '#ffc692' }, // Crusher
-    { rate: 13, lift: 0.081, sway: 0.037, fall: 0.28, tint: '#ff8b67' }, // Berserker
-    { rate: 11, lift: 0.076, sway: 0.025, fall: 0.25, tint: '#ff993a' }, // Sapper
-    { rate: 5.1, lift: 0.039, sway: 0.052, fall: 0.5, tint: '#a4e7ff' }, // Troll
+    { rate: 10, lift: 0.068, sway: 0.012, tint: '#ffce72' }, // Orc
+    { rate: 7, lift: 0.032, sway: 0.035, tint: '#d3e2ef' }, // Shield bearer
+    { rate: 8.6, lift: 0.05, sway: 0.02, tint: '#ffd7a3' }, // Archer
+    { rate: 4.2, lift: 0.09, sway: 0.013, tint: '#e0a2ff' }, // Shaman
+    { rate: 16, lift: 0.11, sway: 0.024, tint: '#e2ffac' }, // Warg
+    { rate: 5.9, lift: 0.045, sway: 0.04, tint: '#ffc692' }, // Crusher
+    { rate: 13, lift: 0.081, sway: 0.037, tint: '#ff8b67' }, // Berserker
+    { rate: 11, lift: 0.076, sway: 0.025, tint: '#ff993a' }, // Sapper
+    { rate: 5.1, lift: 0.039, sway: 0.052, tint: '#a4e7ff' }, // Troll
   ];
   const bossMarch = { rate: 10, lift: 0.016, sway: 0, fall: 0.8, tint: '#ffce72' };
   // Each attack has a distinct silhouette. Construct the Paths lazily so
@@ -16669,9 +16674,16 @@ const Paint = (() => {
     'M-38 -16 L-12 -11 L0 -39 L9 -10 L36 -18 L16 4 L34 25 L6 18 L-6 39 L-15 17 L-40 20 L-21 0 Z',
     'M-43 4 L-27 -12 L-12 7 L0 -31 L12 7 L27 -12 L43 4 M-27 21 L0 32 L27 21',
   ];
-  const strikes = [];
+  // Audio and movement share a start time. A second accent falls at
+  // 38.5% of the clip, or two shorter echoes at 25.7% and 51.3%.
+  function accentAt(age, beats) {
+    const beat = age * beats / 0.77;
+    const i = Math.round(beat);
+    return i < beats ? Math.max(0, 1 - 3.2 * Math.abs(beat - i)) : 0;
+  }
+  const strikes = [], strikeArt = [];
   let strikeCount = 0;
-  function recordStrike(u, ranged) {
+  function recordStrike(u, ranged, b) {
     if (strikeCount >= (economy ? 3 : 7)) return;
     const hit = (strikes[strikeCount++] ??= {});
     hit.x = u.x;
@@ -16679,44 +16691,72 @@ const Paint = (() => {
     hit.type = u.type;
     hit.age = 0;
     hit.ranged = ranged;
+    // The sapper still breaks the streak in an empty lane. Keep the
+    // missed fuse distinct from an explosion and lock it at crossing.
+    hit.missed = u.type === 7 && Math.abs(u.x - b.x) >= 0.4;
+    hit.rank = b.previewTier ?? World.effectTier(b.level.n, b.base);
   }
-  function strikeMark(type) {
-    const style = marches[type];
-    if (style.mark) return style.mark;
-    const mark = (style.mark = document.createElement('canvas'));
-    mark.width = mark.height = 96;
+  function strikeMark(type, rank, missed) {
+    const id = (missed ? marches.length : type) * 4 + rank;
+    if (strikeArt[id]) return strikeArt[id];
+    const tint = missed ? '#80f0e2' : marches[type].tint;
+    const mark = strikeArt[id] = document.createElement('canvas');
+    mark.width = mark.height = 144;
     const q = mark.getContext('2d');
-    q.drawImage(haloTexture(style.tint), 0, 0, 96, 96);
-    q.translate(48, 48);
-    const path = new Path2D(attackMarks[type]);
+    q.drawImage(haloTexture(tint), 0, 0, 144, 144);
+    q.translate(72, 72);
     q.lineCap = q.lineJoin = 'round';
-    q.lineWidth = 9;
+    const rim = q.createLinearGradient(0, -50, 0, 45);
+    rim.addColorStop(0, '#fffde3');
+    rim.addColorStop(0.46, tint);
+    rim.addColorStop(1, '#e7723b');
+    for (let side = 0; side < 2; side++) {
+      q.scale(-1, 1);
+      q.save();
+      q.rotate(-rank * 0.2);
+      for (let n = 0; n <= rank; n++) {
+        inlay(q, 'M45 0L56 -5L68 0L54 5Z', rim, '#512231');
+        q.rotate(0.4);
+      }
+      q.restore();
+    }
+    const path = new Path2D(missed
+      ? 'M-29 3A29 29 0 1 0 29 3L12 -16H-12Z M0 -16Q-1 -33 15 -31M-32 31L32 -33'
+      : attackMarks[type]);
+    q.lineWidth = 12;
     q.strokeStyle = '#43101c';
     q.stroke(path);
-    q.fillStyle = style.tint;
+    q.fillStyle = '#571726';
     if (type !== 2 && type !== 4 && type !== 5 && type !== 8) q.fill(path, 'evenodd');
-    q.lineWidth = 5;
-    q.strokeStyle = '#fff2ca';
+    q.lineWidth = 6;
+    q.strokeStyle = rim;
     q.stroke(path);
     return mark;
   }
+  // Principal displacement of each attack: swipe, bash, plunge, lift,
+  // rake, slam, scissor, detonation, ice quake. No per-hit rotations.
+  const strikeDx = [0.34, 0, 0, 0, -0.29, 0, 0.13, 0, 0];
+  const strikeDy = [-0.12, 0.09, 0.35, -0.3, 0.08, 0.3, 0.1, -0.12, 0.16];
   function drawStrikes(dt, still) {
+    if (economy && strikeCount > 3) strikeCount = 3;
     let count = 0;
     for (let i = 0; i < strikeCount; i++) {
       const hit = strikes[i];
-      const age = (hit.age += dt) / (hit.ranged ? 0.32 : marches[hit.type].fall);
+      const type = hit.type;
+      const age = (hit.age += dt) / (hit.ranged ? 0.32 : World.fallDurations[type]);
       if (age >= 1) continue;
       strikes[i] = strikes[count];
       strikes[count++] = hit;
       const f = still ? 0.4 : age;
-      const x = screenX(hit.x, hit.y);
-      // Draw a ranged release above the sender. A breach lands below
-      // the line, clear of the active dodge lanes and the squad counter.
-      const y =
-        screenY(hit.y) + (hit.ranged ? -unit * scale(hit.y) * (1.1 + f * 0.4) : unit * (0.32 + f * 0.6));
-      const r = unit * (hit.ranged ? 0.31 : 0.44) * (0.8 + f * 0.55);
+      const pulse = still || hit.ranged || hit.missed ? 0 : accentAt(age, World.breachBeats[type]);
+      const arc = still || hit.ranged ? 0 : 1 - (1 - age) ** 3 - 0.55;
+      const x = screenX(hit.x, hit.y) + unit * arc * (hit.missed ? Math.sign(hit.x) * 0.38 : strikeDx[type]);
+      const y = screenY(hit.y) + unit * (hit.ranged ? -scale(hit.y) * (1.1 + f * 0.4)
+        : 0.36 + f * 0.51 + arc * strikeDy[type]);
+      const r = unit * (hit.ranged ? 0.4 : 0.53) * (0.83 + hit.rank * 0.05 + f * 0.38 + pulse * 0.2);
+      const h = r * (1 + pulse * (type === 5 || type === 8 ? -0.28 : 0.1));
       c.globalAlpha = Math.min(1, (1 - age) * 1.65);
-      c.drawImage(strikeMark(hit.type), x - r, y - r, r * 2, r * 2);
+      c.drawImage(strikeMark(type, hit.rank, hit.missed), x - r, y - h, r * 2, h * 2);
     }
     c.globalAlpha = 1;
     strikeCount = count;
@@ -17657,7 +17697,8 @@ const Paint = (() => {
         light(x, sy - s * 0.86, s * (0.27 + tier * 0.049), World.weapons[firedWeapon][5], recoil * 0.52);
     }
     if (b.hp <= 0) {
-      light(x, sy - s * 0.47, s * 1.4, '#ff2209', 0.44);
+      if (reduced.matches) light(x, sy - s * 0.47, s * 1.4, '#ff2209', 0.44);
+      else if (fallTime < 1) breakSeal(0, tier, '#ff472a', x, sy - s * 0.5, s * 1.48, fallTime);
     }
     if (b.eagle) {
       const birds = Math.min(4, b.eagle);
@@ -17673,6 +17714,8 @@ const Paint = (() => {
         if (!i && dive > 0) allyFlare(eagle, sx, syBird - s * 0.68, dive, tier);
       }
     }
+    // The squad has fallen. Retire the last live count before the results.
+    if (b.hp <= 0) return;
     const total = b.followers + 1 + b.mage + b.eagle + b.dwarf + b.guard;
     const label = total >= 1000000 ? World.squadSize(total) : String(total);
     const f = squadLabelSize();
@@ -18222,7 +18265,7 @@ const Paint = (() => {
     const cellSize = Math.max(8, unit * (economy ? 0.42 : 0.23), W / 127, H / 127);
     // Submit shafts in colour runs, then paint arrowheads in batches.
     // Quantise only the drawing grid. Collision and damage still use every shot.
-    let n = 0, birds = 0, ink = null;
+    let n = 0, birds = 0, prisms = 0, thorns = 0, ink = null;
     const length = unit * (0.44 + tier * 0.025);
     c.lineWidth = Math.max(2, unit * 0.053);
     for (const p of b.shots) {
@@ -18237,6 +18280,8 @@ const Paint = (() => {
       if (shotCells[cell] === shotStamp) continue;
       shotCells[cell] = shotStamp;
       if (p.kind === 'wing') birds++;
+      else if (p.kind === 'prism') prisms++;
+      else if (p.kind === 'thorn') thorns++;
       const dx = x - screenX(p.u.x, p.u.y);
       const boost = charge(p);
       const k = (length * (1 + boost * 0.66)) / (Math.sqrt(dx * dx + dy * dy) || 1);
@@ -18289,9 +18334,10 @@ const Paint = (() => {
           c.fill();
           tips = null;
         }
-        // Allied arrows must not fold the wings of a lone bird.
-        const dense = p.kind !== 'wing' || birds > 8;
-        projectile(p, time, v.x, v.y, v.dx, v.dy, dense, tier, birds);
+        // Count each family separately. A crossing volley must not shrink a
+        // lone bird, prism or thorn or stop its individual animation.
+        const group = p.kind === 'wing' ? birds : p.kind === 'prism' ? prisms : p.kind === 'thorn' ? thorns : 0;
+        projectile(p, time, v.x, v.y, v.dx, v.dy, !group || group > 8, tier, group);
       }
     }
     if (tips) c.fill();
@@ -18571,18 +18617,26 @@ const Paint = (() => {
   // streams behind the body. The shaft, flight direction and target all come
   // from the live projectile, including the two falcons summoned from the sky.
   const flights = { glacier: 0, prism: 1, thorn: 2, wing: 3, flame: 4, foxfire: 5, falcon: 6 };
+  // A crystal mark may switch on and off as earlier shots land. Read
+  // the current target at draw time; never store the cue on a pooled shot.
+  const markedPrism = 7;
+  function markedTarget(p) {
+    return p.u.crystal && p.u.hp > 0;
+  }
   const flightInk = ['#52dfff', '#cb87ff', '#81e53d', '#ffd360', '#ff6518', '#ff401e', '#f7a940'];
   const flightFrames = [];
   function flightTip(type, tier, pose) {
-    // Flocked sunbirds use a compact silhouette. Preserve all three
-    // articulated frames for single shots, with their own cache slots.
-    const compact = type === flights.wing && pose === 3;
-    const key = compact ? 7 * 12 + tier : type * 12 + tier * 3 + pose;
+    // The fourth pose is reserved for compact silhouettes. Retain the
+    // three individual poses, including the wings of single birds.
+    const compact = pose === 3;
+    const key = type * 16 + tier * 4 + pose;
     if (flightFrames[key]) return flightFrames[key];
     const art = flightFrames[key] = document.createElement('canvas');
     art.width = art.height = 96;
     const q = art.getContext('2d');
-    const ink = flightInk[type];
+    const marked = type === markedPrism;
+    if (marked) type = flights.prism;
+    const ink = marked ? '#ffae45' : flightInk[type];
     const white = type === 0 ? '#e5ffff' : '#fffad6';
     const dark = ['#104a89', '#632bb4', '#194b28', '#8e3d12', '#b62910', '#9c2118', '#633923'][type];
     q.drawImage(haloTexture(ink), 0, 0, 96, 96);
@@ -18607,6 +18661,46 @@ const Paint = (() => {
     for (const sign of [-1, 1]) {
       q.save();
       q.scale(1, sign);
+      if (marked) {
+        // Split gold core, with three rays instead of a single leading
+        // point. Keep the violet centre for recognition on a bright field.
+        shape('M-42 0 L-21 7 L-29 20 L-12 15 L2 22 L31 0Z', '#ffbc21', '#621864', 3.8);
+        shape('M-25 0 L-4 14 L21 0Z', sign > 0 ? '#943ce8' : '#fff3fc', '#fff897', 2);
+        shape('M-13 0 L-2 5 L13 0Z', sign > 0 ? '#f5ffff' : '#6ee8ff');
+      } else if (compact && type === flights.prism) {
+        // An amethyst with a bright edge and a central split. Each extra
+        // rank adds one pair of facets rather than a cloud of luminous dots.
+        shape('M-42 0 L-8 22 L12 18 L32 0Z', sign > 0 ? '#7941ce' : '#c490ff', '#321363', 3.8);
+        shape('M-36 0 L-8 17 L3 0Z', sign > 0 ? '#9253f0' : '#fcf2ff');
+        shape('M-5 16 L3 0 L25 0Z', sign > 0 ? '#55d6ff' : '#dc90ff', '#f7ecff', 2);
+        shape('M-29 0 L-3 3 L12 0', null, '#ffffff', 2);
+      }
+      if (marked || (compact && type === flights.prism)) {
+        for (let j = 0; j < tier; j++) {
+          const y = 16 - j * 7;
+          const x = 9 + j * 10;
+          shape('M' + x + ' ' + y + 'l4 14 8 -6Z', j === 1 ? '#69f9ff' : '#ffebff', '#592195', 2.5);
+        }
+        q.restore();
+        continue;
+      }
+      if (compact && type === flights.thorn) {
+        // The narrow tip leaves space for a sprig of paired barbs. Keep
+        // the dark rim visible against both grass and the icy bridge.
+        shape('M-44 0 Q-20 1 -3 16 L-7 9 Q14 13 34 0Z', shine, '#133b23', 3.8);
+        shape('M-35 0 Q-20 1 -6 9 L-14 3 Q7 9 23 0Z', sign > 0 ? '#ffe86e' : '#e5ff86');
+        for (let j = 0; j < tier; j++) {
+          q.save();
+          q.translate(j * 11, 0);
+          q.scale(1, 1 - j * 0.21);
+          shape('M-15 2 Q3 6 13 25 Q-5 24 -15 2Z', j === 1 ? '#63e558' : '#b0ff4d', '#184b19', 3);
+          shape('M-7 8 L9 22', null, '#ffffdb', 2.5);
+          q.restore();
+        }
+        shape('M-36 0 L-3 2 L32 0Z', '#fffde1');
+        q.restore();
+        continue;
+      }
       if (compact) {
         // Dark leading edge and bright vanes stay separated even when
         // neighbouring birds cross. Each upgrade opens one more feather.
@@ -18676,16 +18770,20 @@ const Paint = (() => {
   }
   // Twenty-four headings for a dense formation. Single projectiles are
   // drawn at their exact angle with articulated wings and a breathing tail.
-  const flockAngles = stampCache(72, 7 * 4 * 24 * 64);
+  const flockAngles = stampCache(72, 8 * 4 * 24 * 64);
   function flightType(p) {
     return p.kind === 'bounce' && p.origin === 'sky' ? flights.falcon : flights[p.kind];
   }
-  function flightRadius(type, size, tier, birds) {
+  function compactFlight(type) {
+    return type === flights.wing || type === flights.prism || type === flights.thorn;
+  }
+  function flightRadius(type, size, tier, group) {
     // Limit alpha overdraw inside the formation. The spread, trails and
     // actual hit tests are independent of this visual radius.
-    if (type === flights.wing && birds > 8) {
+    if (group > 8 && compactFlight(type)) {
       // Ease into the compact footprint as the flock fills the screen.
-      const k = Math.min(1, (birds - 8) / 16);
+      const k = Math.min(1, (group - 8) / 16);
+      if (type !== flights.wing) return Math.max(12 - 4 * k, size * (0.86 - 0.31 * k)) * (1 + tier * 0.065);
       return Math.max(12 - 3 * k, size * (1.02 - 0.42 * k)) * (1 + tier * 0.065);
     }
     return Math.max(12, size * (type < 3 ? 0.86 : 1.02)) * (1 + tier * 0.065);
@@ -18705,25 +18803,29 @@ const Paint = (() => {
     }
     const cache = shell ? shellAngles : flockAngles;
     const steps = shell ? 48 : 24;
+    const prism = kind === 'prism';
     const base = (type * 4 + tier) * steps;
     c.resetTransform();
     for (let i = 0; i < n; i++) {
       const v = trails[i];
-      const image = orientedTip(cache, base, steps, Math.atan2(v.dy, v.dx), radius, type, tier);
+      const marked = prism && markedTarget(v.p);
+      const image = orientedTip(cache, marked ? (markedPrism * 4 + tier) * steps : base,
+        steps, Math.atan2(v.dy, v.dx), radius, marked ? markedPrism : type, tier);
       c.drawImage(image, Math.round(v.x * ratio) - radius, Math.round(v.y * ratio) - radius);
       v.p = null;
     }
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
     return true;
   }
-  function flight(type, time, x, y, dx, dy, dense, tier, size, birds) {
+  function flight(type, time, x, y, dx, dy, dense, tier, size, group, marked) {
     const turn = Math.atan2(dy, dx);
     const t = !dense && !reduced.matches && !economy ? time * (type === 4 ? 21 : 18) : 0;
     const pose = type < 3 ? 0 : Math.abs(2 - (((t + 2) | 0) & 3));
-    const r = flightRadius(type, size, tier, birds);
+    const r = flightRadius(type, size, tier, group);
+    const variant = marked ? markedPrism : type;
     if (dense && r * ratio <= 64)
-      return rotatedTip(flockAngles, type, tier, 24, turn, r, x, y);
-    const art = flightTip(type, tier, dense && type === flights.wing ? 3 : pose);
+      return rotatedTip(flockAngles, variant, tier, 24, turn, r, x, y);
+    const art = flightTip(variant, tier, dense && compactFlight(type) ? 3 : pose);
     c.save();
     c.translate(x, y);
     c.rotate(turn);
@@ -18738,7 +18840,7 @@ const Paint = (() => {
     let image = cache.data[key];
     if (!image) {
       const sprite = cache === shellAngles
-        ? shellTip(type ? 'cannon' : 'mortar', tier) : flightTip(type, tier, type === flights.wing ? 3 : 0);
+        ? shellTip(type ? 'cannon' : 'mortar', tier) : flightTip(type, tier, compactFlight(type) ? 3 : 0);
       const side = 2 * radius;
       const art = typeof OffscreenCanvas === 'function'
         ? new OffscreenCanvas(side, side) : document.createElement('canvas');
@@ -18759,7 +18861,7 @@ const Paint = (() => {
     if (ratio === 1) c.drawImage(image, tx, ty);
     else c.drawImage(image, tx / ratio, ty / ratio, side / ratio, side / ratio);
   }
-  function projectile(p, time, x, y, dx, dy, dense, tier, birds = 0) {
+  function projectile(p, time, x, y, dx, dy, dense, tier, group = 0) {
     const size = unit * 0.44;
     const special = specials[p.kind];
     if (special && p.origin === 'hero') {
@@ -18773,7 +18875,7 @@ const Paint = (() => {
       c.restore();
     } else if (p.kind in flights || (p.kind === 'bounce' && p.origin === 'sky')) {
       const type = p.kind === 'bounce' ? flights.falcon : flights[p.kind];
-      flight(type, time, x, y, dx, dy, dense, tier, size, birds);
+      flight(type, time, x, y, dx, dy, dense, tier, size, group, type === flights.prism && markedTarget(p));
     } else if (p.kind === 'mortar' || p.kind === 'cannon') {
       const r = Math.max(10, size * (0.8 + tier * 0.045));
       const turn = Math.atan2(dy, dx);
@@ -19496,11 +19598,11 @@ const Paint = (() => {
     if (event === 'chain') return chainArc(v);
     if (event === 'warn') {
       const source = b.threats[b.threats.length - 1]?.source;
-      if (source && !source.boss && (source.type === 2 || source.type === 3)) recordStrike(source, true);
+      if (source && !source.boss && (source.type === 2 || source.type === 3)) recordStrike(source, true, b);
       return;
     }
     if (event === 'breach') {
-      recordStrike(v, false);
+      recordStrike(v, false, b);
       return;
     }
     if (event === 'ally') {
@@ -19700,48 +19802,7 @@ const Paint = (() => {
       firedWeapon = b.weapon;
       volleyPower = 1 - 1 / Math.max(1, b.shotBoost || 1);
     }
-    if (event === 'lost') {
-      burst(b.x, 0.81, '#ff9944', 32);
-      ring(b.x, 0.82, '#e56b40', 2);
-    }
-    if (event === 'death') {
-      const march = v.boss ? bossMarch : marches[v.type];
-      const frozen = v.freeze > 0;
-      const tint = frozen ? '#9be6ff' : v.dot > 0 ? '#ff7b32' : march.tint;
-      if (!reduced.matches) {
-        if (!v.boss) burst(v.x, v.y - 0.018, tint, 4);
-        // Preserve the leader during a simultaneous wipe of the remaining army.
-        if (corpses.length >= (economy ? 8 : maxCorpses)) corpses.splice(corpses[0].big ? 1 : 0, 1);
-        corpses.push({
-          x: v.x,
-          y: v.y,
-          id: v.id,
-          big: v.boss,
-          effect: v.boss ? 0 : frozen ? 1 : v.dot > 0 ? 2 : 0,
-          age: 0,
-          life: march.fall,
-          rank: b.previewTier ?? World.effectTier(b.level.n, b.base),
-          crown: b.level.tier,
-          tint: v.boss ? World.weapons[b.weapon][5] : tint,
-          // A frozen target settles in place, light troops tumble and a
-          // troll falls under its own weight instead of flying sideways.
-          inertia: frozen ? 0 : 0.32 / march.fall,
-          sheet: v.boss ? bossSheet(b.level) : 'horde',
-          tile: v.boss
-            ? b.level.bossSprite
-            : v.type
-              ? v.type + 3
-              : frozen ? 0 : Math.floor((b.time * 10 + v.id * 7) * 0.68) % 4,
-          scale: v.boss
-            ? 2.55 + 0.45 * b.level.tier
-            : v.type === 8 || v.type === 5
-              ? 1.24
-              : v.type === 4
-                ? 0.75
-                : 0.96,
-        });
-      }
-    }
+    if (event === 'death') return recordFall(v, b);
     if (event === 'hurt') {
       shakes = 0.22;
       flash = 0.39;
@@ -19773,10 +19834,6 @@ const Paint = (() => {
       mark.age = 0;
     }
     if (event === 'boss' || event === 'fall') shakes = 0.45;
-    if (event === 'fall' && !reduced.matches) {
-      burst(v.x, v.y, '#ffcf6a', 24);
-      ring(v.x, v.y, '#fff2a3', 2.4 + b.level.tier * 0.44);
-    }
     if (event === 'pearl') {
       const col = v === 2 ? '#ffeb89' : '#6ffaff';
       ring(b.x, 0.79, col, v === 2 ? 3 : 1.55);
@@ -19813,44 +19870,155 @@ const Paint = (() => {
       particles.splice(0, excess);
     }
   }
-  // The defeat sequence fits the existing 0.87 s results delay. Broken
-  // crown points rise, turn and fall away from the collapsing silhouette.
-  function brokenCrown(p, x, y, size, age) {
-    const t = Math.max(0, (age - 0.1) / 0.9);
-    const pulse = Math.sin(Math.PI * t);
-    const radius = size * (0.13 + t * (1.3 - t * 0.6));
-    const pieces = (economy ? 5 : 8) + p.rank + p.crown;
+  // Shattered diadem for a defeated leader, split shield for the squad.
+  // Keep the 0.8/0.6 s motion inside the existing results delays. Each
+  // half is cached separately so its spin stays smooth at any frame rate.
+  const brokenSeals = [];
+  function regalia(crown, rank, side) {
+    const id = (crown * 4 + rank) * 2 + (side > 0 ? 1 : 0);
+    if (brokenSeals[id]) return brokenSeals[id];
+    const art = brokenSeals[id] = document.createElement('canvas');
+    art.width = art.height = 144;
+    const q = art.getContext('2d');
+    q.translate(72, 72);
+    q.lineJoin = 'round';
+    const metal = q.createLinearGradient(0, -48, 0, 40);
+    metal.addColorStop(0, '#fffddd');
+    metal.addColorStop(0.5, crown ? '#ffba36' : '#f47a54');
+    metal.addColorStop(0.61, '#7b3624');
+    metal.addColorStop(1, '#fff9bd');
+    const ink = ['#fa5143', '#5be8fc', '#e071ff', '#ff4a46'][crown];
+    q.drawImage(haloTexture(ink), -72, -72, 144, 144);
+    q.scale(side, 1);
+    // Opposing fracture edges meet at the beginning of the fall.
+    const crack = side > 0 ? 'L-28 9L-18 1L-30 -6L-20 -17' : 'L-22 9L-32 1L-20 -6L-30 -17';
+    if (crown) {
+      inlay(q, 'M-25 -37L-6 -13L5 -32L12 -7L42 -34L27 25L-25 25' + crack + 'Z', metal, '#371925', 6);
+      inlay(q, 'M-18 9L25 6L23 18L-21 19Z', '#572127', '#ffde78');
+      inlay(q, 'M-2 -18L9 -2L-2 12L-11 -1Z', ink, '#fffac6');
+      for (let j = 0; j < crown; j++) {
+        q.save();
+        q.translate(-21 + j * 24, j === 0 ? -40 : j === 1 ? -35 : -27);
+        inlay(q, 'M0 -9L6 0L0 8L-6 0Z', ink, '#fff9af');
+        q.restore();
+      }
+    } else {
+      inlay(q, 'M-25 -46L32 -24Q31 26 -25 52' + crack + 'Z', metal, '#3f101a', 6);
+      inlay(q, 'M-15 -28L21 -16Q17 10 -15 32L-8 7L-17 -2Z', '#551828', '#fffab7');
+      inlay(q, 'M-5 -19L12 -10L0 4Z', '#fb5535');
+    }
+    for (let i = 0; i <= rank; i++) {
+      q.save();
+      q.translate(-16 + i * 12, crown ? 34 : -47 + i * 5);
+      inlay(q, 'M0 -6L4 0L0 6L-4 0Z', '#fff8c6', '#b95a22', 2);
+      q.restore();
+    }
+    return art;
+  }
+  function breakSeal(crown, rank, tint, x, y, size, t) {
+    const pulse = accentAt(t, crown || 2);
+    const reach = 1 - (1 - t) ** 3;
+    const span = size * (0.32 + rank * 0.025 + pulse * 0.046);
+    const dx = span * 0.34 + reach * size * (crown ? 0.67 : 0.49);
+    const dy = size * t * (1.92 * t - (crown ? 1.21 : 0.84));
     c.save();
-    c.globalCompositeOperation = 'lighter';
-    c.globalAlpha = pulse;
-    light(x, y, size * 0.73, p.tint, 0.62);
-    c.lineWidth = Math.max(1, size * 0.026 * (1 - t));
-    oval(x, y, radius, radius * 0.81, '#ffdc85', true);
-    for (let i = 0; i < pieces; i++) {
-      const angle = (i * Math.PI * 2) / pieces + p.tile * 0.31;
-      const d = radius * (i % 2 ? 0.85 : 1.16);
-      const px = x + d * Math.cos(angle);
-      const py = y + d * Math.sin(angle) * 0.76 + size * (t * t * 0.6 - t * 0.45);
-      const length = size * (0.1 + (i % 3) * 0.025) * (1 - t * 0.5);
+    c.globalAlpha = Math.min(1, (1 - t) * 2.8);
+    const ring = size * (0.17 + reach * 0.73 + pulse * 0.07);
+    light(x, y, ring, tint, 0.43 + 0.35 * pulse);
+    c.lineWidth = Math.max(1, size * (0.013 + 0.015 * pulse));
+    oval(x, y, ring, ring * (crown ? 0.69 : 0.39), crown ? '#ffdf91' : '#ff6743', true);
+    for (let side = -1; side <= 1; side += 2) {
       c.save();
-      c.translate(px, py);
-      c.rotate(angle + t * (i % 2 ? 2 : -3));
-      c.fillStyle = i % 2 ? '#ffb537' : p.tint;
-      c.beginPath();
-      c.moveTo(-length, 0);
-      c.lineTo(0, -length * 0.39);
-      c.lineTo(length, 0);
-      c.lineTo(-length * 0.23, length * 0.32);
-      c.fill();
-      c.fillStyle = '#fff6cf';
-      c.beginPath();
-      c.moveTo(-length, 0);
-      c.lineTo(0, -length * 0.39);
-      c.lineTo(length, 0);
-      c.fill();
+      c.translate(x + side * dx, y + dy);
+      c.rotate(side * t * (crown ? 2.9 : 1.62));
+      c.drawImage(regalia(crown, rank, side), -span, -span, 2 * span, 2 * span);
       c.restore();
     }
     c.restore();
+  }
+  // Preserve the leader during a simultaneous wipe. Each slot contains
+  // numbers and short asset keys only, never a reference to a combat unit.
+  const fallen = Array.from({ length: maxCorpses }, () => ({}));
+  let fallenCount = 0, replaceAt = 0;
+  function recordFall(u, b) {
+    if (reduced.matches) return;
+    const limit = economy ? 8 : maxCorpses;
+    let p;
+    if (fallenCount < limit) {
+      p = fallen[fallenCount++];
+    } else {
+      if (replaceAt >= limit) replaceAt = 0;
+      if (fallen[replaceAt].big) replaceAt = (replaceAt + 1) % limit;
+      p = fallen[replaceAt++];
+    }
+    const big = !!u.boss, frozen = u.freeze > 0;
+    p.x = u.x;
+    p.y = u.y;
+    p.id = u.id;
+    p.type = u.type;
+    p.big = big;
+    p.effect = big ? 0 : frozen ? 1 : u.dot > 0 ? 2 : 0;
+    p.age = 0;
+    p.life = big ? bossMarch.fall : World.fallDurations[u.type];
+    p.rank = b.previewTier ?? World.effectTier(b.level.n, b.base);
+    p.crown = b.level.tier;
+    p.tint = big ? World.weapons[b.weapon][5] : null;
+    p.inertia = frozen ? 0 : 0.32 / p.life;
+    p.sheet = big ? bossSheet(b.level) : 'horde';
+    p.tile = big ? b.level.bossSprite : u.type ? u.type + 3
+      : frozen ? 0 : Math.floor((b.time * 10 + u.id * 7) * 0.68) % 4;
+    p.scale = big ? 2.55 + 0.45 * p.crown : u.type === 8 || u.type === 5 ? 1.24 : u.type === 4 ? 0.75 : 0.96;
+  }
+  // Equipment takes a separate arc as the silhouette falls. These are
+  // decorative fragments, never pick-ups or incoming projectiles.
+  const relicShapes = [
+    'M-16 20L9 -21L13 -18L-12 23Z M-7 -26Q4 -14 22 -13L26 0Q0 3 -12 -15Z', // axe
+    'M-23 -17L0 -25L-5 -2L5 0L-9 22Q-23 13 -23 -17Z M7 -23L23 -17Q21 8 0 23L13 -4L3 -7Z',
+    'M-20 18Q9 23 23 -21Q5 13 -20 11Z M-20 18L-6 -5 M23 -21L5 -12', // snapped bow
+    'M0 -27L15 -6L1 3L-16 -5Z M-16 1L0 10L16 0L0 25Z', // staff crystal
+    'M-20 -19Q-20 10 2 22Q-7 0 -3 -12Z M6 -12L22 -18Q22 1 11 11Z',
+    'M-21 -18L20 -21L23 0L-21 4Z M-3 6L5 5L8 22L-2 23Z', // hammer
+    'M-21 -21L12 -2L16 9L5 6Z M-21 18L-3 -3L4 2L-5 11Z M7 -8L21 -19L14 -4Z',
+    'M-22 8L-11 -9L-4 0L8 -13L11 -5L22 -8Q23 19 0 20Q-14 20 -22 8Z M-4 -14L-9 -24L3 -20L2 -12Z',
+    'M-23 -5L-9 -17L0 -3L-8 13Z M2 3L10 -26L23 -7L12 16Z M-9 19L-2 9L6 22Z',
+  ];
+  const relicArt = [];
+  function looseGear(type, rank) {
+    const id = type * 4 + rank;
+    if (relicArt[id]) return relicArt[id];
+    const art = relicArt[id] = document.createElement('canvas');
+    art.width = art.height = 96;
+    const q = art.getContext('2d');
+    const ink = marches[type].tint;
+    q.drawImage(haloTexture(ink), 0, 0, 96, 96);
+    q.translate(48, 48);
+    const metal = q.createLinearGradient(-14, -19, 9, 20);
+    metal.addColorStop(0, '#fffde6');
+    metal.addColorStop(0.44, ink);
+    metal.addColorStop(0.5, '#533229');
+    metal.addColorStop(0.81, ink);
+    metal.addColorStop(1, '#fff3cb');
+    q.lineJoin = q.lineCap = 'round';
+    inlay(q, relicShapes[type], metal, '#251426', 5);
+    for (let j = 0; j < rank + 1; j++) {
+      inlay(q, 'M29 0L34 -4L44 0L34 4Z', '#fff8ce', ink, 2);
+      q.rotate(1.63);
+    }
+    return art;
+  }
+  // Contact on the bridge, a rising arc and a shorter ground bounce.
+  // Heavy shields spin less than axes and arrowheads.
+  const tumble = [4.1, 1.5, 3.9, 2.1, 4.7, 2.4, 5.3, 3.3, 1.3];
+  function disarm(p, t, size, side) {
+    const pulse = accentAt(t, World.breachBeats[p.type]);
+    const arc = t < 0.72 ? 4 * t * (0.72 - t) : 2.4 * (t - 0.72) * (1 - t);
+    const x = side * size * (0.06 + t * (0.63 + 0.34 * p.inertia));
+    const y = size * (-0.53 + 0.66 * t - arc * (0.61 + p.inertia * 0.44));
+    const r = size * (0.32 + p.rank * 0.027 + pulse * 0.06) * (1 - t * 0.26);
+    c.globalAlpha = Math.min(1, (1 - t) * 2.4);
+    c.translate(x, y);
+    c.rotate(side * (0.4 - t * tumble[p.type]));
+    c.drawImage(looseGear(p.type, p.rank), -r, -r, 2 * r, 2 * r);
   }
   // Shards fall under gravity, embers drift upward. Keep each burst to a
   // single draw and limit the atlas to two elements × four ranks × six poses.
@@ -19883,18 +20051,34 @@ const Paint = (() => {
         q.restore();
       }
     }
-    const r = size * (0.74 + 0.36 * age + 0.055 * p.rank);
+    const pulse = accentAt(age, ice ? 3 : 2);
+    const r = size * (0.74 + 0.36 * age + 0.055 * p.rank + 0.08 * pulse);
     c.globalAlpha = Math.min(1, (1 - age) * 2);
     c.drawImage(art, -r, -r - size * 0.48, 2 * r, 2 * r);
   }
   function aftermath(dt) {
-    if (!corpses.length) return;
-    if (reduced.matches) corpses.length = 0;
+    if (!fallenCount) return;
+    if (reduced.matches) fallenCount = 0;
+    // The automatic budget may change in the middle of a large volley.
+    // Keep an active leader even if the remaining slots are discarded.
+    const limit = economy ? 8 : maxCorpses;
+    if (fallenCount > limit) {
+      for (let i = limit; i < fallenCount; i++) {
+        if (!fallen[i].big) continue;
+        const old = fallen[0];
+        fallen[0] = fallen[i];
+        fallen[i] = old;
+        break;
+      }
+      fallenCount = limit;
+    }
     let write = 0;
-    for (const p of corpses) {
+    for (let i = 0; i < fallenCount; i++) {
+      const p = fallen[i];
       const age = (p.age += dt) / p.life;
       if (age >= 1) continue;
-      corpses[write++] = p;
+      fallen[i] = fallen[write];
+      fallen[write++] = p;
       const size = unit * scale(p.y) * p.scale,
         side = p.id % 2 === 0 ? -1 : 1;
       const x = screenX(p.x, p.y) + size * age * side * 0.21 * p.inertia;
@@ -19911,13 +20095,17 @@ const Paint = (() => {
         c.restore();
         fracture(p, age, size);
       } else {
+        c.save();
         c.rotate(side * age * age * (p.big ? 0.88 : 1.55 * p.inertia));
         tile(p.sheet, p.tile, 0, 0, size * (1 - age * 0.2));
+        c.restore();
+        if (!p.big) disarm(p, age, size, -side);
       }
       c.restore();
-      if (p.big) brokenCrown(p, x, y - size * 0.47, size, age);
+      if (p.big) breakSeal(p.crown, p.rank, p.tint, x, y - size * 0.47, size, age);
     }
-    corpses.length = write;
+    fallenCount = write;
+    if (write < limit) replaceAt = 0;
   }
   function drawEclipseSpell(cast, sx, sy, t) {
     const f = Math.min(1, t),
@@ -25636,7 +25824,7 @@ const Paint = (() => {
   }
   function clear() {
     for (const p of particles) recycle(p);
-    particles.length = corpses.length = 0;
+    particles.length = fallenCount = replaceAt = 0;
     arcs = 0;
     activeArcs.clear();
     activeHits = 0;
@@ -26663,6 +26851,19 @@ const Sound = (() => {
     ['rock', 0.17, 1.25, 1.06, -136],
     ['roar', 0.15, 0.77, 0.66, -218],
   ];
+  // Distinct contact timbres at the squad line, in World.troops order.
+  // The damage response (hurt, block or plate) has a separate cooldown.
+  const breaches = [
+    ['impact', 0.29], // fist
+    ['forge', 0.29], // shield
+    ['pierce', 0.23], // arrowhead
+    ['rift', 0.18], // spell
+    ['fang', 0.23], // claws
+    ['quake', 0.25], // hammer
+    ['stun', 0.19], // twin axes
+    ['blast', 0.23], // charge
+    ['rock', 0.29], // boulder
+  ];
   // Combat.fire emits immediately after appending the shot. Read its launch
   // and target while the pooled projectile is still owned by this attack.
   const allies = {
@@ -27602,14 +27803,32 @@ const Sound = (() => {
         // The following 'fall' owns the boss death cue.
         if (v.boss || voices.size >= 16 || ctx.currentTime - (recent.get('death') ?? -10) < 0.34) break;
         const [name, gain, rate, , bend] = troops[v.type];
-        const speed = rate * inflection('death');
-        // Same status priority as the death pose. Keep each species' pitch.
+        const rank = tier(b);
+        const speed = rate * inflection('death') * weight(b, rank);
+        // Keep the species' pitch and the pose's status priority. A burning
+        // silhouette crackles twice; ice breaks into three short accents.
         const frozen = v.freeze > 0;
         const burning = v.dot > 0;
         const key = frozen ? 'ice' : burning ? 'flame' : name;
         const curve = frozen ? 225 + bend * 0.25 : burning ? -252 + bend * 0.25 : bend;
+        const beats = frozen ? 3 : burning ? 2 : World.breachBeats[v.type];
         if (
-          play(key, gain, v.x, 0.34, 'death', speed, 'fx', false, frozen || burning ? 0.35 : 0.82, 0, curve)
+          play(
+            key,
+            gain,
+            v.x,
+            0.34,
+            'death',
+            speed,
+            'fx',
+            false,
+            World.fallDurations[v.type],
+            0,
+            curve * (1 + rank * 0.16),
+            v.x,
+            Infinity,
+            beats,
+          )
         )
           advance('death');
         break;
@@ -27633,22 +27852,26 @@ const Sound = (() => {
         break;
       }
       case 'breach': {
-        const [, , , rate, bend] = troops[v.type];
         // A missed explosive passes silently through the empty lane.
         if (v.type === 7 && Math.abs(v.x - x) >= 0.4) break;
+        const rank = tier(b);
+        const [key, gain] = breaches[v.type];
+        const [, , , rate, bend] = troops[v.type];
         play(
-          v.type === 7 ? 'blast' : v.type === 1 ? 'forge' : 'impact',
-          0.29,
+          key,
+          gain,
           v.x,
           0.34,
           'breach',
-          0.84 * rate,
+          0.84 * rate * weight(b, rank),
           'fx',
           false,
-          0.36,
+          World.fallDurations[v.type],
           0,
-          bend,
+          bend * (1 + rank * 0.16),
           x,
+          Infinity,
+          World.breachBeats[v.type],
         );
         break;
       }
@@ -27746,13 +27969,49 @@ const Sound = (() => {
         );
         break;
       }
-      case 'fall':
+      case 'fall': {
         bossHit.owner = null;
-        play('slain', 0.34, v.x, 0, 'fall', bossRate(b.level), 'fx', true, 1.85, 0, -90 * b.level.tier);
+        const rank = tier(b);
+        // One, two or three broken crown accents before the results sound.
+        play(
+          'slain',
+          0.34,
+          v.x,
+          0,
+          'fall',
+          bossRate(b.level) * weight(b, rank),
+          'fx',
+          true,
+          0.8,
+          0,
+          -90 * b.level.tier - rank * 44,
+          v.x,
+          Infinity,
+          b.level.tier,
+        );
         break;
-      case 'lost':
-        play('rock', 0.44, x, 0, 'lost', 0.78, 'fx', true);
+      }
+      case 'lost': {
+        const rank = tier(b);
+        // Knockdown and ground contact share the hero's 600 ms fall.
+        play(
+          'rock',
+          0.44,
+          x,
+          0,
+          'lost',
+          0.78 * weight(b, rank),
+          'fx',
+          true,
+          0.6,
+          0,
+          -184 - rank * 57,
+          x,
+          Infinity,
+          2,
+        );
         break;
+      }
     }
   }
   function finish(won) {
@@ -30042,6 +30301,7 @@ const Sound = (() => {
   viewport?.addEventListener('scroll', fitForm);
   el.paper.addEventListener('focusin', fitForm);
   function hideModal() {
+    stopKitTracking();
     el.modal.style.height = el.modal.style.top = '';
     if (['auth', 'recovery', 'security', 'order', 'orders', 'shop'].includes(screen))
       el.paper.replaceChildren();
@@ -30052,6 +30312,7 @@ const Sound = (() => {
     back = null;
   }
   function modal(key, title, html, small = false, close = true) {
+    stopKitTracking();
     stopIdleTimer();
     el.paper.dataset.screen = key;
     el.paper.className = small ? 'thin' : '';
@@ -30210,6 +30471,59 @@ const Sound = (() => {
     grid.scrollTop = previous != null && top >= previous && top + h <= previous + grid.clientHeight
       ? previous : top - (grid.clientHeight - h) / 2;
   }
+  // Grid columns change with orientation, safe insets and reading size. A
+  // pixel scroll offset can then point dozens of cards away from the player.
+  let kitObserver, kitAnchor, readingKit, kitTop;
+  function stopKitTracking() {
+    kitObserver?.disconnect();
+    kitObserver = kitAnchor = null;
+  }
+  function trackKit(card) {
+    kitAnchor = card;
+    readingKit = false;
+    if (typeof ResizeObserver === 'undefined') return;
+    const list = card.parentElement;
+    let width = list.clientWidth, height = list.clientHeight, content = list.scrollHeight;
+    list.addEventListener('scroll', () => {
+      // Ignore the browser clamping the old scroll position during reflow.
+      if (
+        kitAnchor?.parentElement !== list || list.scrollTop === kitTop ||
+        width !== list.clientWidth || height !== list.clientHeight || content !== list.scrollHeight
+      ) return;
+      kitTop = list.scrollTop;
+      const frame = list.getBoundingClientRect();
+      const top = Math.max(frame.top, el.paper.querySelector('h2').getBoundingClientRect().bottom);
+      const bottom = Math.min(frame.bottom, el.paper.getBoundingClientRect().bottom);
+      if (bottom <= top) return;
+      const anchor = kitAnchor.getBoundingClientRect();
+      if (anchor.top >= top && anchor.bottom <= bottom) return;
+      // Track the row being browsed even if the player has not selected it.
+      // The midpoint can land in a gap. Find the row by its lower edge
+      // without scanning 128 rectangles or relying on a fixed row height.
+      const middle = (top + bottom) / 2;
+      const cards = list.children;
+      let lo = 0, hi = cards.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cards[mid].getBoundingClientRect().bottom < middle) lo = mid + 1;
+        else hi = mid;
+      }
+      kitAnchor = cards[lo];
+      readingKit = false;
+    }, { passive: true });
+    kitObserver = new ResizeObserver(() => {
+      if (kitAnchor?.parentElement !== list || !list.clientHeight) return;
+      if (width === list.clientWidth && height === list.clientHeight && content === list.scrollHeight) return;
+      width = list.clientWidth;
+      height = list.clientHeight;
+      content = list.scrollHeight;
+      kitAnchor.scrollIntoView({ block: 'center', behavior: 'instant' });
+      kitTop = list.scrollTop;
+      if (readingKit) revealKit();
+    });
+    kitObserver.observe(list);
+    kitObserver.observe(card);
+  }
   let collectionFilter = 0;
   // Only for the collection and its isolated trials. Never persist an override in a save or replay.
   let previewTier = null;
@@ -30328,7 +30642,9 @@ const Sound = (() => {
     );
     showInsignia();
     const card = el.paper.querySelector('.collection .chosen');
+    trackKit(card);
     card.scrollIntoView({ block: 'nearest' });
+    kitTop = card.parentElement.scrollTop;
     if (id !== undefined) revealKit();
     else el.paper.scrollTop = 0;
   }
@@ -30339,10 +30655,12 @@ const Sound = (() => {
   }
 
   function revealKit() {
+    readingKit = true;
     // Tall descriptions can exceed an entire landscape viewport. Keep their
     // beginning and the action controls reachable in one short swipe.
     const details = el.paper.querySelector('.details');
-    details.scrollIntoView({ block: details.offsetHeight > el.paper.clientHeight ? 'start' : 'nearest' });
+    const room = el.paper.clientHeight - el.paper.querySelector('h2').offsetHeight;
+    details.scrollIntoView({ block: details.offsetHeight > room ? 'start' : 'nearest' });
   }
 
   function kitDetails(hero) {
@@ -30411,6 +30729,8 @@ const Sound = (() => {
     node.classList.add('chosen');
     node.setAttribute('aria-pressed', 'true');
     focusId = id;
+    kitAnchor = node;
+    kitTop = node.parentElement.scrollTop;
     const details = el.paper.querySelector('.details');
     details.innerHTML = kitDetails(screen === 'heroes');
     showInsignia();
@@ -32607,8 +32927,11 @@ const Sound = (() => {
         break;
       case 'kitBack': {
         const card = el.paper.querySelector('.collection .chosen');
+        kitAnchor = card;
+        readingKit = false;
         card.focus({ preventScroll: true });
         card.scrollIntoView({ block: 'center' });
+        kitTop = card.parentElement.scrollTop;
         break;
       }
       case 'equip': {
