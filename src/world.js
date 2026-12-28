@@ -3219,6 +3219,19 @@ const World = (() => {
   // a clock in seconds and a count of accents without changing simulation.
   const fallDurations = Object.freeze([0.32, 0.39, 0.3, 0.42, 0.23, 0.45, 0.28, 0.25, 0.5]);
   const breachBeats = Object.freeze([1, 2, 1, 1, 3, 2, 2, 3, 2]);
+  // Contact cues are cosmetic. Resolve the variant at impact, after any
+  // spent plate or lost health, so later equipment changes cannot retune it.
+  const defenceDurations = Object.freeze([0.47, 0.43, 0.34, 0.54, 0.68, 0.96, 0.76]);
+  const defenceBeats = Object.freeze([1, 2, 1, 3, 1, 2, 3]);
+  function defenceKind(event, b) {
+    switch (event) {
+      case 'block': return b.dome > 0 ? 1 : 0;
+      case 'plate': return b.plates > 0 ? 2 : 3;
+      case 'hurt': return b.hp <= b.maxHP * 0.3 ? 5 : 4;
+      case 'parry': return 6;
+      default: return -1;
+    }
+  }
   const relics = [
     ['Штандарт дозора', '+4 лучника', 0],
     ['Золотая ветвь', '+1 рыцарь', 14],
@@ -4184,6 +4197,9 @@ const World = (() => {
     troops,
     fallDurations,
     breachBeats,
+    defenceDurations,
+    defenceBeats,
+    defenceKind,
     fresh,
     read,
   };
