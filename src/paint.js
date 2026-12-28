@@ -170,8 +170,7 @@ const Paint = (() => {
     zoom,
     ratio,
     particles = [],
-    shakes = 0,
-    flash = 0;
+    shakes = 0;
   // The scenery is a separate stationary layer. Only the transparent action canvas is cleared each frame.
   const bg = document.querySelector('#realm');
   let cached = '';
@@ -2113,6 +2112,167 @@ const Paint = (() => {
     }
     return (heroBarriers[id] = art);
   }
+  // Keep the material and rank captured at contact, even if a gate swaps
+  // weapons before the echo. Each of the nine effects owns one cached image.
+  const protections = [];
+  let struckKind = -1, struckWeapon = 0, struckRank = 0;
+  let wallWeapon = -1, wallRank = 0, readyAt = -10, readyWeapon = 0, readyRank = 0;
+  function defenceArt(kind, weapon, tier) {
+    const cache = protections[kind];
+    if (cache && cache.weapon === weapon && cache.tier === tier) return cache.art;
+    const art = document.createElement('canvas');
+    const wall = kind === 7;
+    art.width = wall ? 960 : 240;
+    art.height = wall ? 164 : 192;
+    const q = art.getContext('2d');
+    q.lineJoin = q.lineCap = 'round';
+    const [, , , , , colour, shot] = World.weapons[weapon];
+    const star = contactStamp(shot, colour, tier).stamp;
+    const hurt = kind === 4 || kind === 5;
+    const rim = hurt ? '#ffa298' : kind === 0 ? '#99faff' : wall ? '#83ffff' : '#ffe286';
+    const ink = hurt ? '#670725' : kind === 0 || wall ? '#073352' : '#6e310d';
+    const gold = '#fff6ca';
+    const gem = new Path2D('M0 -7L5 0L0 7L-5 0Z');
+    function jewel(x, y, d) {
+      q.fillStyle = colour;
+      q.strokeStyle = ink;
+      q.lineWidth = 3;
+      q.save();
+      q.translate(x, y);
+      q.stroke(gem);
+      q.fill(gem);
+      q.restore();
+      q.drawImage(star, x - d, y - d, d * 2, d * 2);
+    }
+    function studs(x, y, spacing) {
+      q.fillStyle = gold;
+      for (let j = 0; j <= tier; j++) {
+        q.save();
+        q.translate(x + (j - tier / 2) * spacing, y);
+        q.fill(gem);
+        q.restore();
+      }
+    }
+    if (wall) {
+      // A single transparent ribbon in perspective. A high central shield
+      // carries the weapon seal, flanked by four pairs of enamelled scales.
+      const wave = q.createLinearGradient(0, 4, 0, 146);
+      wave.addColorStop(0, '#278cff00');
+      wave.addColorStop(0.76, '#24bfff40');
+      wave.addColorStop(1, '#4dfaf7d1');
+      q.fillStyle = wave;
+      q.fillRect(0, 0, 960, 146);
+      q.fillStyle = '#d7fffc';
+      q.fillRect(0, 143, 960, 5);
+      q.fillStyle = '#3ecffc';
+      q.fillRect(0, 153, 960, 2);
+      for (let j = -4; j <= 4; j++) {
+        q.save();
+        q.translate(480 + j * 105, 78 + Math.abs(j) * 4);
+        const scale = 1 - 0.083 * Math.abs(j);
+        q.scale(scale, scale);
+        inlay(q, 'M0 -68L51 -36Q49 21 0 59Q-49 21 -51 -36Z', '#0b3767e0', ink, 10);
+        inlay(q, 'M0 -68L51 -36Q49 21 0 59Q-49 21 -51 -36Z', '#0c4d72', j ? rim : gold, 5);
+        inlay(q, 'M0 -59L-42 -32Q-35 15 0 48Z', '#14859f');
+        inlay(q, 'M0 -58L41 -32L0 -43L-41 -32Z', gold);
+        inlay(q, 'M-36 -16L0 15L36 -16L0 29Z', colour, ink, 3);
+        jewel(0, -9, j ? 25 : 39);
+        if (!j || Math.abs(j) === 2) studs(0, -37, 13);
+        q.restore();
+      }
+    } else {
+      q.translate(120, 96);
+      for (let side = -1; side <= 1; side += 2) {
+        q.save();
+        q.scale(side, 1);
+        // Keep the squad count clear. The outside carries rank studs.
+        if (kind < 2) {
+          if (kind === 0) {
+            inlay(q, 'M20 -23Q47 27 91 5Q62 42 23 10L0 42V-9Z', '#039cd2', ink, 6);
+            inlay(q, 'M0 25L19 -15Q52 32 91 5Q47 49 19 5Z', '#d2ffff');
+            inlay(q, 'M46 7L66 -20L106 -36L79 -9Z', rim, ink, 3);
+          } else {
+            inlay(q, 'M0 37Q65 15 100 -29L75 18L101 12L65 41L37 36L24 48Z', '#ff9125', ink, 5);
+            inlay(q, 'M0 37Q74 9 100 -29L76 9L46 28Z', gold);
+            inlay(q, 'M28 20L47 -21L50 12ZM9 16L17 -41L24 15Z', rim, ink);
+          }
+          studs(53, 38, 13);
+        } else if (kind === 2 || kind === 3) {
+          inlay(q, 'M12 -42L51 -19L47 20L13 45L23 10L5 -4L22 -17Z', '#963309', '#562207', 8);
+          inlay(q, 'M12 -42L51 -19L47 20L13 45L23 10L5 -4L22 -17Z', '#ec8620', rim, 4);
+          inlay(q, 'M12 -42L51 -19L31 -9L5 -4L22 -17Z', gold);
+          inlay(q, 'M47 20L13 45L23 10L36 8Z', '#a23008');
+          if (kind === 3) {
+            inlay(q, 'M56 -27L91 -54L79 -21L61 -9Z M60 10L91 3L103 27Z M45 40L71 38L84 71Z', rim, ink, 4);
+            inlay(q, 'M42 -38L54 -73L65 -49Z M15 55L33 58L34 83Z', gold);
+          }
+        } else if (hurt) {
+          inlay(q, 'M65 -68Q117 -24 81 53L40 74Q110 4 65 -68Z', '#cf1843', ink, 5);
+          inlay(q, 'M65 -68Q116 -9 65 66Q127 0 65 -68Z', gold);
+          if (kind === 5) {
+            inlay(q, 'M89 -73L114 -22L104 16L96 -27Z M45 51L63 9L68 30Z', '#ff593b', ink);
+            inlay(q, 'M12 73L39 49L28 75Z', gold);
+          }
+          jewel(82, 2, 22);
+          studs(54, 72, 12);
+        } else if (kind === 6) {
+          // A pair of swept wings above two separate sets of tail feathers.
+          inlay(q, 'M0 -75Q59 -39 114 -53L84 -27L106 -31L74 -4L91 -8L68 9L57 -21L0 -52Z',
+            '#f0a52e', '#65330d', 6);
+          inlay(q, 'M0 -75Q59 -39 114 -53Q84 -27 0 -63Z M52 -34L90 -38L58 -22Z M59 -17L79 -22L66 -9Z', gold);
+          inlay(q, 'M75 5Q68 63 0 75L10 51Q45 57 75 5Z', rim, ink, 4);
+          inlay(q, 'M74 25L95 27L57 43Z M52 49L74 57L29 62Z', gold);
+          studs(51, -61, 13);
+        }
+        q.restore();
+      }
+      if (kind === 8) {
+        inlay(q, 'M0 -83L66 -53L53 24L0 77L-53 24L-66 -53Z', '#10374a', '#061927', 15);
+        inlay(q, 'M0 -83L66 -53L53 24L0 77L-53 24L-66 -53Z', '#006782', '#fff0a1', 7);
+        inlay(q, 'M0 -69L-52 -47L-43 19L0 62Z', '#15aabd');
+        inlay(q, 'M-41 -2L0 20L41 -2L0 45Z', gold);
+        studs(0, -46, 16);
+        jewel(0, -11, 42);
+      } else if (kind === 6) jewel(0, -63, 32);
+      else if (!hurt) {
+        jewel(0, kind === 1 ? 17 : 0, kind === 1 ? 44 : 34);
+        if (kind > 1) studs(0, -54, 14);
+      }
+    }
+    protections[kind] = { art, weapon, tier };
+    return art;
+  }
+  // Only one contact and one ready indicator can be visible. They follow
+  // the squad, never a stale lane. Paused redraws use the same fight time.
+  function showProtection(kind, weapon, rank, t, x, y, s, still) {
+    if (t < 0 || t >= 1) return;
+    const age = still ? 0.18 : t;
+    const pulse = still ? 0 : accentAt(t, World.defenceBeats[kind]);
+    let w;
+    if (kind === 8) {
+      // All three cells are ready. Keep the seal on screen on either flank.
+      w = Math.max(34, s * 0.92) * (1 + pulse * 0.18);
+      const side = x + s * 1.12 + w / 2 < W ? 1 : -1;
+      x += side * s * 1.12;
+      y -= s * (0.32 + age * 0.48);
+    } else if (kind === 6) {
+      w = s * (2.32 + 0.69 * age + 0.25 * pulse);
+      y -= s * 0.41;
+    } else if (kind >= 4) {
+      w = s * (2.25 - age * 0.59 + pulse * 0.3);
+      y -= s * 0.43;
+    } else if (kind >= 2) {
+      w = s * ((kind === 3 ? 1.47 : 1.23) + 0.52 * age + 0.18 * pulse);
+      y -= s * (0.12 + 0.68 * age - 0.92 * age * age);
+    } else {
+      w = s * (1.69 + 0.57 * age + 0.18 * pulse);
+      y -= s * (0.64 + 0.22 * age);
+    }
+    const h = w * 0.8;
+    c.globalAlpha = still ? 0.83 : Math.min(1, 2.45 * (1 - age)) * (0.87 + pulse * 0.13);
+    c.drawImage(defenceArt(kind, weapon, rank), x - w / 2, y - h / 2, w, h);
+    c.globalAlpha = 1;
+  }
   let reaction = '', struckAt = -10, force = 0;
   function barrier(b, x, sy, s, time, tier, brace) {
     const sun = b.dome > 0;
@@ -2123,13 +2283,6 @@ const Paint = (() => {
     const h = sun ? r * (152 / 144) : r * 2;
     const art = barrierArt(sun, tier);
     c.drawImage(art, x - w, y - r, 2 * w, h);
-    // A block pushes a second front through the attacking lane.
-    if (brace > 0) {
-      const k = 1.32 - 0.32 * brace;
-      c.globalAlpha = brace;
-      c.drawImage(art, x - w * k, y - r * k, 2 * w * k, h * k);
-      c.globalAlpha = 1;
-    }
   }
   // The old orbit drew every fourth plate exactly over the first. Keep
   // a single count on the open flank, with separate stacked amber edges.
@@ -2397,6 +2550,17 @@ const Paint = (() => {
     }
     // The squad has fallen. Retire the last live count before the results.
     if (b.hp <= 0) return;
+    if (struckKind >= 0 && struckKind < 6 && elapsed < World.defenceDurations[struckKind])
+      showProtection(struckKind, struckWeapon, struckRank, elapsed / World.defenceDurations[struckKind],
+        x, sy, s, reduced.matches);
+    if (b.parryTime > 0) {
+      const t = 1 - b.parryTime / World.defenceDurations[6];
+      showProtection(6, wallWeapon < 0 ? b.weapon : wallWeapon, wallWeapon < 0 ? tier : wallRank,
+        t, x, sy, s, reduced.matches);
+    }
+    if (b.cells === 3 && b.time - readyAt < World.defenceDurations[8])
+      showProtection(8, readyWeapon, readyRank, (b.time + aftermathTime - readyAt) / World.defenceDurations[8],
+        x, sy, s, reduced.matches);
     const total = b.followers + 1 + b.mage + b.eagle + b.dwarf + b.guard;
     const label = total >= 1000000 ? World.squadSize(total) : String(total);
     const f = squadLabelSize();
@@ -4295,7 +4459,22 @@ const Paint = (() => {
       if (b.guard) releases.guard = b.time;
       reaction = event;
       struckAt = b.time;
+      struckKind = World.defenceKind(event, b);
+      struckWeapon = b.weapon;
+      struckRank = b.previewTier ?? World.effectTier(b.level.n, b.base);
       if (event === 'hurt') force = Math.min(1, 0.38 + (v * 3) / b.maxHP);
+    }
+    if (event === 'wall' || event === 'parry') {
+      wallWeapon = b.weapon;
+      wallRank = b.previewTier ?? World.effectTier(b.level.n, b.base);
+      readyAt = -10;
+      return;
+    }
+    if (event === 'wallReady') {
+      readyWeapon = b.weapon;
+      readyRank = b.previewTier ?? World.effectTier(b.level.n, b.base);
+      readyAt = b.time;
+      return;
     }
     function ring(px, py, col, s = 1) {
       particles.push({ x: px, y: py, col, s, ring: true, life: 0.36, max: 0.36 });
@@ -4349,10 +4528,6 @@ const Paint = (() => {
     if (event === 'rewind' || event === 'slash') {
       ring(b.x, 0.82, event === 'rewind' ? '#ffdc62' : '#6bffe1', 2.35);
       burst(b.x, 0.78, '#edffff', 19);
-    }
-    if (event === 'parry') {
-      ring(v, 0.82, '#fff093', 2.55);
-      burst(v, 0.77, '#ffcf68', 28);
     }
     if (event === 'toll') {
       ring(b.x, 0.54, '#ecbcff', 3.3);
@@ -4413,10 +4588,6 @@ const Paint = (() => {
         });
         burst(x, 0.71, '#ff553b', 12);
       }
-    }
-    if (event === 'wall') {
-      for (let j = -4; j <= 4; j++) burst(j * 0.21, 0.755, '#82fff3', 9);
-      ring(b.x, 0.8, '#befffa', 4);
     }
     if (event === 'rose' && particles.length < (economy ? 60 : 165)) {
       ring(v.x, v.y, '#ff4979', 1.25);
@@ -4484,12 +4655,9 @@ const Paint = (() => {
       volleyPower = 1 - 1 / Math.max(1, b.shotBoost || 1);
     }
     if (event === 'death') return recordFall(v, b);
-    if (event === 'hurt') {
-      shakes = 0.22;
-      flash = 0.39;
-    }
-    if (event === 'gem' || event === 'plate') {
-      const col = event === 'plate' ? '#ffbf3a' : World.hearts[v][3];
+    if (event === 'hurt' && b.hp > 0) shakes = 0.16;
+    if (event === 'gem') {
+      const col = World.hearts[v][3];
       burst(b.x, 0.78, col, 22);
       ring(b.x, 0.78, col, 1.3);
     }
@@ -4922,41 +5090,17 @@ const Paint = (() => {
       }
     c.restore();
   }
-  function wallWave(b) {
-    const f = 1 - b.wallTime;
-    const depth = 0.78 - (reduced.matches ? 0.04 : 0.47 * f);
-    const y = screenY(depth),
-      w = half(depth) * 0.98;
-    c.save();
-    c.globalAlpha = Math.min(1, b.wallTime * 2);
-    const h = unit * 1.1;
-    const g = c.createLinearGradient(0, y - h, 0, y);
-    g.addColorStop(0, '#1ea7ff05');
-    g.addColorStop(0.75, '#20e5ef88');
-    g.addColorStop(1, '#8efffded');
-    c.fillStyle = g;
-    c.fillRect(W / 2 - w, y - h, w * 2, h);
-    line(W / 2 - w, y, W / 2 + w, y, '#fffcd6', 3);
-    const n = economy ? 4 : 8;
-    for (let i = 0; i < n; i++) {
-      const x = W / 2 + w * ((2 * i + 1) / n - 1),
-        r = Math.min(h * 0.31, (w / n) * 0.6);
-      c.beginPath();
-      c.moveTo(x, y - h * 0.95);
-      c.lineTo(x - r, y - h * 0.7);
-      c.lineTo(x - r * 0.8, y - h * 0.32);
-      c.lineTo(x, y - h * 0.14);
-      c.lineTo(x + r * 0.8, y - h * 0.32);
-      c.lineTo(x + r, y - h * 0.7);
-      c.closePath();
-      c.fillStyle = '#145674bc';
-      c.fill();
-      c.strokeStyle = '#affffc';
-      c.lineWidth = 2;
-      c.stroke();
-      line(x, y - h * 0.87, x, y - h * 0.19, '#fff3af', 1.7);
-    }
-    c.restore();
+  function wallWave(b, tier) {
+    const still = reduced.matches;
+    const t = 1 - b.wallTime / World.defenceDurations[7];
+    const depth = 0.78 - (still ? 0.04 : t * 0.47);
+    const y = screenY(depth), w = half(depth) * 0.98;
+    const pulse = still ? 0 : accentAt(t, World.defenceBeats[7]);
+    const h = Math.min(w * 0.5, unit * (1.12 + pulse * 0.24));
+    const art = defenceArt(7, wallWeapon < 0 ? b.weapon : wallWeapon, wallWeapon < 0 ? tier : wallRank);
+    c.globalAlpha = still ? 0.8 : Math.min(1, b.wallTime * 2) * (0.83 + pulse * 0.17);
+    c.drawImage(art, W / 2 - w, y - h, 2 * w, h);
+    c.globalAlpha = 1;
   }
   function drawZenithSpell(spell, sx, sy, t) {
     const f = Math.min(1, t),
@@ -9395,27 +9539,31 @@ const Paint = (() => {
     }
     c.restore();
   }
+  // The six gold segments indicate a live parry window. The winged
+  // response replaces the ring only when the player actually parries.
+  let readyRing;
   function parryShield(b) {
-    const ready = b.parryTime <= 0,
-      k = ready ? 1 : b.parryTime / 0.76;
-    const r = unit * (ready || reduced.matches ? 1 : 1.65 - k * 0.65);
-    c.save();
-    c.globalAlpha = k;
-    c.translate(screenX(b.x, 0.814), screenY(0.812) - unit * 0.42);
-    light(0, 0, r * 1.16, '#ffb530', 0.43);
-    for (let i = 0; i < 6; i++) {
-      c.rotate(Math.PI / 3);
-      c.beginPath();
-      c.arc(0, 0, r, 0.12, 0.92);
-      c.strokeStyle = '#5b2a01';
-      c.lineWidth = 6;
-      c.stroke();
-      c.strokeStyle = '#ffeb7a';
-      c.lineWidth = 3.1;
-      c.stroke();
-      line(r * 0.88, 0, r * 1.14, 0, '#fff5bf', 3);
+    if (!readyRing) {
+      readyRing = document.createElement('canvas');
+      readyRing.width = readyRing.height = 192;
+      const q = readyRing.getContext('2d');
+      q.drawImage(haloTexture('#ffb530'), 6, 6, 180, 180);
+      q.translate(96, 96);
+      for (let i = 0; i < 6; i++) {
+        q.rotate(Math.PI / 3);
+        q.beginPath();
+        q.arc(0, 0, 74, 0.12, 0.92);
+        q.strokeStyle = '#5b2a01';
+        q.lineWidth = 10;
+        q.stroke();
+        q.strokeStyle = '#ffeb7a';
+        q.lineWidth = 5;
+        q.stroke();
+        inlay(q, 'M61 0L74 -6L88 0L74 6Z', '#fff5bf', '#623400');
+      }
     }
-    c.restore();
+    const r = unit * 1.3;
+    c.drawImage(readyRing, screenX(b.x, 0.814) - r, screenY(0.812) - unit * 0.42 - r, 2 * r, 2 * r);
   }
   function astralCast(spell, t) {
     const id = spell.hero - 36,
@@ -10304,10 +10452,10 @@ const Paint = (() => {
     if (b.dawnTime > 0 || b.canDawn()) dawnLane(b);
     if (b.echoLife > 0 || b.echoFlash > 0) echoLane(b);
     if (b.lotus > 0 || b.pack > 0 || b.feathers > 0 || b.copies) moonField(b);
-    if (b.wallTime > 0) wallWave(b);
+    if (b.wallTime > 0) wallWave(b, tier);
     if (b.surf > 0 || b.marked || b.grove > 0) groveField(b);
     if (b.hero >= 36 && b.hero < 40) astralField(b);
-    if (b.parryTime > 0 || b.parryWindow()) parryShield(b);
+    if (b.parryWindow()) parryShield(b);
     if (b.boss?.hp > 0) enemy(b.boss, b, still);
     if (activeHits && b.boss) drawContacts(dt, still);
     if (defence && b.boss?.hp > 0) bossDefence(b, still);
@@ -10497,11 +10645,6 @@ const Paint = (() => {
     if (strokeColor !== null) flushArc();
     particles.length = live;
     c.restore();
-    flash = Math.max(0, flash - dt);
-    if (flash > 0) {
-      c.fillStyle = 'rgba(230,20,20,' + flash * 0.48 + ')';
-      c.fillRect(0, 0, W, H);
-    }
   }
   function clear() {
     for (const p of particles) recycle(p);
@@ -10523,7 +10666,9 @@ const Paint = (() => {
     fallTime = aftermathTime = 0;
     fireTime = struckAt = -10;
     for (const key in releases) releases[key] = -10;
-    shakes = flash = 0;
+    shakes = 0;
+    struckKind = wallWeapon = -1;
+    readyAt = -10;
   }
   // Legacy consumers may request the default field. The menu only draws dust,
   // and a real battle loads its own terrain through prepare().

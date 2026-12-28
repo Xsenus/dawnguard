@@ -118,7 +118,12 @@ async function main() {
               assert(calm.total === idle.total + 1, 'Expected one protection stamp');
               b.hurt(10);
               const braced = frame(b);
-              assert((braced.key === calm.key) === still, 'Unexpected block motion');
+              // The contact is readable even when the player disables motion.
+              assert(braced.key !== calm.key, 'Missing block seal');
+              b.time += 0.1;
+              const hold = frame(b);
+              assert((braced.key === hold.key) === still, 'Unexpected block motion');
+              b.time -= 0.1;
               assert(frame(b).key === braced.key, 'Paused block changed');
               Paint.clear();
               assert(frame(b).key === calm.key, 'Block leaked into retry');
