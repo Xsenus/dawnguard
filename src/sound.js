@@ -1366,6 +1366,52 @@ const Sound = (() => {
       end,
     );
   }
+  // World.defenceKind order. Each contact owns a single voice, including
+  // a successful parry over the lower boom of the wall that triggered it.
+  // Clip, level, speed, glide, cooldown lane, cooldown and mix priority.
+  const defences = [
+    ['stun', 0.19, 1.2, -178, 'block', 0.6, false],
+    ['rift', 0.17, 0.89, 228, 'block', 0.6, false],
+    ['forge', 0.29, 1.24, 132, 'plate', 0.24, false],
+    ['ice', 0.39, 1.38, -284, 'lastPlate', 0.24, true],
+    ['rock', 0.23, 1.08, -136, 'hurt', 0.35, true],
+    ['break', 0.44, 0.82, -325, 'critical', 0.35, true],
+    ['chain', 0.29, 0.97, 352, 'parry', 0.5, true],
+    ['quake', 0.24, 1.24, -218, 'wall', 0.7, true],
+    ['equip', 0.23, 1.46, 206, 'wallReady', 0.5, false],
+  ];
+  function defence(event, b) {
+    // At zero health the fall replaces this reaction. A resurrection has
+    // already restored health by the time the damage event reaches us.
+    if (event === 'hurt' && b.hp === 0) return;
+    const kind = World.defenceKind(event, b);
+    const [key, gain, speed, bend, lane, cooldown, priority] = defences[kind];
+    const rank = tier(b);
+    // Take the weapon held at contact, not a projectile already in flight.
+    // Its material colours the leading edge, its launch pitch the resonance.
+    const weapon = World.weapons[b.weapon ?? 0][6];
+    const contact = contacts[World.material(weapon)];
+    const resonance = 1 + (clips[weapon][2] - 1) * 0.13;
+    let rate = speed;
+    if (lane === 'plate') rate -= Math.min(6, b.plates) * 0.055;
+    if (event === 'hurt') rate -= Math.min(6, b.guard || 0) * 0.016;
+    play(
+      key,
+      gain,
+      b.x,
+      cooldown,
+      lane,
+      rate * weight(b, rank) * resonance,
+      'fx',
+      priority,
+      World.defenceDurations[kind],
+      0,
+      bend * (1 + rank * 0.16) + contact[3] * 0.59,
+      b.x,
+      Infinity,
+      World.defenceBeats[kind],
+    );
+  }
   function battle(k, v, b) {
     if (!decoded || !settings?.fx || !settings.volumes.fx || muted || situation === 'pause') return;
     const x = b.x,
@@ -1735,10 +1781,6 @@ const Sound = (() => {
       case 'starcatch':
         play('bell', 0.32, x, 0.42, 'starcatch', 1.78);
         break;
-      case 'parry':
-        play('forge', 0.46, x, 0.5, 'parry', 1.45);
-        play('halo', 0.31, x, 0.5, 'clang', 1.69);
-        break;
       case 'toll':
         play(
           'bell',
@@ -1780,13 +1822,6 @@ const Sound = (() => {
       case 'crystal':
         play('halo', 0.22, v, 0.32, 'crystal', 1.4);
         break;
-      case 'plate':
-        // Combat.hurt has already spent the plate. Do not lose the
-        // shattering of the last one to a previous deflection's cooldown.
-        if (b.plates > 0)
-          play('forge', 0.29, x, 0.24, 'plate', 1.24 - Math.min(6, b.plates) * 0.055, 'fx', false, 0.34);
-        else play('break', 0.35, x, 0.24, 'lastPlate', 1.36, 'fx', true, 0.54, 0, -235);
-        break;
       case 'surf':
         play('tide', 0.34, x, 0.4, 'surf', 0.84);
         break;
@@ -1826,11 +1861,13 @@ const Sound = (() => {
       case 'dive':
         play('pierce', 0.23, v.x, 0.49, 'dive', 0.8);
         break;
-      case 'wallReady':
-        play('forge', 0.18, x, 0.5, 'wallReady', 1.45);
-        break;
+      case 'block':
+      case 'plate':
+      case 'hurt':
+      case 'parry':
       case 'wall':
-        play('quake', 0.28, x, 0.7, 'wall', 1.24);
+      case 'wallReady':
+        defence(k, b);
         break;
       case 'blade':
         play('sabre', 0.22, v.x, 0.55, 'blade', 0.65);
@@ -1967,24 +2004,6 @@ const Sound = (() => {
           advance('death');
         break;
       }
-      case 'hurt': {
-        const critical = b.hp <= b.maxHP * 0.3;
-        const rate = (critical ? 0.77 : 0.96) - Math.min(6, b.guard || 0) * 0.016;
-        play(
-          'break',
-          0.44,
-          x,
-          0.35,
-          'hurt',
-          rate,
-          'fx',
-          true,
-          critical ? 0.96 : 0.68,
-          0,
-          critical ? -310 : -84,
-        );
-        break;
-      }
       case 'breach': {
         // A missed explosive passes silently through the empty lane.
         if (v.type === 7 && Math.abs(v.x - x) >= 0.4) break;
@@ -2009,10 +2028,6 @@ const Sound = (() => {
         );
         break;
       }
-      case 'block':
-        if (b.dome > 0) play('halo', 0.22, x, 0.6, 'block', 0.91, 'fx', false, 0.43, 0, 152);
-        else play('stun', 0.19, x, 0.6, 'block', 1.21, 'fx', false, 0.47, 0, -98);
-        break;
       case 'warn': {
         const a = b.threats.at(-1);
         // Wide sweeps can reach the player even when their centre is far away.

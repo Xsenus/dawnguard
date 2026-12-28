@@ -710,6 +710,73 @@ test('shields, remaining plates, final shatter, guards and critical health follo
     assert.equal(hit(0) === hit(1), kind !== 'bow', kind);
   }
 });
+test('defensive contacts follow the held weapon, rank and animation clock on both flanks', async () => {
+  const { sound, play, active, save, clock, sources } = await mixer();
+  const b = new Battle(1, save);
+  const variants = [
+    ['block', { dome: 0 }],
+    ['block', { dome: 1 }],
+    ['plate', { plates: 1 }],
+    ['plate', { plates: 0 }],
+    ['hurt', { hp: 31, maxHP: 100 }],
+    ['hurt', { hp: 30, maxHP: 100 }],
+    ['parry', {}],
+    ['wall', {}],
+    ['wallReady', {}],
+  ];
+  const signatures = new Set(), timbres = new Set();
+  for (const [kind, [event, state]] of variants.entries()) {
+    Object.assign(b, state);
+    assert.equal(World.defenceKind(event, b), kind);
+    const beats = World.defenceBeats[kind];
+    const duration = World.defenceDurations[kind];
+    for (const n of [1, 2101, 6301, 10501]) {
+      b.level = World.stage(n);
+      for (const id of World.weapons.keys()) {
+        b.weapon = id;
+        b.x = id % 2 ? -0.75 : 0.75;
+        const cue = play(() => sound.battle(event, 1, b), event);
+        signatures.add(String(cue));
+        assert.equal(active.size, 1);
+        const source = sources.at(-1);
+        timbres.add(source.signature[0]);
+        assert.equal(source.startPan, 0.62 * b.x);
+        assert.equal(source.pan, source.startPan);
+        assert.equal(source.stopAt, clock.currentTime + duration);
+        const envelope = source.out.gain;
+        assert.equal(envelope.ramps, 2 * beats);
+        for (let i = 1; i < beats; i++) {
+          const accent = clock.currentTime + (duration * 0.77 * i) / beats;
+          assert.equal(envelope.times[2 * i - 1], accent);
+          assert.equal(envelope.times[2 * i], accent + 0.005);
+        }
+      }
+    }
+  }
+  assert.equal(timbres.size, variants.length);
+  assert.equal(signatures.size, variants.length * 4 * World.weapons.length);
+});
+test('defence reserves the critical hit and the last plate, then leaves a lethal hit to the fall', async () => {
+  const { sound, save, active, sources } = await mixer();
+  const b = new Battle(1, save, (k, v) => sound.battle(k, v, b));
+  b.plates = 4;
+  for (let i = 0; i < 4; i++) b.hurt(1, true);
+  assert.equal(active.size, 2);
+  b.hurt(b.maxHP * 0.15, true);
+  b.hurt(b.maxHP * 0.65, true);
+  assert.ok(b.hp > 0 && b.hp < b.maxHP * 0.3);
+  assert.equal(active.size, 4);
+  b.hurt(b.maxHP, true);
+  assert.equal(b.hp, 0);
+  assert.equal(active.size, 4);
+  sound.update(save, 'pause');
+  sound.update(save, 'army');
+  sound.battle('hurt', 1, b);
+  assert.equal(active.size, 0);
+  sound.battle('lost', 0, b);
+  assert.equal(active.size, 1);
+  assert.equal(sources.at(-1).stopAt, 0.6);
+});
 test('each relic recalls its regional lord and each seal and banner has an inspect and apply cue', async () => {
   const { sound, play, save, active } = await mixer('menu');
   const cue = (act, id) => {
