@@ -3110,7 +3110,7 @@ const Paint = (() => {
     const cellSize = Math.max(8, unit * (economy ? 0.42 : 0.23), W / 127, H / 127);
     // Submit shafts in colour runs, then paint arrowheads in batches.
     // Quantise only the drawing grid. Collision and damage still use every shot.
-    let n = 0, ink = null;
+    let n = 0, ink = null, arrows = 0;
     flockSize.fill(0);
     const length = unit * (0.44 + tier * 0.025);
     c.lineWidth = Math.max(2, unit * 0.053);
@@ -3125,12 +3125,18 @@ const Paint = (() => {
       const cell = ((y / cellSize) | 0) * 128 + ((x / cellSize) | 0);
       if (shotCells[cell] === shotStamp) continue;
       shotCells[cell] = shotStamp;
-      const family = flightType(p);
-      if (family !== undefined) flockSize[family]++;
       const dx = x - screenX(p.u.x, p.u.y);
       const boost = charge(p);
       const k = (length * (1 + boost * 0.66)) / (Math.sqrt(dx * dx + dy * dy) || 1);
       const point = (trails[n++] ??= {});
+      // Arrows are path-only. They never need an atlas or an angle lookup.
+      point.arrow = p.kind === 'bow' || p.kind === 'pierce' || p.kind === 'venom';
+      if (point.arrow) arrows++;
+      else {
+        const family = flightType(p);
+        point.family = family;
+        if (family !== undefined) flockSize[family]++;
+      }
       point.p = p;
       point.x = x;
       point.y = y;
@@ -3155,13 +3161,13 @@ const Paint = (() => {
     // In a uniform volley each stamp already has the desired pixel size.
     // Avoid a scale and a five-argument draw for every head. Fall back to
     // individual transforms for mixed volleys, zoomed sprites or camera shake.
-    if (n > 8 && ratio !== 1 && shakes <= 0 && pixelVolley(n, tier)) return;
+    if (!arrows && n > 8 && ratio !== 1 && shakes <= 0 && pixelVolley(n, tier)) return;
     let tips = null;
     const width = 1 / (unit * 0.44);
     for (let i = 0; i < n; i++) {
       const v = trails[i], p = v.p;
       v.p = null;
-      if (p.kind === 'bow' || p.kind === 'pierce' || p.kind === 'venom') {
+      if (v.arrow) {
         const tint = p.kind === 'venom' ? '#adff4c' : '#fffad1';
         if (tips !== tint) {
           if (tips) c.fill();
@@ -3180,7 +3186,7 @@ const Paint = (() => {
           tips = null;
         }
         // A crossing volley must not shrink a lone tip or arrest its motion.
-        const group = flockSize[flightType(p)] || 0;
+        const group = flockSize[v.family] || 0;
         projectile(p, time, v.x, v.y, v.dx, v.dy, !group || group > 8, tier, group);
       }
     }
@@ -3356,10 +3362,10 @@ const Paint = (() => {
   const spellTips = new Map();
   let lastTip;
   function spellTip(kind, color, tier) {
-    if (lastTip?.kind === kind && lastTip.color === color && lastTip.tier === tier) return lastTip.art;
+    if (lastTip?.kind === kind && lastTip.color === color && lastTip.tier === tier) return lastTip;
     const key = kind + '/' + tier + '/' + color;
     lastTip = spellTips.get(key);
-    if (lastTip) return lastTip.art;
+    if (lastTip) return lastTip;
     const art = document.createElement('canvas');
     art.width = art.height = 64;
     const q = art.getContext('2d');
@@ -3404,7 +3410,7 @@ const Paint = (() => {
     if (spellTips.size >= 24) spellTips.delete(spellTips.keys().next().value);
     lastTip = { kind, color, tier, art };
     spellTips.set(key, lastTip);
-    return art;
+    return lastTip;
   }
   // Cannonballs and mortar shells used to share two circles over an additive glow.
   // Bake the light, casing and rank into one tip. Rotate the trail and
@@ -3685,6 +3691,32 @@ const Paint = (() => {
   }
   function pixelVolley(n, tier) {
     const first = trails[0].p, kind = first.kind;
+    if (kind === 'chain' || kind === 'ice' || kind === 'sun' || kind === 'rift' || kind === 'blast') {
+      // Preserve mixed hero/companion colours. When every visible emblem
+      // matches, scale it only once for this pixel density, not per spell.
+      for (let i = 1; i < n; i++) {
+        const p = trails[i].p;
+        if (p.kind !== kind || p.color !== first.color) return false;
+      }
+      const radius = Math.ceil(ratio * Math.max(9, unit * (0.214 + 0.015 * tier)));
+      if (radius > 48) return false;
+      const tip = spellTip(kind, first.color, tier);
+      if (tip.radius !== radius) {
+        const stamp = document.createElement('canvas');
+        stamp.width = stamp.height = 2 * radius;
+        stamp.getContext('2d').drawImage(tip.art, 0, 0, stamp.width, stamp.height);
+        tip.radius = radius;
+        tip.stamp = stamp;
+      }
+      c.resetTransform();
+      for (let i = 0; i < n; i++) {
+        const v = trails[i];
+        c.drawImage(tip.stamp, Math.round(v.x * ratio) - radius, Math.round(v.y * ratio) - radius);
+        v.p = null;
+      }
+      c.setTransform(ratio, 0, 0, ratio, 0, 0);
+      return true;
+    }
     const shell = kind === 'mortar' || kind === 'cannon';
     const type = shell ? (kind === 'cannon' ? 1 : 0) : flightType(first);
     if (type === undefined) return false;
@@ -3805,7 +3837,7 @@ const Paint = (() => {
       c.restore();
     } else {
       const r = Math.max(9, unit * (0.214 + 0.015 * tier));
-      c.drawImage(spellTip(p.kind, p.color, tier), x - r, y - r, r * 2, r * 2);
+      c.drawImage(spellTip(p.kind, p.color, tier).art, x - r, y - r, r * 2, r * 2);
     }
   }
   // A telegraph stays on its lane while the charge animates. Rebuild only

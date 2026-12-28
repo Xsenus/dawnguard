@@ -132,10 +132,38 @@ async function main() {
               if (count !== 24) throw Error('Expected 24 compact stamps, got ' + count);
             }
           }
-          return { variants: sprites.size, maxSide };
+          // Same-colour spell volleys should resample their emblem once.
+          // Mixed allies retain independent ink, even for the same spell.
+          const spells = new Set();
+          for (const kind of ['chain', 'sun', 'blast', 'ice', 'rift']) {
+            for (const p of b.shots) p.kind = kind;
+            const plain = frame();
+            spells.add(plain);
+            const draw = ctx.drawImage;
+            let native = 0;
+            ctx.drawImage = function (src, ...args) {
+              if (args.length === 2 && args[1] > 220 * scale && args[1] < 570 * scale) native++;
+              return draw.call(this, src, ...args);
+            };
+            try {
+              if (frame() !== plain) throw Error('Unstable spell ' + kind);
+            } finally {
+              delete ctx.drawImage;
+            }
+            if (scale === 2 && native !== 24) throw Error('Expected 24 native ' + kind + ' stamps');
+            const tail = b.shots.at(-1), original = tail.color;
+            tail.color = '#ff0044';
+            const mixed = frame();
+            tail.color = '#00ff88';
+            if (frame() === mixed) throw Error('Lost companion tint ' + kind);
+            tail.color = original;
+            if (frame() !== plain) throw Error('Stale mixed colour ' + kind);
+          }
+          return { variants: sprites.size, maxSide, spells: spells.size };
         }, quality);
         console.log(quality, reducedMotion, result);
         assert.equal(result.variants, 28);
+        assert.equal(result.spells, 5);
         assert.ok(result.maxSide <= (quality === 'high' ? 62 : 32));
       }
     }
