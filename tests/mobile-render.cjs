@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-const previous = execFileSync('git', ['show', '8996159:src/paint.js']);
+const previous = execFileSync('git', ['show', '729673a:src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -18,7 +18,7 @@ const server = createServer({ file: ':memory:', origin: '' });
   const reports = {};
   const menu = [];
   const errors = [];
-  console.log('Mobile Canvas 390 × 844, DPR 2, 1.32.5 (8996159) and current');
+  console.log('Mobile Canvas 390 × 844, DPR 2, 1.32.6 (729673a) and current');
   for (const i of [0, 1, 1, 0, 0, 1]) {
     const p = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -30,7 +30,12 @@ const server = createServer({ file: ':memory:', origin: '' });
         r.fulfill({ body: previous, contentType: 'application/javascript' }),
       );
     p.on('pageerror', (err) => errors.push(err.message));
-    await p.addInitScript(() => (window.requestAnimationFrame = () => 1));
+    await p.addInitScript(() => {
+      // The ambient motes are seeded as the renderer first loads.
+      let seed = 858;
+      Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+      window.requestAnimationFrame = () => 1;
+    });
     await p.goto('http://127.0.0.1:' + server.address().port + '/');
     await p.waitForLoadState('networkidle');
     menu[i] = await p.evaluate(() => {
@@ -182,12 +187,23 @@ const server = createServer({ file: ':memory:', origin: '' });
           ctx.getImageData(0, 0, 1, 1);
           if (j > 2) samples.push((performance.now() - t) / 32);
         }
-        out[kind] = { draws, ops, samples };
+        // A faster submission path must still cover the same device pixels.
+        // Compare both versions in the same browser at the same tick, above
+        // the squad, after all timed samples have been taken.
+        let digest = 0;
+        if (kind in packed) {
+          const image = ctx.getImageData(0, 340, ctx.canvas.width, 860);
+          for (const word of new Uint32Array(image.data.buffer))
+            digest = Math.imul(digest ^ word, 16777619);
+        }
+        out[kind] = { draws, ops, samples, digest };
       }
       return out;
     });
     for (const [k, v] of Object.entries(report)) {
       const r = (reports[k] ??= { samples: [[], []], draws: [0, 0], ops: [0, 0] });
+      if (r.digest != null) assert.equal(v.digest, r.digest, 'Changed device pixels for ' + k);
+      r.digest = v.digest;
       r.draws[i] = v.draws;
       r.ops[i] = v.ops;
       r.samples[i].push(...v.samples);
@@ -218,7 +234,7 @@ const server = createServer({ file: ':memory:', origin: '' });
   assert.ok(reports.warnings.ops[1] <= reports.warnings.ops[0], 'Batch synchronized lanes and captions');
   assert.ok(reports.loot.draws[1] === reports.idle.draws[1] + 6, 'One sprite per pickup');
   assert.equal(reports.wounded.ops[1] - reports.idle.ops[1], 88, 'Two pixel-aligned fills per injured foe');
-  assert.equal(reports.wounded.ops[0] - reports.idle.ops[0], 88, 'Two fills per foe in 1.32.5');
+  assert.equal(reports.wounded.ops[0] - reports.idle.ops[0], 88, 'Two fills per foe in 1.32.6');
   for (const name of ['mortar', 'cannon', 'flame', 'thorn', 'glacier', 'wing', 'prism', 'foxfire']) {
     const [before, now] = reports[name].ops;
     assert.ok(now <= before, 'Retain the per-volley budget for ' + name);
@@ -227,7 +243,7 @@ const server = createServer({ file: ':memory:', origin: '' });
   for (const n of [9, 36]) {
     const [before, now] = reports['plates-' + n].ops;
     assert.equal(now, reports.idle.ops[1] + 2, 'One stack and one numeral for ' + n + ' plates');
-    assert.ok(now < before);
+    assert.ok(now <= before);
   }
   assert.equal(reports.dome.ops[1], reports.idle.ops[1] + 1, 'Bake all protection rings into one stamp');
   assert.ok(reports.interrupt.ops[1] <= reports.interrupt.ops[0], 'Reuse both reticle states');

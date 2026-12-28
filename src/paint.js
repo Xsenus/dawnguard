@@ -2879,6 +2879,10 @@ const Paint = (() => {
       }
     }
     if (ink) c.stroke();
+    // In a uniform volley each stamp already has the desired pixel size.
+    // Avoid a scale and a five-argument draw for every head. Fall back to
+    // individual transforms for mixed volleys, zoomed sprites or camera shake.
+    if (n > 8 && ratio !== 1 && shakes <= 0 && pixelVolley(n, tier)) return;
     let tips = null;
     const width = 1 / (unit * 0.44);
     for (let i = 0; i < n; i++) {
@@ -3270,17 +3274,46 @@ const Paint = (() => {
   // Twenty-four headings for a dense formation. Single projectiles are
   // drawn at their exact angle with articulated wings and a breathing tail.
   const flockAngles = stampCache(72, 7 * 4 * 24 * 64);
+  function flightType(p) {
+    return p.kind === 'bounce' && p.origin === 'sky' ? flights.falcon : flights[p.kind];
+  }
+  function flightRadius(type, size, tier) {
+    return Math.max(12, size * (type < 3 ? 0.86 : 1.02)) * (1 + tier * 0.065);
+  }
+  function pixelVolley(n, tier) {
+    const first = trails[0].p, kind = first.kind;
+    const shell = kind === 'mortar' || kind === 'cannon';
+    const type = shell ? (kind === 'cannon' ? 1 : 0) : flightType(first);
+    if (type === undefined) return false;
+    const size = unit * 0.44;
+    const radius = Math.ceil(ratio * (shell
+      ? Math.max(10, size * (0.8 + tier * 0.045)) : flightRadius(type, size, tier)));
+    if (radius > 64) return false;
+    for (let i = 1; i < n; i++) {
+      const p = trails[i].p;
+      if (p.kind !== kind || (kind === 'bounce' && p.origin !== 'sky')) return false;
+    }
+    const cache = shell ? shellAngles : flockAngles;
+    const steps = shell ? 48 : 24;
+    const base = (type * 4 + tier) * steps;
+    c.resetTransform();
+    for (let i = 0; i < n; i++) {
+      const v = trails[i];
+      const image = orientedTip(cache, base, steps, Math.atan2(v.dy, v.dx), radius, type, tier);
+      c.drawImage(image, Math.round(v.x * ratio) - radius, Math.round(v.y * ratio) - radius);
+      v.p = null;
+    }
+    c.setTransform(ratio, 0, 0, ratio, 0, 0);
+    return true;
+  }
   function flight(type, time, x, y, dx, dy, dense, tier, size) {
     const turn = Math.atan2(dy, dx);
     const t = !dense && !reduced.matches && !economy ? time * (type === 4 ? 21 : 18) : 0;
     const pose = type < 3 ? 0 : Math.abs(2 - (((t + 2) | 0) & 3));
-    const r = Math.max(12, size * (type < 3 ? 0.86 : 1.02)) * (1 + tier * 0.065);
+    const r = flightRadius(type, size, tier);
+    if (dense && r * ratio <= 64)
+      return rotatedTip(flockAngles, type, tier, 24, turn, r, x, y);
     const art = flightTip(type, tier, pose);
-    if (dense && r * ratio <= 64) {
-      const step = ((Math.round(turn * 12 / Math.PI) % 24) + 24) % 24;
-      const frame = (type * 4 + tier) * 24 + step;
-      return rotatedTip(flockAngles, art, frame, step * Math.PI / 12, r, x, y);
-    }
     c.save();
     c.translate(x, y);
     c.rotate(turn);
@@ -3288,26 +3321,30 @@ const Paint = (() => {
     c.drawImage(art, -r, -r * glint, 2 * r, 2 * r * glint);
     c.restore();
   }
-  function denseShell(p, tier, turn, r, x, y) {
-    const step = ((Math.round(turn * 24 / Math.PI) % 48) + 48) % 48;
-    const frame = ((p.kind === 'cannon' ? 4 : 0) + tier) * 48 + step;
-    rotatedTip(shellAngles, shellTip(p.kind, tier), frame, step * Math.PI / 24, r, x, y);
-  }
-  function rotatedTip(cache, sprite, frame, turn, r, x, y) {
-    const radius = Math.ceil(r * ratio);
+  function orientedTip(cache, base, steps, turn, radius, type, tier) {
+    const step = Math.round(turn * (steps / 2) / Math.PI);
+    const frame = base + (step < 0 ? step + steps : step);
     const key = frame * 64 + radius - 1;
-    const side = 2 * radius;
     let image = cache.data[key];
     if (!image) {
+      const sprite = cache === shellAngles
+        ? shellTip(type ? 'cannon' : 'mortar', tier) : flightTip(type, tier, 0);
+      const side = 2 * radius;
       const art = typeof OffscreenCanvas === 'function'
         ? new OffscreenCanvas(side, side) : document.createElement('canvas');
       art.width = art.height = side;
       const q = art.getContext('2d');
       q.translate(radius, radius);
-      q.rotate(turn);
+      q.rotate((frame - base) * Math.PI / (steps / 2));
       q.drawImage(sprite, -radius, -radius, side, side);
       image = cache.store(key, art.transferToImageBitmap?.() || art);
     }
+    return image;
+  }
+  function rotatedTip(cache, type, tier, steps, turn, r, x, y) {
+    const radius = Math.ceil(r * ratio);
+    const side = 2 * radius;
+    const image = orientedTip(cache, (type * 4 + tier) * steps, steps, turn, radius, type, tier);
     const tx = Math.round(x * ratio) - radius, ty = Math.round(y * ratio) - radius;
     if (ratio === 1) c.drawImage(image, tx, ty);
     else c.drawImage(image, tx / ratio, ty / ratio, side / ratio, side / ratio);
@@ -3330,7 +3367,8 @@ const Paint = (() => {
     } else if (p.kind === 'mortar' || p.kind === 'cannon') {
       const r = Math.max(10, size * (0.8 + tier * 0.045));
       const turn = Math.atan2(dy, dx);
-      if (dense && r * ratio <= 64) return denseShell(p, tier, turn, r, x, y);
+      if (dense && r * ratio <= 64)
+        return rotatedTip(shellAngles, p.kind === 'cannon' ? 1 : 0, tier, 48, turn, r, x, y);
       c.save();
       c.translate(x, y);
       c.rotate(turn);
