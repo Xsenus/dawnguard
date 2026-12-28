@@ -20,6 +20,7 @@ async function mixer(initial = 'army', beforeDecode, network = {}) {
   const param = () => ({
     cancelScheduledValues() {
       this.ramps = 0;
+      this.times = [];
       this.value = this.initial = undefined;
     },
     setTargetAtTime(v) {
@@ -31,6 +32,7 @@ async function mixer(initial = 'army', beforeDecode, network = {}) {
     },
     linearRampToValueAtTime(v, end) {
       this.ramps = (this.ramps || 0) + 1;
+      this.times?.push(end);
       this.end = end;
       this.value = v;
     },
@@ -1097,6 +1099,78 @@ test('all 24 channelled hero attacks follow bonus, tier and target without stack
   }
   assert.equal(voices.size, 24 * 3);
 });
+test('nine breach contacts and three death poses share the sprite clock at every campaign rank', async () => {
+  const { sound, play, clock, active, save, sources } = await mixer();
+  const b = new Battle(1, save);
+  b.x = 0.18;
+  const signature = new Set();
+  const timbres = new Set();
+  assert.equal(World.fallDurations.length, World.troops.length);
+  assert.equal(World.breachBeats.length, World.troops.length);
+  for (const n of [1, 2101, 6301, 10501]) {
+    b.level = World.stage(n);
+    for (const type of World.troops.keys()) {
+      const beats = World.breachBeats[type];
+      const life = World.fallDurations[type];
+      for (const [kind, freeze, dot, accents] of [
+        ['death', 0, 0, beats],
+        ['death', 1, 0, 3],
+        ['death', 0, 1, 2],
+        ['breach', 0, 0, beats],
+      ]) {
+        const u = { type, x: -0.18, freeze, dot };
+        const cue = play(() => sound.battle(kind, u, b), kind);
+        signature.add(String(cue));
+        assert.equal(active.size, 1);
+        const source = sources.at(-1);
+        assert.equal(source.startPan, 0.62 * u.x);
+        assert.equal(source.pan, 0.62 * (kind === 'breach' ? b.x : u.x));
+        if (kind === 'breach') timbres.add(source.signature[0]);
+        assert.equal(source.stopAt, clock.currentTime + life);
+        const envelope = source.out.gain;
+        assert.equal(envelope.ramps, 2 * accents);
+        for (let i = 1; i < accents; i++) {
+          const accent = clock.currentTime + (life * 0.77 * i) / accents;
+          assert.equal(envelope.times[2 * i - 1], accent);
+          assert.equal(envelope.times[2 * i], accent + 0.005);
+        }
+      }
+    }
+  }
+  assert.equal(timbres.size, 9);
+  assert.equal(signature.size, 4 * 9 * 4);
+});
+
+test('one end cue per result, synchronised to hero or crown, changes with weapon power', async () => {
+  const { sound, play, save, sources, active, clock } = await mixer('boss');
+  const results = new Set();
+  const b = new Battle(1, save);
+  for (const strength of [0, 20, 45, 70]) {
+    b.base = 1 + strength * 0.07;
+    for (const n of [1, 10, 100, 0]) {
+      b.level = World.stage(n || 1);
+      const cue = play(() => {
+        if (!n) return sound.battle('lost', 0, b);
+        const boss = { boss: true, x: 0.6 };
+        sound.battle('death', boss, b);
+        sound.battle('fall', boss, b);
+      }, 'ending');
+      assert.equal(active.size, 1);
+      const source = sources.at(-1);
+      assert.equal(source.pan, n ? 0.6 * 0.62 : b.x * 0.62);
+      assert.equal(source.out.gain.ramps, 2 * (n ? b.level.tier : 2));
+      assert.equal(source.stopAt, clock.currentTime + (n ? 0.8 : 0.6));
+      results.add(String(cue));
+      sound.update(save, 'end');
+      assert.equal(active.size, 1);
+      sound.update(save, 'menu');
+      assert.equal(active.size, 0);
+      sound.update(save, 'boss');
+    }
+  }
+  assert.equal(results.size, 16);
+});
+
 test('crowds preserve commands, status deaths, and distinguish a missed explosive from a breach', async () => {
   const { sound, play, active, sources, save, clock } = await mixer();
   const b = new Battle(1, save);

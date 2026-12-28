@@ -131,15 +131,26 @@ async function main() {
           prepare(m);
           samples.push({ name: 'hint-' + name, fire: () => sound.cues(m) });
         }
-        for (const type of World.troops.keys()) {
-          for (const [freeze, dot] of [
-            [1, 0],
-            [0, 1],
-          ])
+        for (let rank = 0; rank < 4; rank++) {
+          const field = { ...b, base: 1, previewTier: rank };
+          for (const type of World.troops.keys()) {
+            for (const [freeze, dot] of [[0, 0], [1, 0], [0, 1]])
+              samples.push({
+                name: 'death-' + [type, freeze, dot, rank].join('-'),
+                fire: () => sound.battle('death', { type, x: 0, freeze, dot }, field),
+              });
             samples.push({
-              name: 'status-' + type + '-' + freeze,
-              fire: () => sound.battle('death', { type, x: 0, freeze, dot }, b),
+              name: 'breach-' + type + '-' + rank,
+              length: World.fallDurations[type],
+              fire: () => sound.battle('breach', { type, x: -0.18 }, { ...field, x: 0.18 }),
             });
+          }
+          for (const n of [1, 10, 100])
+            samples.push({
+              name: 'fall-' + n + '-' + rank,
+              fire: () => sound.battle('fall', { x: 0 }, { ...field, level: World.stage(n) }),
+            });
+          samples.push({ name: 'lost-' + rank, fire: () => sound.battle('lost', 0, field) });
         }
         for (let i = 96; i < 120; i++) {
           const name = ['prismCast', 'galeCast', 'plumeCast', 'bloomCast', 'paperCast', 'skyCast'][
@@ -314,7 +325,6 @@ async function main() {
         }
         for (const [type, [name]] of World.troops.entries()) {
           const u = { type, x: 0, hp: 100 };
-          samples.push({ name, fire: () => sound.battle('death', u, b) });
           samples.push({
             name: 'hit-' + name,
             fire: () => {
@@ -397,10 +407,10 @@ async function main() {
             name: 'left',
             fire: () => {
               sound.update(save, 'army');
-              sound.battle('death', { type: 0, x: -0.8 }, { x: 0 });
+              sound.battle('death', { type: 0, x: -0.8 }, b);
             },
           },
-          { name: 'right', fire: () => sound.battle('death', { type: 0, x: 0.8 }, { x: 0 }) },
+          { name: 'right', fire: () => sound.battle('death', { type: 0, x: 0.8 }, b) },
         );
         // OfflineAudioContext has no streaming music or interactive resume. Only
         // substitute those endpoints, keeping the real decoded buffer and DSP graph.
@@ -438,7 +448,10 @@ async function main() {
         const result = await rendered;
         const left = result.getChannelData(0),
           right = result.getChannelData(1);
-        const measure = ({ start, name }) => {
+        const measure = ({ start, name, length }) => {
+          // A breach crosses the midpoint even on the shortest (230 ms) lunge.
+          const early = (length ? length * 0.24 : 0.12) * rate;
+          const late = (length ? length * 0.58 : 0.24) * rate;
           let l = 0,
             r = 0,
             onset = 0,
@@ -450,9 +463,9 @@ async function main() {
             l += left[i] ** 2;
             r += right[i] ** 2;
             if (i - start < 0.18 * rate) onset += left[i] ** 2;
-            if (i - start < 0.12 * rate) biasStart += left[i] ** 2 - right[i] ** 2;
+            if (i - start < early) biasStart += left[i] ** 2 - right[i] ** 2;
             if (i - start > 0.158 * rate && i - start < 0.26 * rate) jumpEnd += right[i] ** 2 - left[i] ** 2;
-            if (i - start > 0.24 * rate) biasEnd += right[i] ** 2 - left[i] ** 2;
+            if (i - start > late) biasEnd += right[i] ** 2 - left[i] ** 2;
             peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
           }
           return { name, l, r, peak, biasStart, biasEnd, jumpEnd, onset: Math.sqrt(onset / (rate * 0.18)) };
@@ -487,11 +500,17 @@ async function main() {
       'charged-',
       'gate-',
       'landing-',
+      'death-',
+      'breach-',
+      'fall-',
+      'lost-',
     ]) {
       const voices = results.filter(({ name }) => name.startsWith(prefix));
       assert.ok(voices.length > 1);
       assert.equal(new Set(voices.map(({ l }) => l)).size, voices.length, prefix);
     }
+    for (const cue of results.filter((s) => s.name.startsWith('breach-')))
+      assert.ok(cue.biasStart > 0 && cue.biasEnd > 0, cue.name + ' missed the squad');
     for (const gate of results.filter((s) => s.name.startsWith('gate-')))
       assert.ok(gate.biasStart < 0 && Math.abs(gate.biasEnd) < -gate.biasStart * 0.05, gate.name);
     for (const jump of results.filter((s) => s.name.startsWith('chain-')))

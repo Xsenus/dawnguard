@@ -985,6 +985,19 @@ const Sound = (() => {
     ['rock', 0.17, 1.25, 1.06, -136],
     ['roar', 0.15, 0.77, 0.66, -218],
   ];
+  // Distinct contact timbres at the squad line, in World.troops order.
+  // The damage response (hurt, block or plate) has a separate cooldown.
+  const breaches = [
+    ['impact', 0.29], // fist
+    ['forge', 0.29], // shield
+    ['pierce', 0.23], // arrowhead
+    ['rift', 0.18], // spell
+    ['fang', 0.23], // claws
+    ['quake', 0.25], // hammer
+    ['stun', 0.19], // twin axes
+    ['blast', 0.23], // charge
+    ['rock', 0.29], // boulder
+  ];
   // Combat.fire emits immediately after appending the shot. Read its launch
   // and target while the pooled projectile is still owned by this attack.
   const allies = {
@@ -1924,14 +1937,32 @@ const Sound = (() => {
         // The following 'fall' owns the boss death cue.
         if (v.boss || voices.size >= 16 || ctx.currentTime - (recent.get('death') ?? -10) < 0.34) break;
         const [name, gain, rate, , bend] = troops[v.type];
-        const speed = rate * inflection('death');
-        // Same status priority as the death pose. Keep each species' pitch.
+        const rank = tier(b);
+        const speed = rate * inflection('death') * weight(b, rank);
+        // Keep the species' pitch and the pose's status priority. A burning
+        // silhouette crackles twice; ice breaks into three short accents.
         const frozen = v.freeze > 0;
         const burning = v.dot > 0;
         const key = frozen ? 'ice' : burning ? 'flame' : name;
         const curve = frozen ? 225 + bend * 0.25 : burning ? -252 + bend * 0.25 : bend;
+        const beats = frozen ? 3 : burning ? 2 : World.breachBeats[v.type];
         if (
-          play(key, gain, v.x, 0.34, 'death', speed, 'fx', false, frozen || burning ? 0.35 : 0.82, 0, curve)
+          play(
+            key,
+            gain,
+            v.x,
+            0.34,
+            'death',
+            speed,
+            'fx',
+            false,
+            World.fallDurations[v.type],
+            0,
+            curve * (1 + rank * 0.16),
+            v.x,
+            Infinity,
+            beats,
+          )
         )
           advance('death');
         break;
@@ -1955,22 +1986,26 @@ const Sound = (() => {
         break;
       }
       case 'breach': {
-        const [, , , rate, bend] = troops[v.type];
         // A missed explosive passes silently through the empty lane.
         if (v.type === 7 && Math.abs(v.x - x) >= 0.4) break;
+        const rank = tier(b);
+        const [key, gain] = breaches[v.type];
+        const [, , , rate, bend] = troops[v.type];
         play(
-          v.type === 7 ? 'blast' : v.type === 1 ? 'forge' : 'impact',
-          0.29,
+          key,
+          gain,
           v.x,
           0.34,
           'breach',
-          0.84 * rate,
+          0.84 * rate * weight(b, rank),
           'fx',
           false,
-          0.36,
+          World.fallDurations[v.type],
           0,
-          bend,
+          bend * (1 + rank * 0.16),
           x,
+          Infinity,
+          World.breachBeats[v.type],
         );
         break;
       }
@@ -2068,13 +2103,49 @@ const Sound = (() => {
         );
         break;
       }
-      case 'fall':
+      case 'fall': {
         bossHit.owner = null;
-        play('slain', 0.34, v.x, 0, 'fall', bossRate(b.level), 'fx', true, 1.85, 0, -90 * b.level.tier);
+        const rank = tier(b);
+        // One, two or three broken crown accents before the results sound.
+        play(
+          'slain',
+          0.34,
+          v.x,
+          0,
+          'fall',
+          bossRate(b.level) * weight(b, rank),
+          'fx',
+          true,
+          0.8,
+          0,
+          -90 * b.level.tier - rank * 44,
+          v.x,
+          Infinity,
+          b.level.tier,
+        );
         break;
-      case 'lost':
-        play('rock', 0.44, x, 0, 'lost', 0.78, 'fx', true);
+      }
+      case 'lost': {
+        const rank = tier(b);
+        // Knockdown and ground contact share the hero's 600 ms fall.
+        play(
+          'rock',
+          0.44,
+          x,
+          0,
+          'lost',
+          0.78 * weight(b, rank),
+          'fx',
+          true,
+          0.6,
+          0,
+          -184 - rank * 57,
+          x,
+          Infinity,
+          2,
+        );
         break;
+      }
     }
   }
   function finish(won) {
