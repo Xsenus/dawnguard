@@ -777,6 +777,38 @@ test('defence reserves the critical hit and the last plate, then leaves a lethal
   assert.equal(active.size, 1);
   assert.equal(sources.at(-1).stopAt, 0.6);
 });
+test('a live wall rings once for readiness and adds one counterstroke only inside the parry window', async () => {
+  const { sound, play, save, active, sources, clock } = await mixer();
+  const b = new Battle(18, { ...save, next: 18 }, (k, v) => sound.battle(k, v, b));
+  b.x = -0.5;
+  const charge = () => {
+    b.chargeWall(2);
+    assert.equal(active.size, 0);
+    b.chargeWall(1);
+    b.chargeWall(1);
+    assert.equal(active.size, 1);
+    assert.equal(sources.at(-1).stopAt, clock.currentTime + 0.32);
+  };
+  play(charge, 'wallReady');
+  const [ordinary] = play(() => assert.ok(b.raiseWall()), 'wall');
+  assert.equal(active.size, 1);
+  assert.equal(sources.at(-1).stopAt, clock.currentTime + b.wallTime);
+  b.collect({ kind: 'weapon', v: 3 });
+  b.x = 0.75;
+  play(charge, 'changed weapon');
+  b.warn(b.x, 0.3, 0.38, 10, null);
+  const [wall, parry] = play(() => assert.ok(b.raiseWall()), 'timed wall');
+  assert.equal(active.size, 2);
+  assert.notDeepEqual(ordinary, wall);
+  assert.notEqual(wall[0], parry[0]);
+  assert.equal(sources.at(-2).stopAt, clock.currentTime + b.wallTime);
+  assert.equal(sources.at(-1).stopAt, clock.currentTime + b.parryTime);
+  assert.equal(sources.at(-1).pan, b.x * 0.62);
+  assert.equal(b.raiseWall(), false);
+  assert.equal(active.size, 2);
+  sound.update(save, 'pause');
+  assert.equal(active.size, 0);
+});
 test('each relic recalls its regional lord and each seal and banner has an inspect and apply cue', async () => {
   const { sound, play, save, active } = await mixer('menu');
   const cue = (act, id) => {
