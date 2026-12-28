@@ -1,0 +1,10 @@
+1.30.2 1 197 28 keys [ 'dawn.guards.save.v1', 'dawn.guards.save.v1.run' ]
+B new temporary save failure simulated
+1.32.10 on fresh B after retry 1 340 28
+1.32.10 C resumed, stale B protected 1 465 28 conflicts 1
+Mock API writes [
+  { label: 'A old', revision: 1, steps: undefined },
+  { label: 'A old', revision: 2, steps: 197 },
+  { label: 'B new', revision: 3, steps: 340 },
+  { label: 'C new', revision: 4, steps: 465 }
+]

@@ -1,0 +1,198 @@
+{
+  "browser": "156.0.8078.79",
+  "source": "guest starts live on 1.30.2 and continues on intercepted local 1.32.10 with real guest API",
+  "results": [
+    {
+      "width": 390,
+      "height": 844,
+      "entries": [
+        "/assets/dawn-6562742b.js",
+        "/assets/dawn-83e6a683.js",
+        "/assets/dawn-83e6a683.js",
+        "/assets/dawn-83e6a683.js"
+      ],
+      "guestLoads": 4,
+      "unchangedAtReload": [
+        "dawn.guards.save.v1",
+        "dawn.guards.save.v1.run"
+      ],
+      "battle": 2,
+      "replay": 28,
+      "steps": [
+        230,
+        335,
+        390
+      ],
+      "moves": [
+        3,
+        4,
+        5
+      ],
+      "sameId": true,
+      "setupAndMovesPreserved": true,
+      "uiImmediatelyRestored": [
+        {
+          "titleLevel": "Уровень 2",
+          "hp": "100 / 100",
+          "subLevel": "Натиск · 28 / 77"
+        },
+        {
+          "titleLevel": "Уровень 2",
+          "hp": "100 / 100",
+          "subLevel": "Натиск · 28 / 77"
+        },
+        {
+          "titleLevel": "Уровень 2",
+          "hp": "100 / 100",
+          "subLevel": "Натиск · 31 / 77"
+        }
+      ],
+      "campaign": {
+        "starsBefore": [
+          3
+        ],
+        "starsAfter": [
+          3,
+          2
+        ],
+        "goldBefore": 68,
+        "goldAfter": 129,
+        "oldCheckpointCleared": true
+      },
+      "newBattle": {
+        "n": 3,
+        "v": 29,
+        "steps": 50
+      },
+      "errors": []
+    },
+    {
+      "width": 812,
+      "height": 375,
+      "entries": [
+        "/assets/dawn-6562742b.js",
+        "/assets/dawn-83e6a683.js",
+        "/assets/dawn-83e6a683.js",
+        "/assets/dawn-83e6a683.js"
+      ],
+      "guestLoads": 4,
+      "unchangedAtReload": [
+        "dawn.guards.save.v1",
+        "dawn.guards.save.v1.run"
+      ],
+      "battle": 2,
+      "replay": 28,
+      "steps": [
+        230,
+        335,
+        390
+      ],
+      "moves": [
+        3,
+        4,
+        5
+      ],
+      "sameId": true,
+      "setupAndMovesPreserved": true,
+      "uiImmediatelyRestored": [
+        {
+          "titleLevel": "Уровень 2",
+          "hp": "100 / 100",
+          "subLevel": "Натиск · 28 / 77"
+        },
+        {
+          "titleLevel": "Уровень 2",
+          "hp": "100 / 100",
+          "subLevel": "Натиск · 28 / 77"
+        },
+        {
+          "titleLevel": "Уровень 2",
+          "hp": "100 / 100",
+          "subLevel": "Натиск · 31 / 77"
+        }
+      ],
+      "campaign": {
+        "starsBefore": [
+          3
+        ],
+        "starsAfter": [
+          3,
+          2
+        ],
+        "goldBefore": 68,
+        "goldAfter": 129,
+        "oldCheckpointCleared": true
+      },
+      "newBattle": {
+        "n": 3,
+        "v": 29,
+        "steps": 50
+      },
+      "errors": []
+    },
+    {
+      "width": 375,
+      "height": 812,
+      "entries": [
+        "/assets/dawn-6562742b.js",
+        "/assets/dawn-83e6a683.js",
+        "/assets/dawn-83e6a683.js",
+        "/assets/dawn-83e6a683.js"
+      ],
+      "guestLoads": 4,
+      "unchangedAtReload": [
+        "dawn.guards.save.v1",
+        "dawn.guards.save.v1.run"
+      ],
+      "battle": 2,
+      "replay": 28,
+      "steps": [
+        230,
+        335,
+        390
+      ],
+      "moves": [
+        3,
+        4,
+        5
+      ],
+      "sameId": true,
+      "setupAndMovesPreserved": true,
+      "uiImmediatelyRestored": [
+        {
+          "titleLevel": "Уровень 2",
+          "hp": "100 / 100",
+          "subLevel": "Натиск · 28 / 77"
+        },
+        {
+          "titleLevel": "Уровень 2",
+          "hp": "100 / 100",
+          "subLevel": "Натиск · 28 / 77"
+        },
+        {
+          "titleLevel": "Уровень 2",
+          "hp": "100 / 100",
+          "subLevel": "Натиск · 31 / 77"
+        }
+      ],
+      "campaign": {
+        "starsBefore": [
+          3
+        ],
+        "starsAfter": [
+          3,
+          2
+        ],
+        "goldBefore": 68,
+        "goldAfter": 129,
+        "oldCheckpointCleared": true
+      },
+      "newBattle": {
+        "n": 3,
+        "v": 29,
+        "steps": 50
+      },
+      "errors": []
+    }
+  ]
+}

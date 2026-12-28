@@ -1,0 +1,11 @@
+https://dawn.xsenplay.ru expected 1.32.10 /assets/dawn-83e6a683.js /assets/style-14b84a56.css
+375x812 ./assets/dawn-83e6a683.js ./assets/style-14b84a56.css 12 600 битв
+375x812 reload ./assets/dawn-83e6a683.js ./assets/style-14b84a56.css 12 600 битв
+375x812 guest checkpoint resumed on level 1 259 -> 304
+812x375 ./assets/dawn-83e6a683.js ./assets/style-14b84a56.css 12 600 битв
+812x375 reload ./assets/dawn-83e6a683.js ./assets/style-14b84a56.css 12 600 битв
+812x375 guest checkpoint resumed on level 1 249 -> 291
+390x844 ./assets/dawn-83e6a683.js ./assets/style-14b84a56.css 12 600 битв
+390x844 reload ./assets/dawn-83e6a683.js ./assets/style-14b84a56.css 12 600 битв
+390x844 guest checkpoint resumed on level 1 254 -> 297
+XsenPlay build, touch and guest saves passed.
