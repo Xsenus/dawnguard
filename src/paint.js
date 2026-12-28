@@ -1372,12 +1372,15 @@ const Paint = (() => {
     hit.type = u.type;
     hit.age = 0;
     hit.ranged = ranged;
+    // The sapper still breaks the streak in an empty lane. Keep the
+    // missed fuse distinct from an explosion and lock it at crossing.
+    hit.missed = u.type === 7 && Math.abs(u.x - b.x) >= 0.4;
     hit.rank = b.previewTier ?? World.effectTier(b.level.n, b.base);
   }
-  function strikeMark(type, rank) {
-    const id = type * 4 + rank;
+  function strikeMark(type, rank, missed) {
+    const id = (missed ? marches.length : type) * 4 + rank;
     if (strikeArt[id]) return strikeArt[id];
-    const tint = marches[type].tint;
+    const tint = missed ? '#80f0e2' : marches[type].tint;
     const mark = strikeArt[id] = document.createElement('canvas');
     mark.width = mark.height = 144;
     const q = mark.getContext('2d');
@@ -1398,7 +1401,9 @@ const Paint = (() => {
       }
       q.restore();
     }
-    const path = new Path2D(attackMarks[type]);
+    const path = new Path2D(missed
+      ? 'M-29 3A29 29 0 1 0 29 3L12 -16H-12Z M0 -16Q-1 -33 15 -31M-32 31L32 -33'
+      : attackMarks[type]);
     q.lineWidth = 12;
     q.strokeStyle = '#43101c';
     q.stroke(path);
@@ -1424,15 +1429,15 @@ const Paint = (() => {
       strikes[i] = strikes[count];
       strikes[count++] = hit;
       const f = still ? 0.4 : age;
-      const pulse = still || hit.ranged ? 0 : accentAt(age, World.breachBeats[type]);
+      const pulse = still || hit.ranged || hit.missed ? 0 : accentAt(age, World.breachBeats[type]);
       const arc = still || hit.ranged ? 0 : 1 - (1 - age) ** 3 - 0.55;
-      const x = screenX(hit.x, hit.y) + unit * arc * strikeDx[type];
+      const x = screenX(hit.x, hit.y) + unit * arc * (hit.missed ? Math.sign(hit.x) * 0.38 : strikeDx[type]);
       const y = screenY(hit.y) + unit * (hit.ranged ? -scale(hit.y) * (1.1 + f * 0.4)
         : 0.36 + f * 0.51 + arc * strikeDy[type]);
       const r = unit * (hit.ranged ? 0.4 : 0.53) * (0.83 + hit.rank * 0.05 + f * 0.38 + pulse * 0.2);
       const h = r * (1 + pulse * (type === 5 || type === 8 ? -0.28 : 0.1));
       c.globalAlpha = Math.min(1, (1 - age) * 1.65);
-      c.drawImage(strikeMark(type, hit.rank), x - r, y - h, r * 2, h * 2);
+      c.drawImage(strikeMark(type, hit.rank, hit.missed), x - r, y - h, r * 2, h * 2);
     }
     c.globalAlpha = 1;
     strikeCount = count;

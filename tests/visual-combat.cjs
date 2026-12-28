@@ -206,6 +206,7 @@ async function main() {
         b.emit = (name, value) => Paint.fx(name, value, b, false);
         const frames = new Set();
         let moving = 0;
+        b.x = b.target = -0.2;
         for (let type = 0; type < World.troops.length; type++) {
           const crop = () => pixels(50, 643, 90, 110);
           for (let rank = 0; rank < 4; rank++) {
@@ -226,6 +227,28 @@ async function main() {
             if (crop() !== blank) throw Error('Expired breach remained on screen');
           }
         }
+        // An explosive on the edge of its range must be shown as a miss.
+        // Compare the source images, independent of the hero's position.
+        const fuses = [];
+        const draw = ctx.drawImage;
+        try {
+          ctx.drawImage = function (src, ...args) {
+            if (src.width === 144 && src.height === 144) fuses.push(src.toDataURL());
+            return draw.apply(this, [src, ...args]);
+          };
+          for (const x of [0.399, 0.4, -0.4]) {
+            Paint.clear();
+            b.x = b.target = 0;
+            Paint.fx('breach', { type: 7, x, y: 0.801 }, b, false);
+            b.x = b.target = x;
+            Paint.paint(b, 0.04);
+          }
+        } finally {
+          delete ctx.drawImage;
+        }
+        if (fuses.length !== 3 || fuses[0] === fuses[1] || fuses[1] !== fuses[2])
+          throw Error('Sapper miss must follow the lane at crossing');
+        b.x = b.target = 0;
         delete b.previewTier;
         const releases = new Set();
         for (const type of [2, 3]) {
