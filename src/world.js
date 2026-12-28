@@ -3215,6 +3215,10 @@ const World = (() => {
     ['Подрывник', 0.77, 1.1, 1.8],
     ['Тролль', 2.8, 0.61, 2.4],
   ];
+  // Presentation only, in troops order. The animation and its sound share
+  // a clock in seconds and a count of accents without changing simulation.
+  const fallDurations = Object.freeze([0.32, 0.39, 0.3, 0.42, 0.23, 0.45, 0.28, 0.25, 0.5]);
+  const breachBeats = Object.freeze([1, 2, 1, 1, 3, 2, 2, 3, 2]);
   const relics = [
     ['Штандарт дозора', '+4 лучника', 0],
     ['Золотая ветвь', '+1 рыцарь', 14],
@@ -4178,6 +4182,8 @@ const World = (() => {
     random,
     clamp,
     troops,
+    fallDurations,
+    breachBeats,
     fresh,
     read,
   };
