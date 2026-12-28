@@ -4583,3 +4583,40 @@ body.low #modal {
     top: calc(var(--hud-top) + 78px);
   }
 }
+/* On a short cover display the timed button can reach the level counter.
+   Keep both edges free and put the two counters beneath the central hint. */
+@media (max-height: 445px) and (orientation: portrait) {
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) #battleInfo {
+    right: 78px;
+    padding-bottom: 0;
+  }
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) #hint {
+    padding-block: 2px;
+  }
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) :is(#streak, #maneuver) {
+    top: calc(var(--hud-top) + 116px);
+    padding: 3px;
+    letter-spacing: 0;
+  }
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) #streak {
+    left: 90px;
+  }
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) #maneuver {
+    right: 90px;
+  }
+}
+@media (max-width: 332px) and (max-height: 445px) and (orientation: portrait) {
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) #battleInfo {
+    right: 51px;
+  }
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) :is(#streak, #maneuver) {
+    inset-inline: 90px;
+    text-align: center;
+  }
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) #maneuver {
+    top: calc(var(--hud-top) + 137px);
+  }
+  #arena:not(.duel):has(:is(#air, #tide):not([hidden])) #loot {
+    top: calc(var(--hud-top) + 159px);
+  }
+}

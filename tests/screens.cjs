@@ -683,6 +683,10 @@ async function audit(browser, origin, width, height, errors) {
         [360, 427, 0, 24, 16],
         [640, 240, 47, 0, 21],
       ]);
+      const short = [[340, 400, 0, 44, 34], [375, 375, 0, 0, 0], [280, 370, 0, 0, 0]];
+      await checkInsets('large-tide-left', short);
+      await field.evaluate((el) => el.classList.remove('left-hand'));
+      await checkInsets('large-tide-right', short);
       await field.evaluate((el) => el.classList.remove('left-hand', 'large-buttons'));
     }
     await capture('late-battle');
