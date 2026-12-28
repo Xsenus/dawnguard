@@ -2,8 +2,7 @@
 // Run both reinforcement and airship decisions with the real Battle methods.
 // Compare renders within one mobile session, independent of browser fonts.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const { chromium } = require('playwright');
+const artBrowser = require('./art-browser.cjs');
 const { createServer } = require('../server');
 
 async function main() {
@@ -11,10 +10,7 @@ async function main() {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   let browser;
   try {
-    browser = await chromium.launch({
-      executablePath:
-        process.env.CHROMIUM || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
-    });
+    browser = await artBrowser.launch();
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },
       deviceScaleFactor: 2,
@@ -23,11 +19,11 @@ async function main() {
     });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.addInitScript(() => (window.requestAnimationFrame = () => 1));
+    await artBrowser.stopFrames(page);
     await page.goto('http://127.0.0.1:' + server.address().port, { waitUntil: 'networkidle' });
     for (const quality of ['high', 'low']) {
       for (const reducedMotion of ['no-preference', 'reduce']) {
-        await page.emulateMedia({ reducedMotion });
+        await artBrowser.motion(page, reducedMotion);
         const report = await page.evaluate(async (quality) => {
           document.querySelector('#home').hidden = true;
           document.querySelector('#arena').hidden = false;
