@@ -2277,6 +2277,7 @@
   viewport?.addEventListener('scroll', fitForm);
   el.paper.addEventListener('focusin', fitForm);
   function hideModal() {
+    stopKitTracking();
     el.modal.style.height = el.modal.style.top = '';
     if (['auth', 'recovery', 'security', 'order', 'orders', 'shop'].includes(screen))
       el.paper.replaceChildren();
@@ -2287,6 +2288,7 @@
     back = null;
   }
   function modal(key, title, html, small = false, close = true) {
+    stopKitTracking();
     stopIdleTimer();
     el.paper.dataset.screen = key;
     el.paper.className = small ? 'thin' : '';
@@ -2445,6 +2447,59 @@
     grid.scrollTop = previous != null && top >= previous && top + h <= previous + grid.clientHeight
       ? previous : top - (grid.clientHeight - h) / 2;
   }
+  // Grid columns change with orientation, safe insets and reading size. A
+  // pixel scroll offset can then point dozens of cards away from the player.
+  let kitObserver, kitAnchor, readingKit, kitTop;
+  function stopKitTracking() {
+    kitObserver?.disconnect();
+    kitObserver = kitAnchor = null;
+  }
+  function trackKit(card) {
+    kitAnchor = card;
+    readingKit = false;
+    if (typeof ResizeObserver === 'undefined') return;
+    const list = card.parentElement;
+    let width = list.clientWidth, height = list.clientHeight, content = list.scrollHeight;
+    list.addEventListener('scroll', () => {
+      // Ignore the browser clamping the old scroll position during reflow.
+      if (
+        kitAnchor?.parentElement !== list || list.scrollTop === kitTop ||
+        width !== list.clientWidth || height !== list.clientHeight || content !== list.scrollHeight
+      ) return;
+      kitTop = list.scrollTop;
+      const frame = list.getBoundingClientRect();
+      const top = Math.max(frame.top, el.paper.querySelector('h2').getBoundingClientRect().bottom);
+      const bottom = Math.min(frame.bottom, el.paper.getBoundingClientRect().bottom);
+      if (bottom <= top) return;
+      const anchor = kitAnchor.getBoundingClientRect();
+      if (anchor.top >= top && anchor.bottom <= bottom) return;
+      // Track the row being browsed even if the player has not selected it.
+      // The midpoint can land in a gap. Find the row by its lower edge
+      // without scanning 128 rectangles or relying on a fixed row height.
+      const middle = (top + bottom) / 2;
+      const cards = list.children;
+      let lo = 0, hi = cards.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cards[mid].getBoundingClientRect().bottom < middle) lo = mid + 1;
+        else hi = mid;
+      }
+      kitAnchor = cards[lo];
+      readingKit = false;
+    }, { passive: true });
+    kitObserver = new ResizeObserver(() => {
+      if (kitAnchor?.parentElement !== list || !list.clientHeight) return;
+      if (width === list.clientWidth && height === list.clientHeight && content === list.scrollHeight) return;
+      width = list.clientWidth;
+      height = list.clientHeight;
+      content = list.scrollHeight;
+      kitAnchor.scrollIntoView({ block: 'center', behavior: 'instant' });
+      kitTop = list.scrollTop;
+      if (readingKit) revealKit();
+    });
+    kitObserver.observe(list);
+    kitObserver.observe(card);
+  }
   let collectionFilter = 0;
   // Only for the collection and its isolated trials. Never persist an override in a save or replay.
   let previewTier = null;
@@ -2563,7 +2618,9 @@
     );
     showInsignia();
     const card = el.paper.querySelector('.collection .chosen');
+    trackKit(card);
     card.scrollIntoView({ block: 'nearest' });
+    kitTop = card.parentElement.scrollTop;
     if (id !== undefined) revealKit();
     else el.paper.scrollTop = 0;
   }
@@ -2574,10 +2631,12 @@
   }
 
   function revealKit() {
+    readingKit = true;
     // Tall descriptions can exceed an entire landscape viewport. Keep their
     // beginning and the action controls reachable in one short swipe.
     const details = el.paper.querySelector('.details');
-    details.scrollIntoView({ block: details.offsetHeight > el.paper.clientHeight ? 'start' : 'nearest' });
+    const room = el.paper.clientHeight - el.paper.querySelector('h2').offsetHeight;
+    details.scrollIntoView({ block: details.offsetHeight > room ? 'start' : 'nearest' });
   }
 
   function kitDetails(hero) {
@@ -2646,6 +2705,8 @@
     node.classList.add('chosen');
     node.setAttribute('aria-pressed', 'true');
     focusId = id;
+    kitAnchor = node;
+    kitTop = node.parentElement.scrollTop;
     const details = el.paper.querySelector('.details');
     details.innerHTML = kitDetails(screen === 'heroes');
     showInsignia();
@@ -4842,8 +4903,11 @@
         break;
       case 'kitBack': {
         const card = el.paper.querySelector('.collection .chosen');
+        kitAnchor = card;
+        readingKit = false;
         card.focus({ preventScroll: true });
         card.scrollIntoView({ block: 'center' });
+        kitTop = card.parentElement.scrollTop;
         break;
       }
       case 'equip': {

@@ -635,6 +635,35 @@ async function audit(browser, origin, width, height, errors) {
         }),
         label + ' ' + act + ' selected card not in list viewport',
       );
+      if (label === '360x640') {
+        // A rotated grid can clamp its old scrollTop to the last row.
+        // Keep the actual browsed row, including before a card is tapped.
+        const id = '.collection [data-id="83"]';
+        const settle = () => page.evaluate(() => new Promise(resolve =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const turn = async (w, h) => {
+          await page.setViewportSize({ width: w, height: h });
+          await settle();
+        };
+        await page.locator(id).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await settle();
+        await turn(height, width);
+        await inView(id);
+        await turn(width, height);
+        await inView(id);
+        await press(page.locator(id));
+        await turn(height, width);
+        await inView('.kit-back');
+        await inView('#effectTier');
+        await click('kitBack');
+        await turn(width, height);
+        await inView(id + '.chosen');
+        for (const standard of [22, 16]) {
+          await session.send('Page.setFontSizes', { fontSizes: { standard } });
+          await settle();
+          await inView(id + '.chosen');
+        }
+      }
       await click('close');
     }
     await view('map', 'late-map');
