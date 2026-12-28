@@ -1040,6 +1040,92 @@ const Paint = (() => {
     }
     c.drawImage(stamp, x - d * 1.167, y - d / 2, d * 2.334, d);
   }
+  // Crest, rank vanes and pointer share one stamp. Keys are independent
+  // of the rolled amount, the weapon index and the width of the field.
+  const gateCrests = stampCache(36, 14 * 8);
+  const crests = {
+    add:   [0, 5, 'M28 0L45 -13L53 -12L39 4L29 10Z'],
+    mul:   [1, 7, 'M28 6Q45 3 55 -18L54 -3Q46 10 30 14Z'],
+    host:  [2, 4, 'M28 -9L41 1L58 -20L53 8L31 16Z'],
+    drain: [3, 6, 'M24 7L42 -13L59 -8L44 -3L33 13Z'],
+    rain:  [4, 9, 'M38 -21H44V1L52 -5L41 14L30 -5L38 1Z'],
+    guard: [5, 3, 'M27 -4L43 -12L55 -6L49 8L34 16Z'],
+    mage:  [6, 4, 'M27 5L39 -3L44 -17L48 -4L59 0L48 4L43 14L39 7Z'],
+    eagle: [7, 8, 'M23 -1Q42 -2 62 -22Q56 0 29 10Z'],
+    dwarf: [8, 6, 'M23 1L41 -10L56 -6L53 6L34 10Z'],
+    ward:  [9, 3, 'M31 -5L45 -12L57 -5V5L45 13L31 5Z'],
+    power: [10, 5, 'M24 4L56 -18L47 2L30 12Z'],
+    speed: [11, 10, 'M28 -9L46 -12L58 -1L44 11L30 11L42 0Z'],
+    heal:  [12, 4, 'M28 5Q33 -11 56 -11Q51 11 28 8Z'],
+    weapon:[13, 7, 'M25 2L47 -11L57 -10L52 0L29 10Z'],
+  };
+  function gateCrest(name, tier, lit) {
+    const [id, , vane] = crests[name];
+    const key = id * 8 + (lit ? tier + 4 : 0);
+    if (gateCrests.data[key]) return gateCrests.data[key];
+    const stamp = document.createElement('canvas');
+    stamp.width = 224;
+    stamp.height = 112;
+    const q = stamp.getContext('2d');
+    q.translate(112, 56);
+    q.lineJoin = q.lineCap = 'round';
+    const host = name === 'host';
+    const emblem = prizes[host ? 'mul' : name];
+    const ink = emblem[0];
+    const gold = q.createLinearGradient(0, -26, 0, 22);
+    gold.addColorStop(0, '#fffdeb');
+    gold.addColorStop(0.48, host ? '#ffca37' : ink);
+    gold.addColorStop(1, host ? '#e57708' : '#966029');
+    function jewel(path, fill, rim, width = 3) {
+      q.fillStyle = fill;
+      q.strokeStyle = rim;
+      q.lineWidth = width;
+      q.fill(path);
+      q.stroke(path);
+    }
+    const feather = new Path2D(vane);
+    for (const sign of [-1, 1]) {
+      q.save();
+      q.scale(sign, 1);
+      const n = lit ? tier : 0;
+      for (let j = n; j >= 0; j--) {
+        q.save();
+        q.translate(j * 15, (n * 0.5 - j) * (name === 'drain' || name === 'rain' ? -9 : 9));
+        jewel(feather, gold, '#372020');
+        q.restore();
+      }
+      q.restore();
+    }
+    if (lit) jewel(new Path2D('M-25 23L0 53L25 23Z'), '#fff0a2', '#643515');
+    q.drawImage(haloTexture(ink), -48, -48, 96, 96);
+    jewel(new Path2D('M0 -36L24 -24L35 0L24 24L0 36L-24 24L-35 0L-24 -24Z'), '#101d34', gold, 4);
+    q.lineWidth = 6;
+    q.strokeStyle = ink;
+    q.stroke(new Path2D(name === 'weapon' ? 'M-14 -16L14 16M14 -16L-14 16M-18 7L-6 18M6 18L18 7' : emblem[1]));
+    if (host) {
+      jewel(new Path2D('M-32 -36L-15 -28L0 -51L15 -28L32 -36L22 -17L0 -23L-22 -17Z'), gold, '#753116');
+      jewel(new Path2D('M0 -44L6 -34L0 -27L-6 -34Z'), '#df202d', '#fff4bd', 2);
+    }
+    return gateCrests.store(key, stamp);
+  }
+  const gateCharges = [];
+  function chargeMarks(charge) {
+    if (gateCharges[charge]) return gateCharges[charge];
+    const stamp = gateCharges[charge] = document.createElement('canvas');
+    stamp.width = 160;
+    stamp.height = 32;
+    const q = stamp.getContext('2d');
+    for (let i = 0; i < 2; i++) {
+      q.setTransform(1, 0, 0, 1, i ? 144 : 16, 16);
+      q.fillStyle = i < charge ? '#fff5a8' : '#0b1528';
+      q.strokeStyle = '#ffdb76';
+      q.lineWidth = 3;
+      const gem = new Path2D('M0 -12L12 0L0 12L-12 0Z');
+      q.fill(gem);
+      q.stroke(gem);
+    }
+    return stamp;
+  }
   const gateArt = new WeakMap();
   const squadDepth = 0.836;
   const squadLabelY = () => screenY(squadDepth) - unit * 1.46;
@@ -1067,15 +1153,16 @@ const Paint = (() => {
       let art = gateArt.get(o);
       if (!art || art.kind !== o.kind || art.value !== o.v) {
         const [a, t] = Battle.label(o);
+        const name = o.kind === 'mul' && o.v === 100 ? 'host' : o.kind;
         const [lightCol, base] =
           o.kind === 'drain'
             ? ['#ff7154', '#921824']
             : o.kind === 'mage' || o.kind === 'weapon'
               ? ['#e3acff', '#6032bb']
-              : ['eagle', 'dwarf', 'rain', 'power'].includes(o.kind) || o.v === 100
+              : ['eagle', 'dwarf', 'host', 'power'].includes(name)
                 ? ['#ffdf78', '#91551b']
                 : ['#7ffbff', '#046686'];
-        art = { a, t, base, lightCol, kind: o.kind, value: o.v };
+        art = { a, t, base, lightCol, name, kind: o.kind, value: o.v };
         gateArt.set(o, art);
       }
       const { a, t, base, lightCol } = art;
@@ -1124,36 +1211,18 @@ const Paint = (() => {
       // Keep the emblem above the caption even on a narrow phone. The
       // prominent gold pointer still marks the chosen side without colour.
       const d = Math.min(42, h * 0.56, w * 0.36);
-      const cy = -h - d * (0.25 + (time && lit ? 0.06 * Math.sin(time * 5) : 0));
-      if (lit) {
-        prizeWings(tier, 0, cy, d);
-        c.beginPath();
-        c.moveTo(0, cy + d * 0.54);
-        c.lineTo(-d * 0.25, cy + d * 0.24);
-        c.lineTo(d * 0.25, cy + d * 0.24);
-        c.fillStyle = '#ffe597';
-        c.fill();
-      }
-      const emblem = prizes[o.kind === 'weapon' ? 'power' : o.kind];
-      c.drawImage((emblem.stamp ??= prizeStamp(emblem)), -d / 2, cy - d / 2, d, d);
+      const name = art.name;
+      const charge = o.charge || 0;
+      const phase = time * (crests[name][1] + charge);
+      const beat = lit && time ? Math.sin(phase) : 0;
+      const cy = -h - d * (0.25 + 0.06 * (name === 'rain' || name === 'drain' ? -beat : beat));
+      const span = d * (1.16 + 0.08 * beat);
+      c.drawImage(gateCrest(name, tier, lit), -span, cy - d * 0.58, span * 2, d * 1.16);
       if (o.kind === 'add' || o.kind === 'drain') {
-        // Two pips fill before the third hit updates the printed value.
+        // Keep both pips outside the pointer, even on a narrow phone.
         const pip = Math.min(4, w * 0.035);
-        c.translate(0, -h + pip * 1.6);
-        for (let j = 0; j < 2; j++) {
-          const x = (j ? 1 : -1) * Math.max(w * 0.29, d * 0.72);
-          c.fillStyle = j < o.charge ? '#fff5a8' : '#0b1528';
-          c.strokeStyle = '#ffdb76';
-          c.lineWidth = 1.2;
-          c.beginPath();
-          c.moveTo(x, -pip);
-          c.lineTo(x + pip, 0);
-          c.lineTo(x, pip);
-          c.lineTo(x - pip, 0);
-          c.closePath();
-          c.fill();
-          c.stroke();
-        }
+        const dx = Math.min(0.42 * w, Math.max(w * 0.29, d * 0.82));
+        c.drawImage(chargeMarks(charge), -dx * 1.25, -h + pip * 0.3, dx * 2.5, pip * 2.6);
       }
       c.restore();
     }

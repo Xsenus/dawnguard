@@ -93,6 +93,9 @@ const server = createServer({ file: ':memory:', origin: '' });
         'halo',
         'dense',
         'warnings',
+        'gate',
+        'gate-charge',
+        'gate-rain',
         'hits-4',
         'hits-128',
         ...Object.keys(packed),
@@ -103,6 +106,12 @@ const server = createServer({ file: ':memory:', origin: '' });
         'interrupt',
       ]) {
         Paint.clear();
+        b.gate = kind.startsWith('gate') ? {
+          y: 0.48,
+          options: kind === 'gate-rain' ? [{ kind: 'mul', v: 100 }, { kind: 'rain', v: 100 }]
+            : [{ kind: 'add', v: 7, charge: 1 }, kind === 'gate-charge'
+              ? { kind: 'drain', v: 1, charge: 2 } : { kind: 'mul', v: 3 }],
+        } : null;
         b.threats = [];
         if (kind === 'warnings') {
           for (let k = 0; k < 6; k++) b.warn((k - 2.5) * 0.29, 0.17, 1.3, 1, null);
@@ -144,7 +153,7 @@ const server = createServer({ file: ':memory:', origin: '' });
                 ? 84
                 : kind === 'idle' ||
                     kind === 'loot' ||
-                    count || b.dome || b.plates ||
+                    count || b.dome || b.plates || b.gate ||
                     kind === 'warnings' ||
                     kind === 'wounded' ||
                     kind === 'interrupt'
@@ -241,6 +250,10 @@ const server = createServer({ file: ':memory:', origin: '' });
   assert.ok(reports.dense.draws[1] <= reports.idle.draws[1] + 85);
   assert.ok(reports.chain.ops[1] <= reports.chain.ops[0], 'Retain batched charged spell tips');
   assert.ok(reports.warnings.ops[1] <= reports.warnings.ops[0], 'Batch synchronized lanes and captions');
+  for (const name of ['gate', 'gate-charge', 'gate-rain']) {
+    const [before, now] = reports[name].ops;
+    assert.ok(now < before, 'Combine crest and charge marks for ' + name);
+  }
   assert.ok(reports.loot.draws[1] === reports.idle.draws[1] + 6, 'One sprite per pickup');
   assert.equal(reports.wounded.ops[1] - reports.idle.ops[1], 88, 'Two pixel-aligned fills per injured foe');
   assert.equal(reports.wounded.ops[0] - reports.idle.ops[0], 88, 'Two fills per foe in ' + baseline);

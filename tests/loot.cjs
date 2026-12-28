@@ -144,6 +144,40 @@ async function main() {
             b.gate.options[0] = loss;
           }
           if (loss.kind !== 'add' || loss.v !== 2) throw Error('Expected loss to become +2');
+          // Read the crest itself. The text below must not mask repeated
+          // symbols or a missing rank. Revisit all 56 after cache eviction.
+          const names = ['add', 'mul', 'drain', 'mage', 'guard', 'eagle', 'dwarf', 'ward',
+            'power', 'speed', 'heal', 'weapon', 'rain', 'host'];
+          const ids = [];
+          const original = ctx.drawImage;
+          ctx.drawImage = function (art, ...args) {
+            if (art.width === 224 && art.height === 112 && ids.length % 2 === 0) {
+              const snap = art.getContext('2d').getImageData(0, 0, 224, 112);
+              let hash = 0;
+              for (const word of new Uint32Array(snap.data.buffer)) hash = Math.imul(hash ^ word, 16777619);
+              ids.push(hash);
+            } else if (art.width === 224 && art.height === 112) ids.push(null);
+            return original.apply(this, [art, ...args]);
+          };
+          try {
+            for (let pass = 0; pass < 2; pass++) {
+              for (const name of names) {
+                b.gate.options[0] = {
+                  kind: name === 'host' ? 'mul' : name,
+                  v: name === 'host' || name === 'rain' ? 100 : 3,
+                };
+                for (let i = 0; i < 4; i++) {
+                  b.previewTier = i;
+                  Paint.paint(b, 0);
+                }
+              }
+            }
+          } finally {
+            delete ctx.drawImage;
+          }
+          if (ids.length !== 224 || new Set(ids.filter((v) => v !== null)).size !== 56 ||
+            !ids.slice(0, 112).every((v, i) => v === ids[i + 112]))
+            throw Error('Expected 14 distinct crests in four ranks, stable through cache eviction');
           return { cost, poses: poses.map((p) => p.size), ranks: ranks.size, stages: stages.size, changed };
         }, quality);
         console.log(quality, reducedMotion, report);
