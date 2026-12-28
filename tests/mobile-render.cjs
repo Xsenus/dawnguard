@@ -6,11 +6,11 @@ const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('../server');
-// The previous build is pixel-compatible across all eight dense volleys.
+// Seven dense volleys retain the same pixels. The eighth uses new flock art.
 // Use the pre-artwork baseline to measure the whole release series instead.
 const beforeArtwork = process.argv.includes('--before-artwork');
-const revision = beforeArtwork ? '8996159' : '729673a';
-const baseline = beforeArtwork ? '1.32.5' : '1.32.6';
+const revision = beforeArtwork ? '8996159' : '1ace0c0';
+const baseline = beforeArtwork ? '1.32.5' : '1.32.7';
 const previous = execFileSync('git', ['show', revision + ':src/paint.js']);
 const server = createServer({ file: ':memory:', origin: '' });
 (async () => {
@@ -207,8 +207,12 @@ const server = createServer({ file: ':memory:', origin: '' });
     }, beforeArtwork);
     for (const [k, v] of Object.entries(report)) {
       const r = (reports[k] ??= { samples: [[], []], draws: [0, 0], ops: [0, 0] });
-      if (r.digest != null) assert.equal(v.digest, r.digest, 'Changed device pixels for ' + k);
-      r.digest = v.digest;
+      const changed = k === 'wing' && !beforeArtwork;
+      const key = changed ? 'digest' + i : 'digest';
+      if (r[key] != null) assert.equal(v.digest, r[key], 'Changed device pixels for ' + k);
+      r[key] = v.digest;
+      if (changed && r.digest0 != null && r.digest1 != null)
+        assert.notEqual(r.digest0, r.digest1, 'Expected compact flock art');
       r.draws[i] = v.draws;
       r.ops[i] = v.ops;
       r.samples[i].push(...v.samples);

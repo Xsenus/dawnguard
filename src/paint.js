@@ -3189,7 +3189,10 @@ const Paint = (() => {
   const flightInk = ['#52dfff', '#cb87ff', '#81e53d', '#ffd360', '#ff6518', '#ff401e', '#f7a940'];
   const flightFrames = [];
   function flightTip(type, tier, pose) {
-    const key = type * 12 + tier * 3 + pose;
+    // Flocked sunbirds use a compact silhouette. Preserve all three
+    // articulated frames for single shots, with their own cache slots.
+    const compact = type === flights.wing && pose === 3;
+    const key = compact ? 7 * 12 + tier : type * 12 + tier * 3 + pose;
     if (flightFrames[key]) return flightFrames[key];
     const art = flightFrames[key] = document.createElement('canvas');
     art.width = art.height = 96;
@@ -3219,6 +3222,21 @@ const Paint = (() => {
     for (const sign of [-1, 1]) {
       q.save();
       q.scale(1, sign);
+      if (compact) {
+        // Dark leading edge and bright vanes stay separated even when
+        // neighbouring birds cross. Each upgrade opens one more feather.
+        shape('M-34 0 L-21 7 L-14 8 Q-9 29 9 40 L5 26 L22 30 L12 15 L24 14 L12 6 L35 0Z',
+          shine, '#862f0a', 3);
+        shape('M-17 4 Q-6 28 5 34 L-1 16 L13 21 L3 9Z', '#ffac22', white, 2);
+        for (let n = 0; n < tier; n++) {
+          const y = 12 + n * 8;
+          shape('M-5 5 L' + (11 + n * 6) + ' ' + y + ' L' + (3 + n * 5) + ' ' + (y + 3) + 'Z', white);
+        }
+        shape('M-36 0 Q-21 4 -14 3 Q-6 11 31 0Z', '#fffdeb');
+        shape('M-19 2 L-10 5 L-16 5Z', dark);
+        q.restore();
+        continue;
+      }
       if (type === 0) {
         // Serrated ice and two floating splinters.
         shape('M-34 0 L-4 12 L12 8 L25 0Z', shine, white);
@@ -3277,7 +3295,10 @@ const Paint = (() => {
   function flightType(p) {
     return p.kind === 'bounce' && p.origin === 'sky' ? flights.falcon : flights[p.kind];
   }
-  function flightRadius(type, size, tier) {
+  function flightRadius(type, size, tier, dense) {
+    // Limit alpha overdraw inside the formation. The spread, trails and
+    // actual hit tests are independent of this visual radius.
+    if (dense && type === flights.wing) return Math.max(9, size * 0.60) * (1 + tier * 0.065);
     return Math.max(12, size * (type < 3 ? 0.86 : 1.02)) * (1 + tier * 0.065);
   }
   function pixelVolley(n, tier) {
@@ -3287,7 +3308,7 @@ const Paint = (() => {
     if (type === undefined) return false;
     const size = unit * 0.44;
     const radius = Math.ceil(ratio * (shell
-      ? Math.max(10, size * (0.8 + tier * 0.045)) : flightRadius(type, size, tier)));
+      ? Math.max(10, size * (0.8 + tier * 0.045)) : flightRadius(type, size, tier, true)));
     if (radius > 64) return false;
     for (let i = 1; i < n; i++) {
       const p = trails[i].p;
@@ -3310,10 +3331,10 @@ const Paint = (() => {
     const turn = Math.atan2(dy, dx);
     const t = !dense && !reduced.matches && !economy ? time * (type === 4 ? 21 : 18) : 0;
     const pose = type < 3 ? 0 : Math.abs(2 - (((t + 2) | 0) & 3));
-    const r = flightRadius(type, size, tier);
+    const r = flightRadius(type, size, tier, dense);
     if (dense && r * ratio <= 64)
       return rotatedTip(flockAngles, type, tier, 24, turn, r, x, y);
-    const art = flightTip(type, tier, pose);
+    const art = flightTip(type, tier, dense && type === flights.wing ? 3 : pose);
     c.save();
     c.translate(x, y);
     c.rotate(turn);
@@ -3328,7 +3349,7 @@ const Paint = (() => {
     let image = cache.data[key];
     if (!image) {
       const sprite = cache === shellAngles
-        ? shellTip(type ? 'cannon' : 'mortar', tier) : flightTip(type, tier, 0);
+        ? shellTip(type ? 'cannon' : 'mortar', tier) : flightTip(type, tier, type === flights.wing ? 3 : 0);
       const side = 2 * radius;
       const art = typeof OffscreenCanvas === 'function'
         ? new OffscreenCanvas(side, side) : document.createElement('canvas');
