@@ -425,6 +425,46 @@ test('paired gates, drops, weapon gates and the hundredfold multiplier have sepa
   assert.equal(new Set([2, 3, 5, 100].map((n) => gate('mul', n))).size, 4);
   assert.notEqual(gate('mul', 100), gate('rain', 100));
 });
+test('single gate cues travel from the chosen door and mark the reward and battle rank', async () => {
+  const { sound, play, sources, active, save } = await mixer();
+  const b = new Battle(1, save, (k, v) => sound.battle(k, v, b));
+  b.time = 5;
+  const rewards = new Set();
+  for (const n of [1, 2101, 6301, 10501]) {
+    b.level = World.stage(n);
+    for (const [kind, v, beats] of [
+      ['add', 7, 1],
+      ['mul', 3, 2],
+      ['mul', 100, 3],
+      ['rain', 100],
+      ['drain', 6],
+      ['ward', 7],
+      ['heal', 40],
+      ['power', 35],
+      ['speed', 30],
+      ['weapon', 0],
+      ['mage', 2],
+      ['eagle', 2],
+      ['guard', 2],
+      ['dwarf', 2],
+    ]) {
+      const side = kind === 'drain' ? 1 : -1;
+      b.x = side > 0 ? 0 : -0.04;
+      const options = [{ kind, v }, { kind: 'add', v: 5 }];
+      if (side > 0) options.reverse();
+      b.choices = [{ t: 0, options }];
+      b.gateIndex = 0;
+      const cue = play(() => b.activateGate(), kind);
+      assert.equal(active.size, 1);
+      const source = sources.at(-1);
+      assert.equal(source.startPan, 0.49 * side * 0.62);
+      assert.equal(source.pan, b.x * 0.62);
+      if (beats) assert.equal(source.out.gain.ramps, beats * 2);
+      rewards.add(String(cue));
+    }
+  }
+  assert.equal(rewards.size, 56);
+});
 test('six loot sounds follow the sand sweep to the squad at four ranks', async () => {
   const { sound, play, sources, active } = await mixer();
   const b = new Battle(1, World.fresh(), (k, v) => sound.battle(k, v, b));
@@ -570,14 +610,25 @@ test('ally shots and ranged warnings travel from their actual origin to the thre
   }
   const attacks = new Set();
   for (const source of [{ type: 2, x: 0.72 }, { type: 3, x: 0.72 }, { boss: true, x: 0.72 }, null]) {
-    play(() => b.warn(-0.45, 0.2, 1, 7, source), 'windup');
-    const warning = sources.at(-1);
-    assert.equal(warning.startPan > 0, !!source && !source.boss);
-    assert.ok(warning.pan < 0);
-    attacks.add(String(play(() => sound.battle('land', b.threats.at(-1), b), 'landing')));
-    assert.equal(sources.at(-1).startPan, warning.pan);
+    const warnings = new Set();
+    for (let rank = 0; rank < 4; rank++) {
+      b.x = -0.5;
+      b.previewTier = rank;
+      warnings.add(String(play(() => b.warn(-0.45, 0.2, 1, 7, source), 'windup')));
+      const warning = sources.at(-1);
+      assert.equal(warning.startPan > 0, !!source && !source.boss);
+      assert.ok(warning.pan < 0);
+      b.x = 0.68;
+      attacks.add(String(play(() => b.resolveThreats(1), 'landing')));
+      assert.equal(active.size, 1);
+      const impact = sources.at(-1);
+      assert.equal(impact.startPan, warning.pan);
+      assert.equal(impact.pan, warning.pan);
+      assert.equal(impact.out.gain.ramps, !source ? 6 : source.type === 2 ? 2 : 4);
+    }
+    assert.equal(warnings.size, 1, 'the same attack always gives the same early warning');
   }
-  assert.equal(attacks.size, 4);
+  assert.equal(attacks.size, 16);
 });
 test('positional objectives sound at the object even if the hero has moved', async () => {
   const { sound, play, active } = await mixer();
@@ -975,6 +1026,23 @@ test('gate charge, conversion and recruitment follow actual volleys on the selec
   const n = sources.length;
   for (let i = 0; i < 1000; i++) sound.battle('shot', 'starwheel', b);
   assert.ok(sources.length - n <= 3);
+});
+test('loading, weakening, converting and recruiting through gates scale with battle rank', async () => {
+  const { sound, save, play } = await mixer();
+  const b = new Battle(1, save, (k, v) => sound.battle(k, v, b));
+  b.x = -0.4;
+  const pulses = new Set();
+  for (const n of [1, 2101, 6301, 10501]) {
+    b.level = World.stage(n);
+    b.gate = { options: [{ kind: 'drain', v: 2, charge: 0 }] };
+    for (let i = 0; i < 9; i++) {
+      const voices = play(() => b.shoot(), 'charge');
+      assert.equal(voices.length, 2);
+      pulses.add(String(voices[1]));
+    }
+  }
+  // Two penalty clicks, two recruit clicks and three different completions.
+  assert.equal(pulses.size, 7 * 4);
 });
 test('ricochets follow the first real jump, preserve original weapon and drop out under load', async () => {
   const { sound, save, active, play, sources, clock } = await mixer();

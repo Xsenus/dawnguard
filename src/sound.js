@@ -1046,13 +1046,17 @@ const Sound = (() => {
     if (o.kind !== 'add' && o.kind !== 'drain') return;
     const pan = b.x < 0 ? -0.61 : 0.61;
     const penalty = o.kind === 'drain';
+    const rank = tier(b);
+    const pitch = weight(b, rank);
     if (o.charge) {
       // Only a quiet click while loading. At high speed, keep the mix
       // clear for completions and warnings instead of ticking every shot.
       if (voices.size >= 12 || ctx.currentTime - (recent.get('charged') ?? -10) < 0.15) return;
-      play('tick', 0.17, pan, 0.15, 'loading', (penalty ? 0.68 : 0.92) + 0.19 * o.charge, 'fx', false, 0.14);
+      const rate = (penalty ? 0.68 : 0.92) + 0.19 * o.charge;
+      const bend = (penalty ? -1 : 1) * (72 + rank * 18);
+      play('tick', 0.17, pan, 0.15, 'loading', rate * pitch, 'fx', false, 0.14, 0, bend);
     } else if (!penalty && o.v === 1) {
-      play('halo', 0.26, pan, 0.42, 'converted', 1.29, 'fx', true, 0.38, 0, 326);
+      play('halo', 0.26, pan, 0.42, 'converted', 1.29 * pitch, 'fx', true, 0.38, 0, 326 + rank * 42);
     } else {
       const rate = penalty ? 1.28 - Math.min(20, o.v) * 0.024 : 1.13 + Math.min(28, o.v) * 0.021;
       play(
@@ -1061,30 +1065,33 @@ const Sound = (() => {
         pan,
         0.22,
         'charged',
-        rate,
+        rate * pitch,
         'fx',
         false,
-        0.23,
+        0.23 + rank * 0.017,
         0,
-        penalty ? -112 : 149,
+        (penalty ? -112 : 149) * (1 + rank * 0.16),
       );
     }
   }
+  // Source, pitch bend, duration, accents on one voice. A single pickup,
+  // a multiplier and a hundredfold rally are recognisable even in mono.
   const gates = {
-    weapon: 'equip',
-    drain: 'break',
-    guard: 'forge',
-    mage: 'ice',
-    dwarf: 'pierce',
-    eagle: 'eagle',
-    ward: 'stun',
-    rain: 'arrows',
-    speed: 'bounce',
-    heal: 'halo',
-    power: 'chain',
-    add: 'pick',
-    mul: 'pick',
+    weapon: ['equip', 74, 0.76],
+    drain: ['break', -218, 0.58],
+    guard: ['forge', -152, 0.49],
+    mage: ['ice', 205, 0.67, 2],
+    dwarf: ['pierce', -112, 0.52, 3],
+    eagle: ['eagle', 184, 0.76],
+    ward: ['stun', -89, 0.65],
+    rain: ['arrows', -115, 0.76],
+    speed: ['bounce', 227, 0.44, 3],
+    heal: ['halo', 268, 0.46],
+    power: ['chain', 121, 0.59, 2],
+    add: ['pick', 74, 0.53],
+    mul: ['pick', 175, 0.69, 2],
   };
+  const hundredfold = ['arrows', 284, 1.48, 3];
   // Source, level, speed, pitch bend, duration, accents. The sand field can
   // collect an entire row on one tick. Keep one voice per reward family,
   // so a recruit never masks healing and the gate remains independent.
@@ -1119,13 +1126,22 @@ const Sound = (() => {
   }
   function pickup(v, b) {
     if (Number.isFinite(v.x) && loot[v.kind]) return collectLoot(v.kind, v.x, b);
-    const pair = b.gate?.paired && b.atUnion() && b.gate.options.includes(v);
-    const right = pair && b.gate.options[1] === v;
+    // A crossing still has its original option. Start at its painted centre.
+    // Keep paired rewards on opposite sides for the entire staggered cue.
+    const options = b.gate?.options;
+    const side = options?.[0] === v ? -1 : options?.[1] === v ? 1 : 0;
+    const pair = side && b.gate.paired && b.atUnion();
+    const right = pair && side > 0;
     const lane = right ? 'pairRight' : 'gate';
-    const pan = pair ? (right ? 0.6 : -0.6) : b.x;
+    const pan = side ? side * (pair ? 0.6 : 0.49) : b.x;
     const weapon = v.kind === 'weapon' && World.weapons[v.v]?.[6];
     const hundred = v.kind === 'mul' && v.v === 100;
-    const key = weapon || (hundred ? 'arrows' : gates[v.kind]);
+    const profile = hundred ? hundredfold : gates[v.kind];
+    if (!profile) return;
+    const [clip, glide, duration, beats] = profile;
+    const key = weapon || clip;
+    const bend = weapon ? contacts[World.material(key)][3] : glide;
+    const rank = tier(b);
     let rate = 1;
     if (v.kind === 'mul') rate = hundred ? 0.82 : 1.1 + v.v * 0.075;
     if (v.kind === 'add') rate = 0.92 + v.v * 0.018;
@@ -1133,7 +1149,6 @@ const Sound = (() => {
     if (v.kind === 'guard' || v.kind === 'mage' || v.kind === 'eagle' || v.kind === 'dwarf')
       rate = 0.86 + 0.105 * Math.min(v.v, 4);
     if (v.kind === 'ward') rate = v.v >= 12 ? 0.8 : 1.04;
-    if (weapon) rate = weight(b, tier(b));
     const gain = weapon ? clips[weapon][3] * 1.5 : key === 'eagle' ? 0.18 : 0.34;
     play(
       key,
@@ -1141,12 +1156,15 @@ const Sound = (() => {
       pan,
       0.14,
       lane,
-      rate,
+      rate * weight(b, rank),
       'fx',
       true,
-      hundred ? 1.58 : 0.76,
+      duration + rank * 0.025,
       right ? 0.095 : 0,
-      v.kind === 'drain' ? -180 : weapon ? contacts[World.material(key)][3] : hundred ? 240 : 74,
+      bend * (1 + rank * 0.16),
+      pair ? pan : b.x,
+      0.22,
+      beats,
     );
   }
   const runes = ['', 'tide', 'flame', 'halo', 'arrows', 'stun', 'chain'];
@@ -1995,19 +2013,27 @@ const Sound = (() => {
           key = chapter ? regionCue(chapter) : 'rock';
           speed = 1.24 - chapter * 0.0016;
         }
+        // The strike stays on the marked lane after a dodge. Arrows stop
+        // short, spells rise twice, crowns crack and terrain rumbles.
         const near = Math.abs(v.x - x) <= v.radius + 0.13;
+        const rank = tier(b);
+        const bend = boss ? -191 : archer ? -234 : v.source ? 195 : -135;
+        const beats = archer ? 1 : v.source ? 2 : 3;
         play(
           key,
           near ? 0.17 : 0.1,
           v.x,
           0.39,
           'land',
-          speed,
+          speed * weight(b, rank),
           'fx',
           false,
-          archer ? 0.24 : 0.48,
+          (archer ? 0.21 : 0.46) + rank * 0.024,
           0,
-          archer ? -234 : !boss && v.source ? 195 : -135,
+          bend * (1 + rank * 0.16),
+          v.x,
+          0,
+          beats,
         );
         break;
       }

@@ -338,11 +338,40 @@ async function main() {
             });
           }
         }
-        for (const multiplier of [2, 3, 5, 100])
-          samples.push({
-            name: 'gate-' + multiplier,
-            fire: () => sound.battle('gate', { kind: 'mul', v: multiplier }, b),
-          });
+        for (let rank = 0; rank < 4; rank++) {
+          const field = { ...b, base: 1, previewTier: rank };
+          for (const [kind, v] of [
+            ['add', 7],
+            ['mul', 2],
+            ['mul', 3],
+            ['mul', 5],
+            ['mul', 100],
+            ['rain', 100],
+            ['drain', 6],
+            ['ward', 7],
+            ['heal', 40],
+            ['power', 35],
+            ['speed', 30],
+            ['weapon', 0],
+            ['mage', 2],
+            ['eagle', 2],
+            ['guard', 2],
+            ['dwarf', 2],
+          ]) {
+            const reward = { kind, v };
+            const gate = { options: [{ kind: 'add', v: 5 }, reward] };
+            samples.push({
+              name: 'gate-' + kind + v + '-' + rank,
+              fire: () => sound.battle('gate', reward, { ...field, gate }),
+            });
+          }
+          for (const source of [null, { type: 2 }, { type: 3 }, { boss: true, hp: 100, max: 100 }]) {
+            samples.push({
+              name: 'landing-' + (source?.type ?? (source ? 'boss' : 'terrain')) + '-' + rank,
+              fire: () => sound.battle('land', { x: 0, radius: 0.3, source }, field),
+            });
+          }
+        }
         samples.push({
           name: 'crowd',
           fire: () => {
@@ -456,11 +485,15 @@ async function main() {
       'hint-',
       'spell-',
       'charged-',
+      'gate-',
+      'landing-',
     ]) {
       const voices = results.filter(({ name }) => name.startsWith(prefix));
       assert.ok(voices.length > 1);
       assert.equal(new Set(voices.map(({ l }) => l)).size, voices.length, prefix);
     }
+    for (const gate of results.filter((s) => s.name.startsWith('gate-')))
+      assert.ok(gate.biasStart < 0 && Math.abs(gate.biasEnd) < -gate.biasStart * 0.05, gate.name);
     for (const jump of results.filter((s) => s.name.startsWith('chain-')))
       assert.ok(jump.biasStart > 0 && jump.jumpEnd > 0, jump.name + ' travelled left to right');
     const handLeft = results.find((s) => s.name === 'hand-1');
