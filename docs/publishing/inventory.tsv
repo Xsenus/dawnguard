@@ -44,11 +44,11 @@ ok	if	ok/media/*	локальный комплект	dist/publication/ok/media/*
 ok	if	ok/payments.md	исключено	Интеграции сайта на этой площадке отключены, условия нужно сверить отдельно
 web	work	web/deploy.md	есть	docs/publishing/web.md
 web	work	web/preview/*.{png,jpg,webp,ico,svg}	есть	dist/publication/web/preview/
-web	if	web/build/*	есть	dist/dawn-web-1.32.7.zip, отдельная закрытая часть dist/dawn-server-1.32.7.zip
+web	if	web/build/*	есть	dist/dawn-web-1.32.8.zip, отдельная закрытая часть dist/dawn-server-1.32.8.zip
 web	if	web/legal/terms.*	черновик	docs/publishing/data.md, нужны сведения оператора, условия и согласование
 web	if	web/legal/privacy.*	черновик	docs/publishing/data.md, нужны сведения оператора, условия и согласование
 web	if	web/offline/*.html	есть	dist/Dawn.html, только гость
-rustore	required	rustore/build/*.{apk,aab}	требуется сборка Android и подпись	dist/publication/rustore/build/dawn-rustore-1.32.7-unsigned.apk
+rustore	required	rustore/build/*.{apk,aab}	требуется сборка Android и подпись	dist/publication/rustore/build/dawn-rustore-1.32.8-unsigned.apk
 rustore	required	rustore/card.md	локальный комплект	dist/publication/rustore/card.md
 rustore	work	rustore/technical.md	локальный комплект	dist/publication/rustore/technical.md
 rustore	required	rustore/icon.{jpg,png}	локальный комплект	dist/publication/rustore/icon.{jpg,png}
