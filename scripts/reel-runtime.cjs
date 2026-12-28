@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { createServer } = require('../server');
-const { join, resolve } = require('node:path');
+const { dirname, join, resolve } = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { version } = require('../package.json');
 
@@ -231,6 +231,7 @@ async function render(out, output, scenes, heading, director) {
   if (run.status !== 0) throw Error('Failed to encode combat reel');
   const file = join(out, 'reel.mp4');
   if (fs.statSync(file).size > 8_000_000) throw Error('Combat reel exceeds 8 MB');
+  fs.mkdirSync(dirname(output), { recursive: true });
   fs.copyFileSync(file, output);
   console.log(output);
 }
