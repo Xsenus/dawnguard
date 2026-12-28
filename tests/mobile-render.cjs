@@ -198,7 +198,9 @@ const server = createServer({ file: ':memory:', origin: '' });
             return original.apply(this, args);
           };
         }
-        step(1);
+        // The warm-up takes longer than every mark. Measure the first
+        // visible impact frame, just as in each 32-frame timed burst.
+        step(strikes ? 0 : 1);
         for (const key of methods) delete ctx[key];
         for (let j = 0; j < 9; j++) {
           const t = performance.now();
