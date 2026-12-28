@@ -3221,14 +3221,16 @@ const World = (() => {
   const breachBeats = Object.freeze([1, 2, 1, 1, 3, 2, 2, 3, 2]);
   // Contact cues are cosmetic. Resolve the variant at impact, after any
   // spent plate or lost health, so later equipment changes cannot retune it.
-  const defenceDurations = Object.freeze([0.47, 0.43, 0.34, 0.54, 0.68, 0.96, 0.76]);
-  const defenceBeats = Object.freeze([1, 2, 1, 3, 1, 2, 3]);
+  const defenceDurations = Object.freeze([0.47, 0.43, 0.34, 0.54, 0.68, 0.96, 0.76, 1, 0.32]);
+  const defenceBeats = Object.freeze([1, 2, 1, 3, 1, 2, 3, 2, 1]);
   function defenceKind(event, b) {
     switch (event) {
       case 'block': return b.dome > 0 ? 1 : 0;
       case 'plate': return b.plates > 0 ? 2 : 3;
       case 'hurt': return b.hp <= b.maxHP * 0.3 ? 5 : 4;
       case 'parry': return 6;
+      case 'wall': return 7;
+      case 'wallReady': return 8;
       default: return -1;
     }
   }
