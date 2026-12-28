@@ -1,0 +1,16 @@
+{
+  "repo": "Xsenus/dawnguard",
+  "base": "main",
+  "game": "dawn",
+  "inputs": {
+    "web": "dist/channels/dawn-xsenplay-{version}.zip",
+    "yandex": "dist/channels/dawn-yandex-{version}.zip",
+    "vk": "dist/channels/dawn-vk-{version}.zip",
+    "android": "dist/channels/dawn-rustore-{version}.zip"
+  },
+  "pending": [
+    "xsenplay-integration",
+    "staging",
+    "rustore"
+  ]
+}
