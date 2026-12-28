@@ -2938,7 +2938,7 @@ const Paint = (() => {
     const cellSize = Math.max(8, unit * (economy ? 0.42 : 0.23), W / 127, H / 127);
     // Submit shafts in colour runs, then paint arrowheads in batches.
     // Quantise only the drawing grid. Collision and damage still use every shot.
-    let n = 0, birds = 0, ink = null;
+    let n = 0, birds = 0, prisms = 0, thorns = 0, ink = null;
     const length = unit * (0.44 + tier * 0.025);
     c.lineWidth = Math.max(2, unit * 0.053);
     for (const p of b.shots) {
@@ -2953,6 +2953,8 @@ const Paint = (() => {
       if (shotCells[cell] === shotStamp) continue;
       shotCells[cell] = shotStamp;
       if (p.kind === 'wing') birds++;
+      else if (p.kind === 'prism') prisms++;
+      else if (p.kind === 'thorn') thorns++;
       const dx = x - screenX(p.u.x, p.u.y);
       const boost = charge(p);
       const k = (length * (1 + boost * 0.66)) / (Math.sqrt(dx * dx + dy * dy) || 1);
@@ -3005,9 +3007,10 @@ const Paint = (() => {
           c.fill();
           tips = null;
         }
-        // Allied arrows must not fold the wings of a lone bird.
-        const dense = p.kind !== 'wing' || birds > 8;
-        projectile(p, time, v.x, v.y, v.dx, v.dy, dense, tier, birds);
+        // Count each family separately. A crossing volley must not shrink a
+        // lone bird, prism or thorn or stop its individual animation.
+        const group = p.kind === 'wing' ? birds : p.kind === 'prism' ? prisms : p.kind === 'thorn' ? thorns : 0;
+        projectile(p, time, v.x, v.y, v.dx, v.dy, !group || group > 8, tier, group);
       }
     }
     if (tips) c.fill();
@@ -3287,18 +3290,26 @@ const Paint = (() => {
   // streams behind the body. The shaft, flight direction and target all come
   // from the live projectile, including the two falcons summoned from the sky.
   const flights = { glacier: 0, prism: 1, thorn: 2, wing: 3, flame: 4, foxfire: 5, falcon: 6 };
+  // A crystal mark may switch on and off as earlier shots land. Read
+  // the current target at draw time; never store the cue on a pooled shot.
+  const markedPrism = 7;
+  function markedTarget(p) {
+    return p.u.crystal && p.u.hp > 0;
+  }
   const flightInk = ['#52dfff', '#cb87ff', '#81e53d', '#ffd360', '#ff6518', '#ff401e', '#f7a940'];
   const flightFrames = [];
   function flightTip(type, tier, pose) {
-    // Flocked sunbirds use a compact silhouette. Preserve all three
-    // articulated frames for single shots, with their own cache slots.
-    const compact = type === flights.wing && pose === 3;
-    const key = compact ? 7 * 12 + tier : type * 12 + tier * 3 + pose;
+    // The fourth pose is reserved for compact silhouettes. Retain the
+    // three individual poses, including the wings of single birds.
+    const compact = pose === 3;
+    const key = type * 16 + tier * 4 + pose;
     if (flightFrames[key]) return flightFrames[key];
     const art = flightFrames[key] = document.createElement('canvas');
     art.width = art.height = 96;
     const q = art.getContext('2d');
-    const ink = flightInk[type];
+    const marked = type === markedPrism;
+    if (marked) type = flights.prism;
+    const ink = marked ? '#ffae45' : flightInk[type];
     const white = type === 0 ? '#e5ffff' : '#fffad6';
     const dark = ['#104a89', '#632bb4', '#194b28', '#8e3d12', '#b62910', '#9c2118', '#633923'][type];
     q.drawImage(haloTexture(ink), 0, 0, 96, 96);
@@ -3323,6 +3334,46 @@ const Paint = (() => {
     for (const sign of [-1, 1]) {
       q.save();
       q.scale(1, sign);
+      if (marked) {
+        // Split gold core, with three rays instead of a single leading
+        // point. Keep the violet centre for recognition on a bright field.
+        shape('M-42 0 L-21 7 L-29 20 L-12 15 L2 22 L31 0Z', '#ffbc21', '#621864', 3.8);
+        shape('M-25 0 L-4 14 L21 0Z', sign > 0 ? '#943ce8' : '#fff3fc', '#fff897', 2);
+        shape('M-13 0 L-2 5 L13 0Z', sign > 0 ? '#f5ffff' : '#6ee8ff');
+      } else if (compact && type === flights.prism) {
+        // An amethyst with a bright edge and a central split. Each extra
+        // rank adds one pair of facets rather than a cloud of luminous dots.
+        shape('M-42 0 L-8 22 L12 18 L32 0Z', sign > 0 ? '#7941ce' : '#c490ff', '#321363', 3.8);
+        shape('M-36 0 L-8 17 L3 0Z', sign > 0 ? '#9253f0' : '#fcf2ff');
+        shape('M-5 16 L3 0 L25 0Z', sign > 0 ? '#55d6ff' : '#dc90ff', '#f7ecff', 2);
+        shape('M-29 0 L-3 3 L12 0', null, '#ffffff', 2);
+      }
+      if (marked || (compact && type === flights.prism)) {
+        for (let j = 0; j < tier; j++) {
+          const y = 16 - j * 7;
+          const x = 9 + j * 10;
+          shape('M' + x + ' ' + y + 'l4 14 8 -6Z', j === 1 ? '#69f9ff' : '#ffebff', '#592195', 2.5);
+        }
+        q.restore();
+        continue;
+      }
+      if (compact && type === flights.thorn) {
+        // The narrow tip leaves space for a sprig of paired barbs. Keep
+        // the dark rim visible against both grass and the icy bridge.
+        shape('M-44 0 Q-20 1 -3 16 L-7 9 Q14 13 34 0Z', shine, '#133b23', 3.8);
+        shape('M-35 0 Q-20 1 -6 9 L-14 3 Q7 9 23 0Z', sign > 0 ? '#ffe86e' : '#e5ff86');
+        for (let j = 0; j < tier; j++) {
+          q.save();
+          q.translate(j * 11, 0);
+          q.scale(1, 1 - j * 0.21);
+          shape('M-15 2 Q3 6 13 25 Q-5 24 -15 2Z', j === 1 ? '#63e558' : '#b0ff4d', '#184b19', 3);
+          shape('M-7 8 L9 22', null, '#ffffdb', 2.5);
+          q.restore();
+        }
+        shape('M-36 0 L-3 2 L32 0Z', '#fffde1');
+        q.restore();
+        continue;
+      }
       if (compact) {
         // Dark leading edge and bright vanes stay separated even when
         // neighbouring birds cross. Each upgrade opens one more feather.
@@ -3392,16 +3443,20 @@ const Paint = (() => {
   }
   // Twenty-four headings for a dense formation. Single projectiles are
   // drawn at their exact angle with articulated wings and a breathing tail.
-  const flockAngles = stampCache(72, 7 * 4 * 24 * 64);
+  const flockAngles = stampCache(72, 8 * 4 * 24 * 64);
   function flightType(p) {
     return p.kind === 'bounce' && p.origin === 'sky' ? flights.falcon : flights[p.kind];
   }
-  function flightRadius(type, size, tier, birds) {
+  function compactFlight(type) {
+    return type === flights.wing || type === flights.prism || type === flights.thorn;
+  }
+  function flightRadius(type, size, tier, group) {
     // Limit alpha overdraw inside the formation. The spread, trails and
     // actual hit tests are independent of this visual radius.
-    if (type === flights.wing && birds > 8) {
+    if (group > 8 && compactFlight(type)) {
       // Ease into the compact footprint as the flock fills the screen.
-      const k = Math.min(1, (birds - 8) / 16);
+      const k = Math.min(1, (group - 8) / 16);
+      if (type !== flights.wing) return Math.max(12 - 4 * k, size * (0.86 - 0.31 * k)) * (1 + tier * 0.065);
       return Math.max(12 - 3 * k, size * (1.02 - 0.42 * k)) * (1 + tier * 0.065);
     }
     return Math.max(12, size * (type < 3 ? 0.86 : 1.02)) * (1 + tier * 0.065);
@@ -3421,25 +3476,29 @@ const Paint = (() => {
     }
     const cache = shell ? shellAngles : flockAngles;
     const steps = shell ? 48 : 24;
+    const prism = kind === 'prism';
     const base = (type * 4 + tier) * steps;
     c.resetTransform();
     for (let i = 0; i < n; i++) {
       const v = trails[i];
-      const image = orientedTip(cache, base, steps, Math.atan2(v.dy, v.dx), radius, type, tier);
+      const marked = prism && markedTarget(v.p);
+      const image = orientedTip(cache, marked ? (markedPrism * 4 + tier) * steps : base,
+        steps, Math.atan2(v.dy, v.dx), radius, marked ? markedPrism : type, tier);
       c.drawImage(image, Math.round(v.x * ratio) - radius, Math.round(v.y * ratio) - radius);
       v.p = null;
     }
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
     return true;
   }
-  function flight(type, time, x, y, dx, dy, dense, tier, size, birds) {
+  function flight(type, time, x, y, dx, dy, dense, tier, size, group, marked) {
     const turn = Math.atan2(dy, dx);
     const t = !dense && !reduced.matches && !economy ? time * (type === 4 ? 21 : 18) : 0;
     const pose = type < 3 ? 0 : Math.abs(2 - (((t + 2) | 0) & 3));
-    const r = flightRadius(type, size, tier, birds);
+    const r = flightRadius(type, size, tier, group);
+    const variant = marked ? markedPrism : type;
     if (dense && r * ratio <= 64)
-      return rotatedTip(flockAngles, type, tier, 24, turn, r, x, y);
-    const art = flightTip(type, tier, dense && type === flights.wing ? 3 : pose);
+      return rotatedTip(flockAngles, variant, tier, 24, turn, r, x, y);
+    const art = flightTip(variant, tier, dense && compactFlight(type) ? 3 : pose);
     c.save();
     c.translate(x, y);
     c.rotate(turn);
@@ -3454,7 +3513,7 @@ const Paint = (() => {
     let image = cache.data[key];
     if (!image) {
       const sprite = cache === shellAngles
-        ? shellTip(type ? 'cannon' : 'mortar', tier) : flightTip(type, tier, type === flights.wing ? 3 : 0);
+        ? shellTip(type ? 'cannon' : 'mortar', tier) : flightTip(type, tier, compactFlight(type) ? 3 : 0);
       const side = 2 * radius;
       const art = typeof OffscreenCanvas === 'function'
         ? new OffscreenCanvas(side, side) : document.createElement('canvas');
@@ -3475,7 +3534,7 @@ const Paint = (() => {
     if (ratio === 1) c.drawImage(image, tx, ty);
     else c.drawImage(image, tx / ratio, ty / ratio, side / ratio, side / ratio);
   }
-  function projectile(p, time, x, y, dx, dy, dense, tier, birds = 0) {
+  function projectile(p, time, x, y, dx, dy, dense, tier, group = 0) {
     const size = unit * 0.44;
     const special = specials[p.kind];
     if (special && p.origin === 'hero') {
@@ -3489,7 +3548,7 @@ const Paint = (() => {
       c.restore();
     } else if (p.kind in flights || (p.kind === 'bounce' && p.origin === 'sky')) {
       const type = p.kind === 'bounce' ? flights.falcon : flights[p.kind];
-      flight(type, time, x, y, dx, dy, dense, tier, size, birds);
+      flight(type, time, x, y, dx, dy, dense, tier, size, group, type === flights.prism && markedTarget(p));
     } else if (p.kind === 'mortar' || p.kind === 'cannon') {
       const r = Math.max(10, size * (0.8 + tier * 0.045));
       const turn = Math.atan2(dy, dx);
