@@ -162,6 +162,8 @@ async function main() {
           b.shots.length = 0;
           Paint.paint(b, 0);
           const fired = frame();
+          if (matchMedia('(prefers-reduced-motion: reduce)').matches && (idle !== fired) !== (role === 'guard'))
+            throw Error('Only the guard keeps a still contact seal: ' + role);
           if (idle !== fired) cues.add(fired);
           Paint.paint(b, 0);
           if (fired !== frame()) throw Error('Paused ally moved: ' + role);
@@ -198,7 +200,7 @@ async function main() {
         }
         return cues.size;
       });
-      assert.equal(squad, reducedMotion === 'reduce' ? 0 : 6);
+      assert.equal(squad, reducedMotion === 'reduce' ? 1 : 6);
       const attacks = await page.evaluate(async () => {
         const { battle, pixels, ctx } = visual;
         const b = await battle(1, 0, 0);
