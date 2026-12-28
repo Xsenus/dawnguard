@@ -1414,6 +1414,7 @@ const Paint = (() => {
   const strikeDx = [0.34, 0, 0, 0, -0.29, 0, 0.13, 0, 0];
   const strikeDy = [-0.12, 0.09, 0.35, -0.3, 0.08, 0.3, 0.1, -0.12, 0.16];
   function drawStrikes(dt, still) {
+    if (economy && strikeCount > 3) strikeCount = 3;
     let count = 0;
     for (let i = 0; i < strikeCount; i++) {
       const hit = strikes[i];
@@ -4732,6 +4733,19 @@ const Paint = (() => {
   function aftermath(dt) {
     if (!fallenCount) return;
     if (reduced.matches) fallenCount = 0;
+    // The automatic budget may change in the middle of a large volley.
+    // Keep an active leader even if the remaining slots are discarded.
+    const limit = economy ? 8 : maxCorpses;
+    if (fallenCount > limit) {
+      for (let i = limit; i < fallenCount; i++) {
+        if (!fallen[i].big) continue;
+        const old = fallen[0];
+        fallen[0] = fallen[i];
+        fallen[i] = old;
+        break;
+      }
+      fallenCount = limit;
+    }
     let write = 0;
     for (let i = 0; i < fallenCount; i++) {
       const p = fallen[i];
@@ -4765,7 +4779,7 @@ const Paint = (() => {
       if (p.big) breakSeal(p.crown, p.rank, p.tint, x, y - size * 0.47, size, age);
     }
     fallenCount = write;
-    if (write < maxCorpses) replaceAt = 0;
+    if (write < limit) replaceAt = 0;
   }
   function drawEclipseSpell(cast, sx, sy, t) {
     const f = Math.min(1, t),

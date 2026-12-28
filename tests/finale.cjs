@@ -121,6 +121,25 @@ async function main() {
                 group = null;
               }
             }
+            if (quality === 'high' && !still) {
+              Paint.clear();
+              Paint.quality('low');
+              const floor = frame();
+              Paint.quality('high');
+              for (let i = 0; i < 19; i++) {
+                fall(i % 9, i);
+                Paint.fx('breach', { x: 0.6, y: 0.8, type: i % 9 }, b, false);
+              }
+              Paint.fx('death', b.boss, b, true); // Last slot, outside the lower budget.
+              frame(0.01);
+              Paint.quality('low');
+              // Seven infantry with gear, the leader with light and two
+              // crown halves, and three strike marks on the same frame.
+              if (frame() - floor !== 14 + 4 + 3) throw Error('Quality switch retained high budget');
+              if (frame(0.56) - floor !== 4) throw Error('Quality switch dropped the leader');
+              if (frame(0.3) !== floor) throw Error('Quality switch left stale effects');
+              Paint.quality('high');
+            }
             return [gear.size, shields.size, crowns.size, crowd];
           } finally {
             delete ctx.drawImage;
