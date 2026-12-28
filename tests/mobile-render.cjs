@@ -96,6 +96,7 @@ const server = createServer({ file: ':memory:', origin: '' });
         'gate',
         'gate-charge',
         'gate-rain',
+        'landings',
         'hits-4',
         'hits-128',
         ...Object.keys(packed),
@@ -130,6 +131,8 @@ const server = createServer({ file: ':memory:', origin: '' });
           if (!b.interruptWindow() || !b.canDawn()) throw Error('Missing interrupt sight');
         }
         const count = kind.startsWith('hits-') ? Number(kind.slice(5)) : 0;
+        const strikes = kind === 'landings' ? [null, { type: 2 }, { type: 3 }, { boss: true }]
+          .map((source, i) => ({ x: (i - 1.5) * 0.41, source })) : null;
         const hits = Array.from({ length: count }, (_, i) => {
           const w = World.weapons[(i % 4) + 3];
           return { u: b.units[i % 45], p: { kind: w[6], color: w[5] } };
@@ -153,7 +156,7 @@ const server = createServer({ file: ':memory:', origin: '' });
                 ? 84
                 : kind === 'idle' ||
                     kind === 'loot' ||
-                    count || b.dome || b.plates || b.gate ||
+                    count || b.dome || b.plates || b.gate || strikes ||
                     kind === 'warnings' ||
                     kind === 'wounded' ||
                     kind === 'interrupt'
@@ -178,6 +181,8 @@ const server = createServer({ file: ':memory:', origin: '' });
         const step = (k) => {
           b.time += 1 / 60;
           if (k % 10 === 0 && b.shots.length) Paint.fx('shot', World.weapons[b.weapon][6], b, false);
+          if (strikes && k === 0)
+            for (const strike of strikes) Paint.fx('land', strike, b, false);
           for (const packet of hits) Paint.fx('impact', packet, b, false);
           for (const a of b.threats) a.life = 1.3 - (k % 32) / 32;
           Paint.paint(b, 1 / 60);
@@ -254,6 +259,8 @@ const server = createServer({ file: ':memory:', origin: '' });
     const [before, now] = reports[name].ops;
     assert.ok(now < before, 'Combine crest and charge marks for ' + name);
   }
+  assert.ok(reports.landings.ops[1] < reports.landings.ops[0], 'Batch enemy landings');
+  assert.equal(reports.landings.ops[1], reports.idle.ops[1] + 4, 'One mark per source');
   assert.ok(reports.loot.draws[1] === reports.idle.draws[1] + 6, 'One sprite per pickup');
   assert.equal(reports.wounded.ops[1] - reports.idle.ops[1], 88, 'Two pixel-aligned fills per injured foe');
   assert.equal(reports.wounded.ops[0] - reports.idle.ops[0], 88, 'Two fills per foe in ' + baseline);
