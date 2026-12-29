@@ -155,11 +155,11 @@ const DawnPortal = await (async function connect(channel) {
       bridge = window.vkBridge;
       const args = new URLSearchParams(location.search);
       if (!bridge || !(bridge.isEmbedded() || window.ReactNativeWebView)) return;
-      if ((await call('Init'))?.result !== true) return;
       bridge.subscribe(({detail}) => {
         if (detail?.type === 'VKWebAppViewHide') visible(true);
         if (detail?.type === 'VKWebAppViewRestore') visible(false);
       });
+      if ((await call('Init'))?.result !== true) return;
       const user = args.get('vk_user_id'), app = args.get('vk_app_id');
       if (![user, app].every((v) => /^[1-9][0-9]{0,19}$/.test(v))) return;
       if ((args.get('vk_client') === 'ok') !== (channel === 'ok')) return;

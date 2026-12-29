@@ -115,3 +115,26 @@ for (const channel of ['ok','vk']) {
     assert.equal((await client()).storage.getItem(KEY), winner);
   });
 }
+
+for (const channel of ['ok', 'vk']) {
+  for (const offline of [false, true]) {
+    test(channel + ' remembers a hide before Init, offline=' + offline, async () => {
+      let listener;
+      const portal = await create(channel, false, {vkBridge:{
+        isEmbedded: () => true,
+        subscribe: fn => { listener = fn; },
+        async send(method) {
+          assert.equal(method, 'VKWebAppInit');
+          listener?.({detail:{type:'VKWebAppViewHide'}});
+          if (offline) throw Error('offline');
+          return {result:true};
+        },
+      }}, {search:''}, store());
+      const states = [];
+      portal.ready(hidden => states.push(hidden));
+      assert.equal(portal.hidden, true);
+      listener({detail:{type:'VKWebAppViewRestore'}});
+      assert.deepEqual(states, [true, false]);
+    });
+  }
+}

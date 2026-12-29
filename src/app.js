@@ -2205,14 +2205,15 @@
   level = resumeRun?.n || save.next;
   const badge =
     '<svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path fill="#f3d288" stroke="#ad712f" d="M8 3h16v3h6c0 7-3 10-9 10l-3 3v4l6 3v2H8v-2l6-3v-4l-3-3C5 16 2 13 2 6h6zM8 8H5q0 4 4 5zm16 0-1 5q4-1 4-5z" fill-rule="evenodd"/><path fill="#66411f" d="m16 5 1.5 3.2 3.5.4-2.5 2.5.6 3.5-3.1-1.7-3.1 1.7.6-3.5L11 8.6l3.5-.4z"/></svg>';
+  let pageAway = false;
   function syncMusic() {
-    portal?.activity(screen === 'battle' && !paused && !document.hidden && !platformDialog);
+    portal?.activity(screen === 'battle' && !paused && !document.hidden && !platformDialog && !pageAway);
     for (const e of all('[data-act="sound"]')) {
       e.innerHTML = icon(save.muted ? 'mute' : 'volume');
       e.setAttribute('aria-label', save.muted ? 'Включить звук' : 'Выключить звук');
     }
     Sound.update(
-      screen === 'ad' || platformDialog || portal?.hidden ? { ...save, muted: true } : save,
+      screen === 'ad' || platformDialog || portal?.hidden || pageAway ? { ...save, muted: true } : save,
       paused
         ? screen === 'settings'
           ? 'mixer'
@@ -5201,7 +5202,7 @@
   }
   function scheduleFrame() {
     stopIdleTimer();
-    if (framePending || document.hidden) return;
+    if (framePending || pageAway || document.hidden) return;
     if (screen !== 'battle' && screen !== 'ending' && (screen !== 'home' || reducedMotion.matches)) return;
     framePending = true;
     requestAnimationFrame(loop);
@@ -5214,7 +5215,7 @@
   reducedMotion.addEventListener('change', scheduleFrame);
   function loop(now) {
     framePending = false;
-    if (document.hidden) return;
+    if (pageAway || document.hidden) return;
     const elapsed = Math.min(0.09, Math.max(0, (now - frameTime) * 0.001));
     frameTime = now;
     if (screen === 'ending') {
@@ -5313,8 +5314,21 @@
   Paint.quality(save.quality);
   refresh();
   window.addEventListener('pagehide', () => {
-    checkpoint();
+    pageAway = true;
+    document.documentElement.inert = true;
+    if (screen === 'battle' && !paused) pause();
+    else checkpoint();
+    stopIdleTimer();
+    syncMusic();
     portal?.flush();
+  });
+  window.addEventListener('pageshow', () => {
+    if (!pageAway) return;
+    pageAway = false;
+    document.documentElement.inert = false;
+    syncMusic();
+    redrawPaused();
+    scheduleFrame();
   });
   paintCloud();
   initCloud();
