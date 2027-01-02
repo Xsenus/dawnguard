@@ -256,7 +256,20 @@ async function main() {
           d.spawnBoss();
           const boss = d.boss;
           Object.assign(boss, { y: 0.47, x: 0, attack: 1.6 });
+          const crest = () => {
+            const blades = stamps(d, 180, (src) => src.height === 240);
+            if (blades.length !== 2 || blades[0].src !== blades[1].src)
+              throw Error('Expected two sides of the same boss crest');
+            return blades[0].matrix.toString();
+          };
+          const idleCrest = crest();
+          if (crest() !== idleCrest) throw Error('Boss moved while paused');
+          d.time += 0.25;
+          const stride = crest() !== idleCrest;
+          d.time = 1;
           d.warn(0.43, 0.22, 1.3, 1, boss);
+          d.threats[0].life -= 0.12;
+          const release = crest() !== idleCrest;
           d.threats[0].life = 0.9;
           const sights = () => stamps(d, 256, (src, a) =>
             src.height === 256 && a.length === 4 && Math.abs(a[0] + a[2] / 2 - innerWidth / 2) < 1
@@ -285,9 +298,12 @@ async function main() {
           boss.freeze = 1;
           const ice = mantle();
           if (ice.args[2] !== calm.args[2]) throw Error('Frozen boss still charging');
+          const frozen = crest();
+          d.time += 0.25;
+          if (crest() !== frozen) throw Error('Frozen boss moved');
           const crests = new Set([calm, rage, ice].map(({ src }) => src.toDataURL()));
           return {
-            forms: forms.size, cues: warnings.size, moving, crowd, windup,
+            forms: forms.size, cues: warnings.size, moving, crowd, windup, stride, release,
             flights: flights.size, marks: marks.size,
             reticles: reticles.size, fractures: fragments.size, crests: crests.size,
           };
@@ -299,6 +315,8 @@ async function main() {
           moving: reducedMotion === 'reduce' ? 0 : 2,
           crowd: 135,
           windup: reducedMotion !== 'reduce',
+          stride: reducedMotion !== 'reduce',
+          release: reducedMotion !== 'reduce',
           flights: 16,
           marks: 16,
           reticles: 16,

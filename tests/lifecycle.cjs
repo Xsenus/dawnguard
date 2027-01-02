@@ -81,6 +81,7 @@ async function main() {
     await expectStatic();
     await tap('start');
     await page.waitForSelector('#arena:visible');
+    await page.tap('#begin');
     await expectAnimating();
     await page.touchscreen.tap(275, 458);
     await expectAnimating();
@@ -120,6 +121,7 @@ async function main() {
     await measureMenu(22);
     await tap('start');
     await page.waitForSelector('#arena:visible');
+    await page.tap('#begin');
     await expectAnimating();
     await tap('pause');
     assert.ok((await checkpoint()).steps > after.steps);

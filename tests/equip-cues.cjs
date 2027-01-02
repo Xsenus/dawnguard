@@ -66,6 +66,7 @@ async function main() {
     async function checkpoint() {
       await tap('start');
       await page.waitForSelector('#arena:visible');
+      await page.tap('#begin');
       await page.waitForFunction(() => parseFloat(document.querySelector('#progress').style.width) > 0);
       await tap('pause');
       await tap('home');

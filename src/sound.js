@@ -1190,6 +1190,8 @@ const Sound = (() => {
     'magma', 'halo', 'kitsune', 'brine', 'dragonfire', 'wing', 'chrono', 'glacier', 'briar', 'orbit',
     'tide', 'cannon',
   ];
+  const masks = ['magma', 'rift', 'wing', 'chain', 'moon', 'forge', 'flame',
+    'halo', 'venom', 'orbit', 'sun', 'glacier', 'dragonfire'];
   const guards = ['grunt', 'wolf', 'rock'];
   const chiefs = ['roar', 'rift', 'flame', 'break'];
   const lords = ['roar', 'thorn', 'tide', 'venom', 'rock', 'rift', 'ice', 'break', 'flame', 'moon'];
@@ -1199,6 +1201,9 @@ const Sound = (() => {
     return World.weapons[chapter + 2]?.[6] || 'roar';
   }
   function bossCue(level) {
+    if (level.foe?.mask >= 0) return masks[level.foe.mask];
+    // Shadows echo the sound of their hero's signature weapon.
+    if (level.foe?.echo >= 0) return World.weapons[level.foe.echo + 8][6];
     if (level.tier === 1) return guards[level.n % 3];
     if (level.tier === 2) return chiefs[level.bossSprite - 12];
     return regionCue(level.chapter);
@@ -1207,6 +1212,8 @@ const Sound = (() => {
     return boss.hp < boss.max * 0.48;
   }
   function bossRate(level) {
+    if (level.foe?.mask >= 0) return 1.06 - level.foe.mask * 0.019;
+    if (level.foe?.echo >= 0) return 1.04 - level.foe.echo * 0.002;
     // Differentiate the three ranks even when two chapters share a portrait.
     return 1.13 - level.tier * 0.085 - level.bossSprite * 0.008 - level.chapter * 0.00055;
   }

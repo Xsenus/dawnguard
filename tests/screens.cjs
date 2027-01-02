@@ -321,8 +321,15 @@ async function audit(browser, origin, width, height, errors) {
       await page.mouse.up();
       assert.deepEqual(transforms, [true, 'none', 'none'], label + ' motion on reduced-motion press');
     }
-    for (const act of ['settings', 'guide', 'ranks', 'map', 'heroes', 'weapons', 'forge', 'account']) {
+    for (const act of ['settings', 'guide', 'bestiary', 'ranks', 'map', 'heroes', 'weapons', 'forge', 'account']) {
       await view(act);
+      if (act === 'bestiary') {
+        await page.fill('#huntQuery', '12600');
+        await capture('last-boss');
+        await page.fill('#huntQuery', '');
+        await page.selectOption('#huntFilter', 'champion');
+        await capture('champions');
+      }
       if (act === 'guide') {
         const parts = page.locator('.lessons summary');
         assert.equal(await parts.count(), 7);
@@ -332,7 +339,7 @@ async function audit(browser, origin, width, height, errors) {
           await capture('guide-' + i);
         }
       }
-      if (touch && ['guide', 'heroes', 'settings'].includes(act)) {
+      if (touch && ['guide', 'heroes', 'settings', 'bestiary'].includes(act)) {
         await page.locator('#paper').evaluate((el) => {
           el.scrollTop = el.scrollHeight;
         });
@@ -524,6 +531,7 @@ async function audit(browser, origin, width, height, errors) {
     await click('close');
     await click('start');
     await wait('#arena:not([hidden])');
+    await click('begin');
     await tick(22);
     await capture('battle');
     await rotate('battle');
@@ -603,6 +611,7 @@ async function audit(browser, origin, width, height, errors) {
     await click('close');
     await click('start');
     await wait('#arena:not([hidden])');
+    await click('begin');
     assert.ok(await demo.isHidden(), label + ' shop confirmation covered the battlefield');
     await tick(24);
     await view('pause', 'profile-pause', '#syncStatus');
@@ -744,6 +753,7 @@ async function audit(browser, origin, width, height, errors) {
     await click('close');
     await click('start');
     await wait('#arena:not([hidden])');
+    await click('begin');
     await tick(32);
     assert.equal(await page.textContent('#titleLevel'), 'Уровень ' + World.limit);
     if (label === '360x640') {

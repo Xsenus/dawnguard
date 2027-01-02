@@ -33,6 +33,7 @@ async function measure(browser, origin, n) {
   await page.goto(origin);
   await page.tap('[data-act=start]');
   await page.waitForSelector('#arena:not([hidden])', { timeout: 5000 });
+  await page.tap('#begin');
   assert.equal(await page.textContent('#titleLevel'), 'Уровень ' + n);
   const stats = await page.evaluate(() => {
     let now = performance.now();

@@ -14,7 +14,7 @@ const Replay = (({ Battle, World }) => {
     ];
   }
   function create(n, s, id) {
-    return { v: 29, n, id, setup: setup(s), steps: 0, moves: [] };
+    return { v: World.combatVersion, n, id, setup: setup(s), steps: 0, moves: [] };
   }
   function step(b, run, cast, wall = false, dawn = false, tide = false, broadside = false) {
     const actions =
@@ -44,7 +44,7 @@ const Replay = (({ Battle, World }) => {
       !r ||
       ![
         1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
-        29,
+        29, 30,
       ].includes(r.v) ||
       (r.v < 29 &&
         (r.n > 12200 ||

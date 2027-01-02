@@ -67,8 +67,8 @@ const Paint = (() => {
   const heroCell = (id) => (id >= 8 ? 4 + (id % 4) : id >= 4 ? id - 4 : id + 12);
   const weaponSheet = (id) => (id >= 12 ? editions[(id - 8) >> 2] : 'relics');
   // Match the exact loan, hero and gate rolls for this battle, including older checkpoints.
-  function sheets(level, save = {}, version = 29, practice = false) {
-    const l = World.stage(level);
+  function sheets(level, save = {}, version = World.combatVersion, practice = false) {
+    const l = World.stage(level, version);
     const weapon = level > save.next ? World.expedition(level, version).weapon : save.weapon;
     const requested = new Set([
       ...names,
@@ -117,7 +117,7 @@ const Paint = (() => {
       auras.clear();
     }
   }
-  async function prepare(level, save = {}, version = 29, practice = false) {
+  async function prepare(level, save = {}, version = World.combatVersion, practice = false) {
     const mini =
       !window.embedded &&
       (mode === 'low' || (mode === 'auto' && Math.min(W, H) <= 600 && unit * ratio <= 108));
@@ -787,9 +787,12 @@ const Paint = (() => {
     if (stamp.transferToImageBitmap) stamp = stamp.transferToImageBitmap();
     return soldiers.store(key, stamp);
   }
-  function tile(sheet, idx, x, y, s) {
-    const i = images[sheet],
-      n = sheet === 'lords' ? 3 : 4,
+  function tile(sheet, idx, x, y, s, target = c, i = images[sheet]) {
+    if (sheet === 'horde' && idx >= 16) {
+      target.drawImage(relicMask(idx - 16), x-s/2, y-s, s, s);
+      return;
+    }
+    const n = sheet === 'lords' ? 3 : 4,
       cell = i.width / n;
     let h = cell,
       sy = Math.floor(idx / n) * cell;
@@ -857,7 +860,7 @@ const Paint = (() => {
     }
     // Most characters are drawn at a small fraction of the sprite sheet's size.
     // Reuse a downscaled copy to keep mobile draw calls inexpensive.
-    if (sheet !== 'lords' && s * ratio <= 108) {
+    if (target === c && sheet !== 'lords' && s * ratio <= 108) {
       const id = idx + offsets[sheet];
       let image = tiles.get(id);
       if (!image) {
@@ -872,7 +875,7 @@ const Paint = (() => {
       c.drawImage(image, x - s / 2, y - (s * h) / cell, s, (s * h) / cell);
       return;
     }
-    c.drawImage(
+    target.drawImage(
       i,
       cell * (idx % n) + 2,
       sy + 2,
@@ -1290,6 +1293,7 @@ const Paint = (() => {
     }
   }
   function bossSheet(l) {
+    if (l.foe.echo >= 0) return heroSheet(l.foe.echo);
     if (l.tier !== 3 || l.chapter === 9) return 'horde';
     if (l.chapter >= 122) return 'airship';
     if (l.chapter >= 118) return 'talisman';
@@ -1601,14 +1605,286 @@ const Paint = (() => {
     '#a76dff',
     '#ffe189',
   ];
+  // Thirteen sentient reliquaries. The mask, brow, horns and moving side
+  // armour are separate pieces. Keep just the last mask at full resolution.
+  const enamel = ['#ffc144','#c282ff','#74dfff','#6c93ff','#e38dff','#ff9249','#ff564a',
+    '#fff199','#52ffc0','#a4aaff','#ffbd6e','#97ffff','#ff6432'];
+  let lastMask, maskStamp;
+  function relicMask(index) {
+    if (lastMask === index) return maskStamp;
+    lastMask = index;
+    const art = maskStamp = document.createElement('canvas');
+    art.width = art.height = 384;
+    const q = art.getContext('2d');
+    q.translate(192,190);
+    q.lineJoin = 'round';
+    const ink = enamel[index], dark = '#170f21';
+    const gradient = (x,y,stops) => {
+      const g = q.createLinearGradient(0,0,x,y);
+      stops.forEach((v,i)=>g.addColorStop(i/(stops.length-1),v));
+      return g;
+    };
+    const ore = gradient(121,-58,['#221728','#ac6536','#f3c679','#6d331c','#fbe6ae','#95512a']);
+    const steel = gradient(104,15,['#674448','#271832','#121125','#39253d','#846067']);
+    const frost = gradient(42,-30,['#fffada',ink,'#71404d',dark]);
+    const shape = (path, fill, edge=dark, weight=5) => inlay(q,path,fill,edge,weight);
+    const horns = [
+      'M56 -58 Q138 -50 141 -164 Q183 -36 84 2Z',
+      'M38 -68 L147 -167 120 -54 172 -95 104 14Z',
+      'M63 -48 Q204 -124 138 -145 Q76 -158 94 -105 Q66 -170 137 -169 Q217 -142 103 -8Z',
+      'M35 -88 L76 -167 82 -88 131 -144 97 -33Z',
+      'M55 -62 C111 -147 208 -82 150 -21 Q175 -92 89 -13Z',
+    ];
+    const wings = [
+      'M53 -53 L174 -94 139 -31 99 -5 153 -14 124 31 76 60Z',
+      'M44 -32 Q168 -108 168 -143 Q168 -35 120 -7 L154 -28 101 69Z',
+      'M64 -31 L180 -29 136 9 170 8 96 87Z',
+      'M67 -50 Q189 -83 157 45 L129 -2 128 81 72 26Z',
+    ];
+    const bill = index % 3 === 2;
+    const chin = bill ? 144 : 110 + index % 5 * 9;
+    for (const sign of [-1,1]) {
+      q.save();
+      q.scale(sign,1);
+      shape(horns[index%5],ore);
+      shape(wings[Math.floor(index/3)%4],steel,'#e1aa67',3);
+      shape('M57 5 L138 -33 115 3 66 40Z',ore);
+      shape('M48 22 L123 10 92 70 42 100Z',steel,'#bd8a55',4);
+      shape('M0 -124 L69 -91 99 -20 81 44 31 107 0 '+chin+'Z',steel, '#120d19',8);
+      shape('M0 -114 L58 -83 82 -34 11 -4Z',ore);
+      shape('M0 -88 L45 -59 63 -29 0 -7Z',steel);
+      shape('M16 20 Q55 8 110 -26 L71 46 8 85Z',ore);
+      shape('M21 32 L82 -1 61 36 16 70Z',dark);
+      shape('M24 35 L74 10 54 35 21 50Z',ink);
+      shape('M28 34 L62 18 42 36 29 40Z','#fffeea',null);
+      shape('M0 4 L44 62 0 '+chin+'Z',ore);
+      shape('M4 35 L24 63 3 '+(chin-20)+'Z',frost);
+      if (!bill) shape('M43 60 L80 35 Q78 104 36 133 L49 91Z',ore);
+      shape('M4 -44 L'+(97+index%4*11)+' -92 85 -38 33 8Z',ore);
+      shape('M28 -36 L85 -72 67 -43 34 -16Z',frost);
+      for (let j=0;j<2+index%4;j++) {
+        q.save();
+        q.translate(116-j*10, 28+j*20);
+        shape('M0 -9 L8 0 0 12 -6 0Z',ink,'#e7b66c',2);
+        q.restore();
+      }
+      q.restore();
+    }
+    const crown = index%2 ? 'M0 -170 L38 -76 0 22 -38 -76Z' :
+      'M0 -147 L49 -69 27 -26 0 13 -27 -26 -49 -69Z';
+    shape(crown,ore);
+    shape('M0 -117 L26 -66 0 -5 -26 -66Z',dark);
+    shape('M0 -105 L17 -67 0 -27 -17 -67Z',ink,'#fff1c7',3);
+    shape('M0 -95 L4 -62 -9 -52Z','#fffbe9',null);
+    q.globalCompositeOperation='lighter';
+    for (const x of [-43,43]) q.drawImage(haloTexture(ink),x-33,-7,66,66);
+    return art;
+  }
+  function bossCell(l) {
+    if (l.foe.mask >= 0) return 16 + l.foe.mask;
+    if (l.foe.echo >= 0) return heroCell(l.foe.echo);
+    return l.bossSprite;
+  }
+  // Draw only the selected entry. A slow image cannot overwrite another card
+  // or evict the textures of a match that has already started.
+  async function portrait(canvas, n) {
+    const l = World.stage(n);
+    const sheet = bossSheet(l);
+    let source = images[sheet];
+    if (!source && l.foe.mask < 0) {
+      source = new Image();
+      source.src = media(sheet + '.webp');
+      await source.decode();
+    }
+    if (!canvas.isConnected) return;
+    const q = canvas.getContext('2d');
+    q.drawImage(bossMantle(l, 0), 0, 0, 384, 384);
+    tile(sheet, bossCell(l), 192, 315, l.foe.echo >= 0 && l.foe.echo < 4 ? 205 : 249, q, source);
+  }
+  // Cache a complete charge, including its rotating rim. Each hand used to
+  // switch blend mode four times and rebuild a stroked path on every frame.
+  const charges = [];
+  function handFlare(state, ink) {
+    if (charges[state]) return charges[state];
+    const art = charges[state] = document.createElement('canvas');
+    art.width = art.height = 128;
+    const q = art.getContext('2d');
+    q.drawImage(haloTexture(ink),0,0,128,128);
+    q.globalCompositeOperation = 'lighter';
+    q.drawImage(haloTexture('#fff2a1'),35,35,58,58);
+    q.beginPath();
+    q.arc(64,64,38,0,Math.PI*1.52);
+    q.strokeStyle = '#fff2c3';
+    q.lineWidth = 3;
+    q.stroke();
+    return art;
+  }
+  const clanTints = {
+    8: '#efb26d', 9: '#ff6045', 11: '#64cfff', 12: '#ff8b38',
+    13: '#d791ff', 14: '#ff6622', 15: '#ffdb82',
+  };
+  function bossTint(l, state) {
+    if (state === 2) return '#66dcff';
+    if (state === 1) return '#ff4a26';
+    if (l.foe.mask >= 0) return enamel[l.foe.mask];
+    if (l.foe.echo >= 0) return World.heroes[l.foe.echo][7];
+    return l.tier === 3 ? lordTints[l.chapter - 14] || '#ffb547' : clanTints[l.bossSprite];
+  }
+
+  // One hinged half of the headdress, reflected at the other shoulder.
+  // Cache only the current encounter, alongside its three mantle textures.
+  const diadems = [];
+  function crestHalf(l, state, tint) {
+    if (diadems[state]) return diadems[state];
+    const art = diadems[state] = document.createElement('canvas');
+    art.width = 180;
+    art.height = 240;
+    const q = art.getContext('2d');
+    q.translate(10, 178);
+    q.lineJoin = 'round';
+    const metal = q.createLinearGradient(0, -142, 0, 29);
+    metal.addColorStop(0, '#fff8cc');
+    metal.addColorStop(0.27, tint);
+    metal.addColorStop(0.54, '#35192d');
+    metal.addColorStop(0.82, tint);
+    metal.addColorStop(1, '#211521');
+    const blade = (outline, ridge) => {
+      const shape = new Path2D(outline);
+      q.lineWidth = 8;
+      q.strokeStyle = '#160e1b';
+      q.stroke(shape);
+      q.fillStyle = metal;
+      q.fill(shape);
+      q.lineWidth = 2;
+      q.strokeStyle = '#ffe4ab';
+      q.stroke(shape);
+      q.fillStyle = '#180f26c7';
+      q.fill(new Path2D(ridge));
+    };
+    if (l.tier === 1) {
+      blade('M0 12 Q97 -10 103 -109 Q128 -17 0 34Z', 'M23 15 Q87 -12 104 -74 Q100 -18 23 15Z');
+    } else if (l.tier === 2) {
+      blade('M0 19 Q119 -12 88 -149 Q165 -33 28 44Z', 'M25 25 Q116 -23 104 -99 Q135 -12 25 25Z');
+      blade('M47 13 L134 -63 118 -15 64 18Z', 'M61 11 L126 -48 104 -11Z');
+    } else {
+      for (let i = 0; i < 3; i++) {
+        q.save();
+        q.rotate(i * 0.39);
+        q.scale(1 - i * 0.13, 1 - i * 0.13);
+        blade('M0 0 L41 -77 98 -164 88 -73 30 20Z', 'M16 0 L88 -139 68 -74Z');
+        q.restore();
+      }
+    }
+    const gem = new Path2D('M47 -29L75 -5L52 24L33 2Z');
+    q.lineWidth = 6;
+    q.strokeStyle = '#261027';
+    q.stroke(gem);
+    q.fillStyle = tint;
+    q.fill(gem);
+    q.lineWidth = 2;
+    q.strokeStyle = '#fff1c8';
+    q.stroke(gem);
+    q.fillStyle = '#fff8df';
+    q.fill(new Path2D('M48 -19L54 -3L49 10L40 1Z'));
+    return art;
+  }
+
+  // The actual telegraph supplies the release beat, including delayed fans,
+  // paused frames and mid-duel restores. Keep the centre on the combat lane.
+  function bossPose(u, b, x, y, s, wind, still, recoil) {
+    const l = b.level, idx = l.bossSprite;
+    const frozen = u.freeze > 0;
+    const rage = u.hp < u.max * 0.48;
+    const state = frozen ? 2 : rage ? 1 : 0;
+    const tint = bossTint(l, state);
+    const back = bossMantle(l, state);
+    // Keep the incoming lane and interrupt reticle legible while the last
+    // wave still surrounds the boss. Resume the full pose as it clears.
+    const crowded = b.units.length > (economy ? 10 : 24);
+    const blade = !crowded && crestHalf(l, state, tint);
+    const floating = l.foe.mask >= 0 || (l.tier === 2 ? idx === 13 :
+      l.tier === 3 && (idx % 4 === 3 || l.chapter === 122));
+    const heavy = !floating && (l.tier === 1 ? idx !== 9 : l.tier === 2 ? idx === 14 : true);
+    const moving = !still && !frozen;
+    const time = moving ? b.time : 0;
+    const cycle = time * (floating ? 3.3 : heavy ? 5.2 : 8.6);
+    const stride = Math.sin(cycle);
+    const lift = floating ? (1 - Math.cos(cycle)) * 0.031 : Math.abs(stride) * (heavy ? 0.022 : 0.037);
+    const pull = wind * wind;
+    const approach = World.clamp((0.483 - u.y) / 0.233, 0, 1);
+    let release = 0;
+    if (moving) {
+      for (const a of b.threats) {
+        if (a.source !== u) continue;
+        const age = (a.max - a.life) / (heavy ? 0.48 : 0.36);
+        if (age >= 0 && age < 1) release = Math.max(release, Math.sin(Math.sqrt(age) * Math.PI));
+      }
+    }
+    const span = s * (1.56 + pull * 0.19);
+    c.drawImage(back, x - span / 2, y - span * 0.8125, span, span);
+    const flare = (moving ? Math.sin(time * 2.8) * 0.055 : 0) +
+      (rage ? 0.12 : 0) + pull * 0.27 - release * 0.21 - (frozen ? 0.29 : 0);
+    const reach = s * (l.tier === 1 ? 0.66 : 0.75);
+    if (blade) for (let side = -1; side <= 1; side += 2) {
+      c.save();
+      c.translate(x + side * s * 0.31, y - s * (0.32 + lift * 0.5));
+      c.scale(side, 1);
+      c.rotate(flare - 0.12 - 0.26 * approach);
+      c.drawImage(blade, -reach / 24, -reach * 178 / 240, reach * 0.75, reach);
+      c.restore();
+    }
+    if (!crowded && (release || (moving && approach > 0 && !floating))) {
+      const t = release || (cycle / Math.PI) % 1;
+      c.save();
+      c.lineWidth = 1.6;
+      c.globalAlpha = release ? release * 0.85 : (1 - t) * 0.55;
+      const r = s * (release ? 0.46 + release * 0.23 : 0.19 + t * 0.3);
+      oval(x, y, r, r * 0.21, tint, true);
+      c.restore();
+    }
+    if (u.dot > 0) light(x, y - s * 0.42, s * 0.66, '#ff6323');
+    if (u.frost > 0 && !frozen) light(x, y - s * 0.45, s * 0.79, '#75e0ff');
+
+    const turn = u.phase % 2 ? -1 : 1;
+    const sway = stride * (heavy ? 0.029 : 0.055);
+    const tilt = sway + turn * (pull * 0.1 + release * 0.105);
+    const push = release * (heavy ? 0.1 : 0.074);
+    c.save();
+    c.translate(x, y + s * (push - lift - pull * 0.04) - (moving ? recoil * 0.36 : 0));
+    c.rotate(tilt);
+    const size = s * (1 + push - pull * 0.04);
+    tile(bossSheet(l), bossCell(l), 0, 0, l.foe.echo >= 0 && l.foe.echo < 4 ? size * 0.81 : size);
+    c.scale(s, s);
+    // For the seven recurring enemies the sockets follow the painted weapon,
+    // staff or gauntlets. Chapter lords channel through their two side gems.
+    const energy = crowded ? wind : Math.max(wind, release);
+    if (energy > 0) {
+      const art = handFlare(state, tint);
+      const r = 0.04 + energy * 0.23;
+      c.globalAlpha = energy;
+      c.globalCompositeOperation = 'lighter';
+      for (let side = -1; side <= 1; side += 2) {
+        const spirit = l.foe.id >= 133;
+        if (!spirit && l.tier !== 3 && (idx === 8 || idx === 12 || idx === 15) && side > 0) continue;
+        const hand = spirit ? 0.34 : l.tier === 3 ? 0.47 : idx === 8 ? 0.31 : 0.35;
+        const high = spirit ? 0.42 : l.tier === 3 ? 0.35 : idx === 13 && side < 0 ? 0.81 : idx === 9 ? 0.16 : 0.37;
+        c.save();
+        c.translate(side * hand, -high);
+        c.rotate(time * 8);
+        c.drawImage(art,-r,-r,r*2,r*2);
+        c.restore();
+      }
+    }
+    c.restore();
+  }
   // Three bounded textures for the current duel. Bake shadow, light and
   // crest together instead of switching blend modes for every boss frame.
   let mantleLevel = 0;
   const mantles = [];
   function bossMantle(l, state) {
-    if (mantleLevel !== l.n) {
-      mantleLevel = l.n;
-      mantles.length = 0;
+    if (mantleLevel !== l.foe.id) {
+      mantleLevel = l.foe.id;
+      charges.length = diadems.length = mantles.length = 0;
     }
     if (mantles[state]) return mantles[state];
     const art = mantles[state] = document.createElement('canvas');
@@ -1616,8 +1892,7 @@ const Paint = (() => {
     const q = art.getContext('2d');
     const rage = state === 1;
     const ice = state === 2;
-    const gem = ice ? '#66dcff' : rage ? '#ff4a26' :
-      l.tier < 3 ? '#ff7b5b' : lordTints[l.chapter - 14] || '#ffb547';
+    const gem = bossTint(l, state);
     q.save();
     q.translate(192, 312);
     q.scale(1, 0.28);
@@ -1752,24 +2027,7 @@ const Paint = (() => {
           }
         }
       }
-      const state = u.freeze > 0 ? 2 : u.hp < u.max * 0.48 ? 1 : 0;
-      const back = bossMantle(l, state);
-      const crest = wind * wind;
-      const span = s * (1.56 + crest * 0.19);
-      c.drawImage(back, x - span / 2, y - span * 0.8125, span, span);
-      if (u.dot > 0) light(x, y - s * 0.42, s * 0.66, '#ff6323');
-      if (u.frost > 0 && state !== 2) light(x, y - s * 0.45, s * 0.79, '#75e0ff');
-      const sheet = bossSheet(l);
-      if (still || state === 2) tile(sheet, idx, x, y, s);
-      else {
-        const pull = Math.sin(wind * Math.PI);
-        // Keep the feet planted while the upper body draws back before release.
-        c.save();
-        c.translate(x, y - elevation - recoil * 0.25);
-        c.rotate(Math.sin(phase * 0.4) * 0.025 + pull * (u.phase % 2 ? -0.07 : 0.07));
-        tile(sheet, idx, 0, 0, s * (1 + pull * 0.07));
-        c.restore();
-      }
+      bossPose(u, b, x, y, s, wind, still, recoil);
       if (u.crystal || u.marks) targetMark(u, x, y, s, still ? 0 : b.time, false);
       if (!still && u.flash > 0) light(x, y - s * 0.51, s * 0.52, '#fff1c8', u.flash * 2.4);
       return;
@@ -3993,7 +4251,7 @@ const Paint = (() => {
     dash = [5, 6];
   function warnings(b, tier) {
     const hits = b.threats,
-      combos = b.level.chapter >= 50;
+      combos = b.level.chapter >= 50 || (b.version >= 30 && b.boss?.hp > 0);
     let pending = false;
     if (combos)
       for (const a of hits) {
@@ -4895,9 +5153,9 @@ const Paint = (() => {
     p.tint = big ? World.weapons[b.weapon][5] : null;
     p.inertia = frozen ? 0 : 0.32 / p.life;
     p.sheet = big ? bossSheet(b.level) : 'horde';
-    p.tile = big ? b.level.bossSprite : u.type ? u.type + 3
+    p.tile = big ? bossCell(b.level) : u.type ? u.type + 3
       : frozen ? 0 : Math.floor((b.time * 10 + u.id * 7) * 0.68) % 4;
-    p.scale = big ? 2.55 + 0.45 * p.crown : u.type === 8 || u.type === 5 ? 1.24 : u.type === 4 ? 0.75 : 0.96;
+    p.scale = big ? (2.55 + 0.45 * p.crown) * (b.level.foe.echo >= 0 && b.level.foe.echo < 4 ? 0.81 : 1) : u.type === 8 || u.type === 5 ? 1.24 : u.type === 4 ? 0.75 : 0.96;
   }
   // Equipment takes a separate arc as the silhouette falls. These are
   // decorative fragments, never pick-ups or incoming projectiles.
@@ -10437,7 +10695,35 @@ const Paint = (() => {
     if (Math.abs(x - screenX(b.x, squadDepth)) < w * 0.86) return;
     c.drawImage(stamp, x - w / 2, y - w * 1.43, w, w * 1.5);
   }
-  function paint(b, dt, steering = false) {
+  function lessonMarker(target, time) {
+    const x = screenX(target, squadDepth);
+    const y = screenY(squadDepth);
+    const r = World.clamp(unit * 0.62, 18, 42);
+    const pulse = reduced.matches ? 0 : (1 + Math.sin(time * 5)) / 2;
+    c.save();
+    c.lineWidth = 2;
+    light(x, y, r * 1.65, '#ffbd47', 0.5 + pulse * 0.25);
+    oval(x, y, r, r * 0.37, '#573010', true);
+    oval(x, y, r - 2, (r - 2) * 0.37, '#fff3a6', true);
+    c.globalAlpha = 1 - pulse * 0.8;
+    oval(x, y, r * (1 + pulse * 0.5), r * (0.37 + pulse * 0.22), '#ffcd69', true);
+    c.globalAlpha = 1;
+    c.translate(x, y - r * (0.55 + pulse * 0.25));
+    c.scale(r / 28, r / 28);
+    c.fillStyle = '#ffdb71';
+    c.strokeStyle = '#412715';
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(-14, -18);
+    c.lineTo(0, -11);
+    c.lineTo(14, -18);
+    c.lineTo(0, 0);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.restore();
+  }
+  function paint(b, dt, steering = false, view = null) {
     const afterMatch = b.status !== 'battle';
     aftermathTime = afterMatch ? aftermathTime + dt : 0;
     // Smooth out short frame spikes, then keep the lower budget until the quality setting changes.
@@ -10528,7 +10814,7 @@ const Paint = (() => {
     const castBehindGate = b.gate && cast && cast.hero >= 44 && !b.boss;
     const behindHero = cast?.hero === 1;
     if (castBehindGate) magic();
-    if (b.gate) gate(b.gate, b, tier);
+    if (b.gate && !view?.preparing) gate(b.gate, b, tier);
     if (b.hp <= 0) fallTime = Math.min(1, fallTime + dt / 0.6);
     if (b.dawnTime > 0 || b.canDawn()) dawnLane(b);
     if (b.echoLife > 0 || b.echoFlash > 0) echoLane(b);
@@ -10542,6 +10828,8 @@ const Paint = (() => {
     if (defence && b.boss?.hp > 0) bossDefence(b, still);
     if (b.boss?.hp > 0 && (b.shatter > 0 || (b.canDawn() && b.interruptWindow()))) bossTarget(b, tier);
     if (behindHero) magic();
+    const goal = view?.goal;
+    if (goal != null) lessonMarker(goal, b.time);
     friends(b, tier);
     if (strikeCount) drawStrikes(dt, still);
     if (b.thread || b.loopFlash > 0) dreamThread(b);
@@ -10758,6 +11046,7 @@ const Paint = (() => {
       return activate(new Set([...names, 'bridge']), false);
     },
     prepare,
+    portrait,
     insignia,
     quality,
     idle,

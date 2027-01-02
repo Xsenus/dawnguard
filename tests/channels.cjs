@@ -176,6 +176,7 @@ async function test(browser, channel, payments = false, offline = false, recover
   await page.getByRole('button',{name:'Выключить звук'}).click();
   await page.getByRole('button',{name:'В бой',exact:true}).click();
   await page.getByRole('region',{name:'Бой'}).waitFor();
+  await page.locator('#begin').click();
   await page.waitForTimeout(650);
   if (['vk','ok','yandex'].includes(channel)) {
     await page.evaluate(() => window.hideGame());

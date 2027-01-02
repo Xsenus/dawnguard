@@ -20,7 +20,7 @@ test('static compression preserves source, variants, HEAD, conditional and range
   for (const file of [
     '/',
     '/style.css',
-    ...['world', 'battle', 'paint', 'replay', 'cloud', 'app', 'sound'].map((n) => '/src/' + n + '.js'),
+    ...['world', 'battle', 'lesson', 'paint', 'replay', 'cloud', 'app', 'sound'].map((n) => '/src/' + n + '.js'),
   ]) {
     const plain = await get(file, { 'accept-encoding': 'gzip;q=0, identity' });
     const packed = await get(file);
