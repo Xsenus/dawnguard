@@ -522,6 +522,20 @@ test('one potion stays audible beside loot, gates and repeated recruits without 
   assert.equal(active.size, 3);
 });
 
+test('masks and shadows have distinct entrances and a working impact cue', async () => {
+  const { sound, play } = await mixer();
+  const notes = new Set();
+  for (const foe of World.bestiary.filter(f => f.mask >= 0 || f.echo >= 0)) {
+    const b = { x: 0, level: World.stage(foe.first) };
+    const arrival = play(() => sound.battle('boss', foe.name, b), foe.name);
+    assert.equal(arrival.length, 2);
+    notes.add(String(arrival));
+    const attack = { x: 0, radius: 0.35, source: { boss: true, x: 0, hp: 100, max: 100 } };
+    assert.equal(play(() => sound.battle('land', attack, b), 'land').length, 1);
+  }
+  assert.equal(notes.size, 133);
+});
+
 test('each regional boss has a distinct entrance, attack and an enrage warning', async () => {
   const { sound, play, active } = await mixer();
   const b = { x: 0, level: World.stage(1), threats: [] };

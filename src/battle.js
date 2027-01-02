@@ -1,6 +1,8 @@
 'use strict';
 const Battle = (({
   limit,
+  creditBoss,
+  combatVersion,
   expedition,
   weaponFloor,
   clamp,
@@ -70,7 +72,7 @@ const Battle = (({
     drain: 'Потери',
     rain: 'Стрелы',
   };
-  function gates(l, version = 29) {
+  function gates(l, version = combatVersion) {
     // At 60 Hz one gate is visible at a time. Never start the next gate in the past.
     // Older input logs retain the original absolute timings and choice sequence.
     const interval = version >= 13 ? Math.max(2.15, 4.35 - l.n * 0.00058) : 4.35 - l.n * 0.00058;
@@ -169,8 +171,8 @@ const Battle = (({
     }
   }
   class Combat {
-    constructor(n, save, emit = silent, version = 29) {
-      const l = (this.level = stage(n));
+    constructor(n, save, emit = silent, version = combatVersion) {
+      const l = (this.level = stage(n, version));
       this.away = n > save.next;
       this.version = version;
       if (this.away) save = { ...save, ...expedition(n, version) };
@@ -732,6 +734,17 @@ const Battle = (({
       this.boss.attack = 0.85;
       this.boss.max = this.boss.hp = this.boss.hp * 5;
     }
+    startBossPractice() {
+      this.startDrill();
+      // This squad has a loaned weapon but no reinforcements from gates.
+      // Keep every skill and summon type, with waves sized for that squad.
+      this.practiceBoss = true;
+      this.boss.max = this.boss.hp = this.level.bossHP * 2;
+      this.boss.attack = 1.65;
+      this.skill = 0;
+      this.chargeWall(3);
+      this.addLight(100);
+    }
     spawnBoss() {
       const l = this.level;
       const hp = l.bossHP;
@@ -740,6 +753,7 @@ const Battle = (({
       // can still leave an announced regional strike in flight at this point.
       if (this.version >= 13)
         for (const a of this.threats) this.boss.attack = Math.max(this.boss.attack, a.life);
+      this.boss.motion = 0;
       this.boss.open = hp * 0.045;
       this.boss.reserve = hp * 0.02;
       this.units.push(this.boss);
@@ -1725,12 +1739,84 @@ const Battle = (({
         this.warn(x + 0.52, r, t, ch - 3, source);
       }
     }
+    // All beats enter the normal warning queue together, so the player can
+    // see where to move and a single Dawn interruption cancels the whole cast.
+    signature(u, delay, angry) {
+      const { foe, pressure, tier, chapter } = this.level;
+      // Signature casts occur on even phases. Alternate the direction
+      // on the next cast, keeping aimed strikes locked to the actual lane.
+      const side = (this.x < 0 ? -1 : 1) * (u.phase % 4 === 2 ? -1 : 1);
+      const beat = 0.94 - pressure * 0.12 - (angry ? 0.06 : 0);
+      const damage = 14 + tier * 3 + pressure * 10;
+      let end = 0;
+      const strike = (x, radius, at = 0) => {
+        end = Math.max(end, at);
+        this.warn(x, radius + pressure * 0.028, delay + at * beat, damage, u);
+      };
+      const pair = (x, r, at) => {
+        strike(-x, r, at);
+        strike(x, r, at);
+      };
+      switch (foe.art) {
+        case 0: strike(this.x, 0.32); strike(-side * 0.48, 0.37, 1); break;
+        case 1: strike(-side * 0.67, 0.33); strike(0, 0.29); break;
+        case 2: strike(0, 0.43); pair(0.73, 0.22, 1); break;
+        case 3: strike(this.x, 0.33); strike(0, 0.52, 1); break;
+        case 4:
+          strike(this.x, 0.19);
+          strike(this.x - side * 0.38, 0.19, 0.55);
+          strike(this.x + side * 0.76, 0.19, 1.1);
+          break;
+        case 5:
+          for (let i = 0; i < 4; i++) strike(side * (0.72 - i * 0.48), 0.24, i * 0.64);
+          break;
+        case 6: pair(0.63, 0.36, 0); strike(0, 0.44, 1); break;
+        case 7:
+          for (let i = 0; i < 3; i++) strike(side * (0.58 - i * 0.58), 0.34, i * 0.78);
+          break;
+        case 8: strike(this.x, 0.3); pair(0.67, 0.29, 1); break;
+        case 9: pair(0.7, 0.23, 0); pair(0.46, 0.24, 1); break;
+        case 10: strike(side * 0.46, 0.47); strike(-side * 0.46, 0.47, 1); break;
+        case 11:
+          strike(side * 0.7, 0.32);
+          strike(0, 0.31, 0.8);
+          strike(side * 0.7, 0.35, 1.6);
+          break;
+        case 12: strike(this.x, 0.38); strike(-side * 0.57, 0.38, 1); break;
+        case 13: pair(0.71, 0.28, 0); strike(0, 0.56, 1.15); break;
+      }
+      if (foe.kind === 'champion') {
+        // Nine openings × fourteen different exits. A new pair always has
+        // a traversable gap, including the last chapter and the rage phase.
+        const finish = Math.floor(chapter / 9);
+        const t = end + 1.1;
+        switch (finish) {
+          case 0: strike(-0.49, 0.5, t); break;
+          case 1: strike(0.49, 0.5, t); break;
+          case 2: pair(0.63, 0.38, t); break;
+          case 3: strike(0, 0.56, t); break;
+          case 4: strike(-0.62, 0.36, t); strike(0, 0.29, t+1); break;
+          case 5: strike(0.62, 0.36, t); strike(0, 0.29, t+1); break;
+          case 6: strike(this.x, 0.3, t); pair(0.61, 0.33, t+1); break;
+          case 7: pair(0.75, 0.26, t); strike(this.x, 0.37, t+1); break;
+          case 8: strike(-0.46, 0.47, t); strike(0.46, 0.47, t+1); break;
+          case 9: strike(0.46, 0.47, t); strike(-0.46, 0.47, t+1); break;
+          case 10: pair(0.49, 0.25, t); pair(0.72, 0.31, t+1); break;
+          case 11: strike(0, 0.51, t); pair(0.64, 0.36, t+1); break;
+          case 12: strike(this.x, 0.33, t); strike(-this.x, 0.4, t+1); break;
+          case 13: pair(0.64, 0.36, t); strike(0, 0.46, t+1); pair(0.7, 0.29, t+2); break;
+        }
+      }
+      u.phase++;
+      u.attack = Math.max(delay + end * beat, 3.32 - 0.2 * tier - pressure * 0.86 - (angry ? 0.44 : 0));
+    }
     bossAttack(u) {
       const l = this.level,
         t = l.tier;
       const pattern = (u.phase + (t === 3 ? l.chapter : l.n)) % 4;
       const angry = u.hp < u.max * 0.48;
       const delay = Math.max(this.version >= 2 ? 0.83 : 0, 1.48 - 0.00038 * l.n - (angry ? 0.13 : 0));
+      if (this.version >= 30 && t !== 3 && u.phase % 2 === 0) return this.signature(u, delay, angry);
       if (t === 3 && u.phase % 3 === 0) {
         // Each chapter lord opens with a distinct telegraphed attack.
         const mark = (x, r, time = 0, d = 25) => this.warn(x, r, delay + time, d, u);
@@ -2410,7 +2496,7 @@ const Battle = (({
         if (t === 3) this.warn(this.x < 0 ? 0.44 : -0.44, 0.48, delay + 0.9, 23, u);
       }
       if (t === 3 && u.phase % 3 === 1) {
-        const adds = 4 + l.chapter;
+        const adds = 4 + (this.practiceBoss ? Math.floor(Math.sqrt(l.chapter)) : l.chapter);
         for (let i = 0; i < adds; i++) {
           // Spread a late rush across three ranks so a single frame cannot deliver every breach.
           const rank = l.n > 7800 ? i % 3 : 0;
@@ -2453,7 +2539,22 @@ const Battle = (({
       if (u.boss || u.type === 2 || u.type === 3) u.attack -= dt;
       if (u.boss) {
         u.y = Math.min(0.483, u.y + dt * u.speed);
-        u.x = 0.49 * Math.sin(this.time * (0.68 + this.level.tier * 0.09));
+        const freq = 0.68 + this.level.tier * 0.09;
+        if (this.version < 30) u.x = 0.49 * Math.sin(this.time * freq);
+        else {
+          const { pressure, foe } = this.level;
+          // Spawn at the bridge entrance. Stuns also stop the movement
+          // clock, so thawing cannot teleport a boss across the reticle.
+          u.motion += dt;
+          const t = u.motion * (freq + pressure * 0.29);
+          const stride = Math.sin(t);
+          // Casters linger at the limits of their orbit. Heavy opponents
+          // change direction slowly, hunters cut back across the centre.
+          const arc = foe.art % 3 === 0 ? stride :
+            foe.art % 3 === 1 ? stride * (1.34 - 0.34 * stride * stride) :
+              stride * 0.8 + 0.2 * Math.sin(t * 3);
+          u.x = (0.49 + pressure * 0.075) * arc;
+        }
         if (u.attack <= 0) {
           if (this.version >= 13)
             for (const a of this.threats)
@@ -5894,6 +5995,7 @@ const Battle = (({
         : 0;
       const gain = Math.max(0, score - previous);
       if (won) {
+        creditBoss(save.trophies ??= {}, l.foe.id, l.n, stars);
         const elapsed = Math.max(1, Math.round(this.time * 1000));
         const prior = save.records[l.n];
         if (gain > 0 || (score === previous && (!prior || prior[3] > elapsed)))

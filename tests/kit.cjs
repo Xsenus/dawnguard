@@ -65,6 +65,7 @@ async function main() {
     );
     await page.tap('#paper [data-act=start]');
     await page.waitForSelector('#arena:visible');
+    await page.tap('#begin');
     await page.evaluate(() => window.frame(performance.now() + 80));
     await tap('pause');
     await tap('home');

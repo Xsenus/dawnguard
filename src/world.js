@@ -3639,7 +3639,7 @@ const World = (() => {
   const loanWeights = [2, 1.3, 1.1, 1.25, 1];
   let balance = 0,
     maxed = false;
-  function expedition(n, version = 29) {
+  function expedition(n, version = combatVersion) {
     if (!Number.isInteger(n) || n < 1 || n > limit) throw RangeError('1…' + limit);
     // Once every upgrade is maxed, no future reward can change the loan.
     // Avoid allocating an identical kit and building a stage for every later level.
@@ -3676,6 +3676,69 @@ const World = (() => {
     'Чёрный ритуал',
   ];
   const bosses = ['Вождь клана', 'Шаман теней', 'Огненный исполин', 'Костяной рыцарь'];
+  // Numeric keys are permanent. A renamed foe or an old checkpoint must
+  // never turn a victory over one opponent into credit for someone else.
+  const combatVersion = 30;
+  const masks = [
+    'Янтарный идол', 'Ловец душ', 'Стальная сова', 'Глашатай бури', 'Лунный жнец',
+    'Медный грифон', 'Судья пепла', 'Серафим бездны', 'Змеиный оракул', 'Ночной дозорный',
+    'Певец песков', 'Морозный лик', 'Хранитель вулкана',
+  ];
+  const arts = [
+    ['Таран', 'Уйдите с линии удара, затем смените сторону.'],
+    ['Клещи', 'Уйдите от центра к свободному краю.'],
+    ['Раскол', 'Сначала освободите центр. Следите за краями.'],
+    ['Молот клана', 'После первого удара укройтесь на краю.'],
+    ['Тройной сглаз', 'Выйдите из прицела. Два следующих удара лягут по бокам.'],
+    ['Кузня', 'Идите за огнём по уже остывшим полосам.'],
+    ['Склеп', 'Начните в середине, затем уходите к краю.'],
+    ['Камнепад', 'Три удара идут от края к краю. Пересеките след первого.'],
+    ['Ловушка', 'Выманите первый удар в сторону и вернитесь к центру.'],
+    ['Когти', 'Держитесь между парными ударами.'],
+    ['Шквал', 'Смените край, когда вспыхнет вторая полоса.'],
+    ['Серп', 'Не стойте у края. Лезвие возвращается.'],
+    ['Пике', 'Уйдите с линии прицела, затем займите её снова.'],
+    ['Приговор', 'После удара по краям освободите центр.'],
+  ];
+  // A chapter champion combines a distinct opening with one of fourteen
+  // finishing patterns. The suffix is also the cue shown in the journal.
+  const finishers = [
+    'восхода', 'заката', 'прилива', 'отлива', 'луны', 'солнца', 'молний',
+    'пепла', 'льда', 'пламени', 'терний', 'песков', 'тумана', 'затмения',
+  ];
+  const bestiary = [];
+  function register(name, first, kind, art, mask = -1, echo = -1) {
+    const id = bestiary.length;
+    const champion = kind === 'champion';
+    const lord = kind === 'lord';
+    const [move, tip] = arts[art];
+    const chapter = Math.floor((first - 1) / 100);
+    const skill = lord ? 'Власть · ' + regions[chapter][0] :
+      champion ? move + ' ' + finishers[Math.floor(chapter / 9)] : move;
+    bestiary.push({ id, name, first, kind, art, mask, echo, skill,
+      tip: lord ? null : tip });
+  }
+  ['Громила', 'Кровавый клык', 'Камнелом'].forEach((name, i) => register(name, [3,1,2][i], 'guard', i));
+  bosses.forEach((name, i) => register(name, [40,10,20,30][i], 'chief', i + 3));
+  regions.forEach((region, i) => register(region[1], (i + 1) * 100, 'lord', i % 14));
+  for (let i = 0; i < 7; i++)
+    register(masks[i], [6,4,5,80,90,60,70][i], i < 3 ? 'guard' : 'chief', i + 7, i);
+  regions.forEach((region, i) => register(i < 6 ? masks[7+i] : 'Тень · ' + heroes[i-6][0],
+    i * 100 + 50, 'champion', 5 + i % 9, i < 6 ? 7+i : -1, i < 6 ? -1 : i-6));
+
+  function bossId(n, version = combatVersion) {
+    const chapter = Math.floor((n - 1) / 100);
+    if (n % 100 === 0) return 7 + chapter;
+    if (n % 10 === 0) {
+      if (version >= 30 && n % 100 === 50) return 140 + chapter;
+      return (version >= 30 && n % 100 > 50 ? 136 : 3) + (n / 10 + chapter) % 4;
+    }
+    return (version >= 30 && (n - 1) % 6 >= 3 ? 133 : 0) + n % 3;
+  }
+  function creditBoss(book, id, n, stars) {
+    const last = book[id];
+    book[id] = last ? [Math.min(1e9, last[0] + 1), Math.max(last[1], n), Math.max(last[2], stars)] : [1, n, stars];
+  }
   const cost = (i, lv) => upgrades[i][4] + upgrades[i][5] * lv;
   const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
   function random(seed) {
@@ -3688,10 +3751,11 @@ const World = (() => {
   const stageTier = (n) => (n % 100 === 0 ? 3 : n % 10 === 0 ? 2 : 1);
   const stageGold = (n, tier = stageTier(n)) =>
     60 + Math.floor(n * 0.68) + (tier === 3 ? 500 : tier === 2 ? 90 : 0);
-  function stage(n) {
+  function stage(n, version = combatVersion) {
     if (!Number.isInteger(n) || n < 1 || n > limit) throw RangeError('1…' + limit);
     const chapter = Math.floor((n - 1) / 100),
       region = regions[chapter];
+    const foe = bestiary[bossId(n, version)];
     const tier = stageTier(n),
       mask = (Math.floor(n / 10) + chapter) % 4;
     const mode = n <= 3 ? 0 : (n * 5 + Math.floor(n / 8) + chapter) % modes.length;
@@ -3702,8 +3766,10 @@ const World = (() => {
       tier,
       mode,
       seed: Math.imul(n, 37201913) + 61,
-      boss:
-        tier === 3 ? region[1] : tier === 2 ? bosses[mask] : ['Громила', 'Кровавый клык', 'Камнелом'][n % 3],
+      foe,
+      boss: foe.name,
+      // Pressure keeps increasing even after the reaction time reaches its safe floor.
+      pressure: (n - 1) / (limit - 1),
       bossSprite:
         tier === 1
           ? [8, 9, 11][n % 3]
@@ -4030,6 +4096,7 @@ const World = (() => {
     tips: true,
     kills: 0,
     records: {},
+    trophies: {},
     muted: false,
     volumes: { music: 55, fx: 75, menu: 70, ambient: 42 },
     quality: 'auto',
@@ -4080,6 +4147,20 @@ const World = (() => {
     data.stars = new Array(completed);
     for (let i = 0; i < completed; i++) data.stars[i] = valid(o.stars[i], 3, 1);
     data.next = Math.min(limit, completed + 1);
+    if (o.trophies === undefined) {
+      // Old saves only record the best stars per cleared level, not repeat wins.
+      for (let n = 1; n <= completed; n++) creditBoss(data.trophies, bossId(n, 29), n, data.stars[n-1]);
+    } else {
+      if (!o.trophies || typeof o.trophies !== 'object' || Array.isArray(o.trophies)) throw Error('Трофеи');
+      for (const key of Object.keys(o.trophies)) {
+        const id = valid(Number(key), bestiary.length - 1);
+        const t = o.trophies[key];
+        if (String(id) !== key || !Array.isArray(t) || t.length !== 3) throw Error('Трофей');
+        const n = valid(t[1], completed, 1);
+        if (id !== bossId(n) && id !== bossId(n, 29)) throw Error('Противник');
+        data.trophies[id] = [valid(t[0], 1e9, 1), n, valid(t[2], 3, 1)];
+      }
+    }
     data.levels = upgrades.map((u, i) => valid(o.levels[i], u[3]));
     data.relic = valid(o.relic ?? -1, Math.floor(data.stars.length / 100) - 1, -1);
     data.gold = valid(o.gold, 1e12);
@@ -4192,6 +4273,10 @@ const World = (() => {
     modes,
     cost,
     stage,
+    combatVersion,
+    bestiary,
+    bossId,
+    creditBoss,
     army,
     formation,
     random,

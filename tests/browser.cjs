@@ -70,6 +70,7 @@ async function main() {
         await click('start');
         await wait('#arena:not([hidden])');
         await wait('#modal[hidden]');
+        await click('begin');
       };
       await p.goto(root);
       await p.waitForLoadState('networkidle');
@@ -734,6 +735,7 @@ async function main() {
     const win = await b.me();
     assert.equal(win.state.stars.length, 1);
     const stars = win.state.stars[0];
+    assert.deepEqual(win.state.trophies[1], [1, 1, stars]);
     assert.equal(await b.p.textContent('.rating'), '★'.repeat(stars) + '☆'.repeat(3 - stars));
     assert.equal(await b.p.getAttribute('.rating', 'aria-label'), 'Звёзды за бой · ' + stars + ' из 3');
     assert.equal(win.checkpoint, null);
@@ -742,14 +744,17 @@ async function main() {
     assert.equal(win.adDue, false);
     await b.click('retry');
     await b.wait('#modal[hidden]');
+    await b.click('begin');
     await b.tick(470);
     await b.wait('[data-act=advance]');
     await b.state('online');
     assert.equal(await b.p.locator('#nextAd').count(), 0);
+    assert.equal((await b.me()).state.trophies[1][0], 2);
     assert.equal((await (await b.p.request.get(root + '/api/shop')).json()).adStats.wins, 1);
     for (let i = 2; i <= 4; i++) {
       await b.click('advance');
       await b.wait('#modal[hidden]');
+      await b.click('begin');
       // Alternate lanes and activate both skills using normal keyboard input.
       for (let j = 0; j < 16; j++) {
         const key = j % 2 ? 'ArrowRight' : 'ArrowLeft';

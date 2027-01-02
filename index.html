@@ -71,6 +71,22 @@
           </svg>
           <span>В бой</span>
         </button>
+        <div class="fieldGuides">
+        <button class="learn" data-act="lesson">
+          <svg viewBox="0 0 32 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+            <path d="M2 6v17q8-2 14 2 6-4 14-2V6l-3 1M5 3q6 0 11 4 5-4 11-4v16q-6 0-11 4-5-4-11-4Z" fill="#0a3436"/>
+            <path d="M16 7v16M8 9l5 2m-5 2 5 2m6-4 5-2m-5 6 5-2"/>
+          </svg>
+          Обучение
+        </button>
+        <button class="learn rivals" data-act="bestiary">
+          <svg viewBox="0 0 32 28" aria-hidden="true" fill="#103034" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+            <path d="M7 16Q2 12 2 3L11 10L16 3L21 10L30 3Q30 12 25 16L22 22L16 26L10 22Z"/>
+            <path d="M8 13L14 17M24 13L18 17M16 5V13M16 19V23"/>
+          </svg>
+          Боссы
+        </button>
+        </div>
       </div>
       <nav id="links" aria-label="Разделы"></nav>
       <button class="round help" data-act="guide" data-icon="help" aria-label="Как играть"></button>
@@ -86,7 +102,43 @@
           <button class="round" data-act="pause" aria-label="Пауза" data-icon="pause"></button>
         </div>
       </div>
-      <div id="bossHp" hidden><div id="bossTitle"></div><div class="bar red"><i id="bossBar"></i></div></div>
+      <div id="bossHp" hidden>
+        <div class="boss-line"><span id="bossTitle"></span><b id="bossPercent"></b></div>
+        <div class="bar red"><i id="bossBar"></i></div>
+        <div id="bossMove"></div>
+      </div>
+      <div id="lesson" hidden role="status" aria-atomic="true">
+        <b id="lessonName"></b>
+        <span id="lessonTask"></span>
+      </div>
+      <div id="interlude" hidden>
+        <div class="standard" role="status" aria-atomic="true">
+          <div class="insignia" aria-hidden="true">
+            <svg viewBox="0 0 320 100">
+              <defs>
+                <linearGradient id="phaseGold" x2="0" y2="1">
+                  <stop stop-color="#f8d08b"/><stop offset=".33" stop-color="#fff5c3"/>
+                  <stop offset=".67" stop-color="#dea952"/><stop offset="1" stop-color="#af6d28"/>
+                </linearGradient>
+                <path id="pinion" d="M119 47Q102 27 81 31C48 37 21 25 3 19Q20 38 72 39Q106 38 119 51M116 54Q103 41 80 43L31 41Q59 52 82 50Q101 48 116 58M116 62Q97 48 60 55L89 59Q106 57 116 65M120 69L95 64L123 76Z"/>
+              </defs>
+              <g fill="url(#phaseGold)"><use href="#pinion"/><use href="#pinion" transform="translate(320) scale(-1 1)"/></g>
+              <path d="M160 2L173 19 191 20 192 37 207 50 192 63 191 80 173 81 160 98 147 81 129 80 128 63 113 50 128 37 129 20 147 19Z" fill="var(--seal)" stroke="url(#phaseGold)" stroke-width="2"/>
+              <circle cx="160" cy="50" r="36" fill="none" stroke="#f9d496" stroke-opacity=".5"/>
+              <circle class="sweep" cx="160" cy="50" r="36" pathLength="100" transform="rotate(-90 160 50)" fill="none" stroke="#fff1ba" stroke-width="3" stroke-linecap="round" stroke-dasharray="100"/>
+              <path class="triumph" fill="url(#phaseGold)" d="M137 39l13 8 10-19 10 19 13-8-7 23h-32ZM145 65h30v4h-30Z"/>
+              <path class="broken" fill="url(#phaseGold)" d="M157 29l-16 6 3 20 11 13-2-15 7-6-6-8ZM162 29l17 6-3 20-16 17-2-17 8-7-7-9Z"/>
+            </svg>
+            <b id="countdown"></b>
+          </div>
+          <div class="ribbon">
+            <div id="phaseLabel"></div>
+            <div id="phaseTitle"></div>
+            <div id="phaseDetail"></div>
+          </div>
+        </div>
+        <button id="begin" data-act="begin" aria-keyshortcuts="Enter">Начать сейчас <span>»</span></button>
+      </div>
       <div id="loot"></div>
       <div id="streak" hidden></div>
       <div id="maneuver" hidden></div>
@@ -119,6 +171,7 @@
   </main>
   <script src="src/world.js"></script>
   <script src="src/battle.js"></script>
+  <script src="src/lesson.js"></script>
   <script src="src/replay.js"></script>
   <script src="src/cloud.js"></script>
   <script src="src/paint.js"></script>

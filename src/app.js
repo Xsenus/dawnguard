@@ -114,10 +114,12 @@
     level = 1,
     match = null,
     practice = null,
+    lesson = null,
     screen = 'home',
     currentChapter = 0,
     focusId = 0;
   let settlement,
+    readyTime = 0,
     finishDelay = 0,
     paused = false,
     pressed = new Set(),
@@ -2319,6 +2321,8 @@
     if (el.modal.style.height) fitForm();
   }
   function home() {
+    lesson = null;
+    readyTime = 0;
     if (practice) {
       level = practice.previous;
       practice = null;
@@ -2347,6 +2351,7 @@
     else if (access('map')) level = index * 100 + 1;
     map();
   }
+  const ranksOfFoes = { guard: 'Босс', chief: 'Вождь', champion: 'Чемпион', lord: 'Супербосс' };
   function map(keepPosition = false) {
     // Replacing the list used to jump from the chosen row to the last row.
     const previous = keepPosition ? el.paper.querySelector('.mapgrid')?.scrollTop : null;
@@ -2370,7 +2375,7 @@
           n +
           '" aria-label="Уровень ' +
           n +
-          (i === 100 ? ' · супербосс' : i % 10 ? '' : ' · вождь') +
+          (i === 100 ? ' · супербосс' : i === 50 ? ' · чемпион' : i % 10 ? '' : ' · вождь') +
           '" ' +
           (n > save.next && !freeMap ? 'disabled' : ''),
       );
@@ -2385,10 +2390,10 @@
         ' · Враги — ' +
         l.count +
         '<br><strong>' +
-        ['', 'Босс', 'Вождь', 'Супербосс'][l.tier] +
+        ranksOfFoes[l.foe.kind] +
         ' — ' +
         l.boss +
-        '</strong>' +
+        '</strong> · ' + l.foe.skill +
         (l.hazard ? ' · ' + l.hazard : '') +
         (level > save.next
           ? '<br><span class="expedition">Экспедиция · ' +
@@ -2969,6 +2974,110 @@
       Sound.ui('toggle');
     }
   });
+  // Only the selected portrait is decoded. The journal and its practice
+  // fights share IDs, but only a verified campaign result updates trophies.
+  const hunt = { filter: 'rating', query: '', id: null, page: 0 };
+  const bookSize = 6;
+  function bossBook(id = null) {
+    if (id !== null) Object.assign(hunt, { filter: 'order', query: '', id });
+    const total = Object.keys(save.trophies).length;
+    modal('bestiary', 'Боссы',
+      '<div class="huntTools"><label>Побеждено <strong>' + total + ' / ' + World.bestiary.length +
+      '</strong></label><select id="huntFilter" aria-label="Список боссов">' +
+      [['rating', 'По победам'], ['order', 'По уровню'], ['won', 'Побеждены'], ['unbeaten', 'Не побеждены'],
+        ['champion','Чемпионы'], ['lord','Супербоссы']].map(([value,label]) =>
+        '<option value="' + value + '">' + label + '</option>').join('') +
+      '</select><input id="huntQuery" aria-label="Имя босса или уровень" type="search" placeholder="Имя или уровень" maxlength="60"></div>' +
+      '<div class="huntLayout"><section id="huntDetail"></section><div id="huntList"></div></div>' +
+      '<p class="hint">В зачёт идут победы в кампании. Тренировки и экспедиции не меняют рейтинг.</p>');
+    $('#huntFilter').value = hunt.filter;
+    $('#huntQuery').value = hunt.query;
+    $('#huntFilter').onchange = e => {
+      Object.assign(hunt, { filter: e.target.value, id: null });
+      showBoss();
+    };
+    $('#huntQuery').oninput = e => {
+      Object.assign(hunt, { query: e.target.value, id: null });
+      showBoss();
+    };
+    showBoss();
+  }
+  // Only for the selected lord. Derive a safe opening from the actual
+  // attack, including aimed shots. A centered start makes the tip reproducible.
+  function lordTip(n) {
+    const duel = new Battle(n, { ...World.fresh(), next: n });
+    duel.spawnBoss();
+    duel.bossAttack(duel.boss);
+    const first = Math.min(...duel.threats.map(a => a.life));
+    const hits = duel.threats.filter(a => a.life - first < 0.001);
+    let safest = 0, gap = -Infinity;
+    for (let i = -20; i <= 20; i++) {
+      const x = i / 25;
+      const margin = Math.min(...hits.map(a => Math.abs(x - a.x) - a.radius));
+      if (margin > gap) {
+        safest = x;
+        gap = margin;
+      }
+    }
+    const direction = Math.abs(safest) > 0.63 ? (safest > 0 ? 'к правому краю' : 'к левому краю') :
+      (safest > 0 ? 'на полпути вправо' : 'на полпути влево');
+    return Math.abs(safest) < 0.14 ? 'Встретьте первый удар в центре между полосами.' :
+      'Начните в центре. При первом замахе сместитесь ' + direction + '.';
+  }
+  function showBoss(page) {
+    const wins = save.trophies;
+    const search = hunt.query.trim().toLowerCase().replaceAll('ё', 'е');
+    const exact = /^\d+$/.test(search) && +search > 0 && +search <= World.limit ? +search : 0;
+    const list = World.bestiary.filter(f => {
+      if (hunt.filter === 'won' && !wins[f.id]) return false;
+      if (hunt.filter === 'unbeaten' && wins[f.id]) return false;
+      if (['champion','lord'].includes(hunt.filter) && f.kind !== hunt.filter) return false;
+      return exact ? f.id === World.bossId(exact) :
+        (f.name + ' ' + f.skill).toLowerCase().replaceAll('ё', 'е').includes(search);
+    });
+    const byWins = hunt.filter === 'rating' || hunt.filter === 'won';
+    list.sort((a,b) => (byWins && ((wins[b.id]?.[0] || 0) - (wins[a.id]?.[0] || 0) ||
+      (wins[b.id]?.[1] || 0) - (wins[a.id]?.[1] || 0))) || a.first - b.first);
+    const detail = $('#huntDetail');
+    if (!list.length) {
+      detail.innerHTML = '';
+      $('#huntList').innerHTML = '<p>Подходящих боссов пока нет.</p>' + btn('allBosses','Показать всех');
+      return;
+    }
+    const last = Math.ceil(list.length / bookSize) - 1;
+    const index = page === undefined ? Math.max(0, list.findIndex(f=>f.id === hunt.id)) :
+      clamp(page, 0, last) * bookSize;
+    const foe = list[index];
+    hunt.page = Math.floor(index / bookSize);
+    hunt.id = foe.id;
+    const from = hunt.page * bookSize;
+    const record = wins[foe.id];
+    const n = exact || foe.first;
+    const l = stage(n);
+    const status = record ? '★'.repeat(record[2]) + ' · Побед ' + amount(record[0]) +
+      ' · Макс. уровень ' + record[1] : 'Ещё не побеждён';
+    detail.innerHTML =
+      '<div class="huntArt"><canvas id="foeImage" width="384" height="384" aria-hidden="true"></canvas>' +
+      '<div><small>' + ranksOfFoes[foe.kind] + ' · Уровень ' + n + '</small><h3>' + foe.name +
+      '</h3><span>' + status + '</span></div></div>' +
+      '<div class="huntSkill"><b>' + foe.skill + '</b><p>' + (foe.tip || lordTip(n) + ' Против свиты используйте «Рубеж».') + '</p></div>' +
+      btn('sparBoss', 'Тренировка с боссом', 'action primary', 'data-id="' + n + '"') +
+      (n <= save.next ? btn('pickRecord', 'К уровню ' + l.n, 'link', 'data-id="' + n + '"') : '');
+    const portrait = $('#foeImage');
+    Paint.portrait(portrait,n).catch(()=>{ portrait.hidden = true; });
+    $('#huntList').innerHTML = list.slice(from, from + bookSize).map((f,i)=>{
+      const r = wins[f.id];
+      return btn('chooseBoss',
+        '<i>' + (from+i+1) + '</i><span>' + f.name + '<small>' + ranksOfFoes[f.kind] +
+        ' · Уровень ' + (exact || f.first) + '</small></span><strong>' +
+        (r ? amount(r[0]) + '<small>' + '★'.repeat(r[2]) + '</small>' : '—') + '</strong>',
+        'huntRow', 'data-id="' + f.id + '" aria-pressed="' + (f.id === hunt.id) + '"');
+    }).join('') + '<div class="huntNav">' +
+      btn('huntPage', icon('left'), 'round', 'aria-label="Предыдущие боссы" data-id="-1" '+(!from?'disabled':'')) +
+      '<span>' + (hunt.page+1) + ' / ' + (last+1) + '</span>' +
+      btn('huntPage', icon('right'), 'round', 'aria-label="Следующие боссы" data-id="1" '+
+        (hunt.page === last?'disabled':'')) + '</div>';
+  }
   function ranks(sort = 'best') {
     const rank = World.rating(save),
       total = save.stars.length,
@@ -3044,6 +3153,7 @@
         '<small>На 3 звезды</small></div><div>' +
         Math.floor(total / 100) +
         '<small>Супербоссы</small></div></div>' +
+        btn('bestiary','Боссы · ' + Object.keys(save.trophies).length + ' / ' + World.bestiary.length) +
         '<h3>Личные рекорды</h3><div class="sort">' +
         [
           ['best', 'Очки'],
@@ -3063,7 +3173,7 @@
         (rows
           ? '<p class="hint">Нажмите на запись, чтобы переиграть уровень.</p>' + rows
           : '<p>Здесь появятся десять лучших боёв. Пройдите уровень, чтобы записать свой результат.</p>') +
-        '<details><summary>Как растёт рейтинг</summary><p>В зачёт идёт лучший результат каждого уровня. За победу вы получаете 100 очков, за каждую звезду ещё 100, за вождя 100, за супербосса 300. Остаток здоровья и лучшая серия без урона и прорывов дают до 40 очков каждый. Ещё 20 вы получаете за бой без прорывов.</p><p>При равном счёте сохраняется более быстрая победа. Уровни из старых сохранений дают базовые очки до переигрывания. Таблица хранится в вашем сохранении.</p></details>',
+        '<details><summary>Как растёт рейтинг</summary><p>В зачёт идёт лучший результат каждого уровня. За победу вы получаете 100 очков, за каждую звезду ещё 100, за вождя или чемпиона 100, за супербосса 300. Остаток здоровья и лучшая серия без урона и прорывов дают до 40 очков каждый. Ещё 20 вы получаете за бой без прорывов.</p><p>При равном счёте сохраняется более быстрая победа. Уровни из старых сохранений дают базовые очки до переигрывания. Таблица хранится в вашем сохранении.</p></details>',
       false,
     );
   }
@@ -3077,6 +3187,8 @@
       'guide',
       'Как играть',
       '<div class="guidetext lessons">' +
+        (!match ? btn('lesson', 'Пройти обучение', 'action primary') +
+          '<p>Шесть упражнений на мосту. Можно повторять без потери прогресса.</p>' : '') +
         controls +
         '<p>Отряд стреляет сам. Смещайтесь влево или вправо, чтобы держать цель прямо перед собой и наносить больше урона. Пропущенные орки отнимают здоровье.</p>' +
         '<p><strong>Звуковые подсказки.</strong> Прислушайтесь к сигналу для парирования, срыва атаки босса, удара в барабан и прилива. На этом устройстве их можно отключить в настройках отдельно от подсказок на экране.</p>' +
@@ -3090,7 +3202,7 @@
           'С чего начать',
           '<p><strong>Выбирайте ворота.</strong> Встаньте слева или справа до того, как ворота дойдут до отряда. Золотой указатель отмечает выбор. Каждые три залпа повышают бонус лучников или уменьшают штраф выбранных красных ворот. По золотым точкам следите за зарядом. Чтобы усилить нужные ворота, держите отряд на их стороне. Множитель действует на лучников. В каждой десятой битве последние ворота дают выбор между умножением числа лучников в 100 раз с градом стрел и щитом на 12 секунд.</p>' +
             '<p><strong>Собирайте союзников.</strong> Маги бьют цепной молнией, гномы стреляют взрывными снарядами, орлы поражают несколько целей, рыцари снижают урон. Ловите награды, которые выпадают из врагов.</p>' +
-            '<p>В каждой битве есть босс, в каждой десятой — вождь, в каждой сотой — супербосс. Сохраните 40% здоровья для двух звёзд и 80% для трёх. За золото усиливайте армию в кузнице.</p>',
+            '<p>Босс встречает вас на каждом уровне. Каждые десять уровней выходит вождь, в середине главы — чемпион, в конце — супербосс. В разделе «Боссы» можно потренироваться и посмотреть свои победы. Сохраните 40% здоровья для двух звёзд и 80% для трёх. За золото усиливайте армию в кузнице.</p>',
         ) +
         section(
           'Оружие, звук и тренировки',
@@ -3196,6 +3308,7 @@
   function event(k, v) {
     Paint.fx(k, v, match, save.shake);
     Sound.battle(k, v, match);
+    if (lesson && k !== 'boss') return;
     // Hits, deaths and individual projectiles never produce a text notification.
     if (k === 'impact' || k === 'shot' || k === 'death' || k === 'ally' || k === 'chain') return;
     if (k === 'gem')
@@ -3317,6 +3430,7 @@
     );
   }
   function trainingTitle() {
+    if (practice?.slot === 'boss') return match.level.boss + ' · ' + match.level.foe.skill;
     if (practice?.slot === 'banner') return styles[match.banner];
     return [
       heroes[match.hero][0],
@@ -3329,7 +3443,8 @@
   function returnToKit() {
     const { slot, id } = practice;
     home();
-    if (slot === 'heart') heartBook(id);
+    if (slot === 'boss') bossBook();
+    else if (slot === 'heart') heartBook(id);
     else if (slot === 'banner') banners(id);
     else if (slot === 'rune' || slot === 'engraving') modBook(slot, id);
     else select(slot === 'hero' ? 'heroes' : 'weapons', id, collectionFilter);
@@ -3343,7 +3458,7 @@
     pending = true;
     const wait = setTimeout(() => toast('Загрузка поля боя…'), 400);
     try {
-      await Paint.prepare(target, trial?.kit || save, continuing ? resumeRun.v : 29, !!trial);
+      await Paint.prepare(target, trial?.kit || save, continuing ? resumeRun.v : World.combatVersion, !!trial);
     } catch {
       clearTimeout(wait);
       toast('Не удалось загрузить графику. Повторите запуск боя.');
@@ -3370,7 +3485,16 @@
         if (!window.confirm('Не удалось продолжить сохранённый бой. Начать этот уровень заново?')) return;
       }
     }
-    if (trial) {
+    lesson = null;
+    if (trial?.slot === 'lesson') {
+      match = new Battle(target, trial.kit, event);
+      lesson = new Lesson(match);
+      run = null;
+    } else if (trial?.slot === 'boss') {
+      match = new Battle(target, trial.kit, event);
+      match.startBossPractice();
+      run = Replay.create(target, trial.kit, Cloud.uid());
+    } else if (trial) {
       match = new Battle(target, trial.kit, event);
       if (trial.slot === 'hero' || trial.slot === 'weapon') match.previewTier = trial.presentation;
       // A regular 25-second sparring session ends before the boss arrives.
@@ -3527,6 +3651,11 @@
     paused = false;
     prevCounter = '';
     finishDelay = 0;
+    readyTime = practice?.slot === 'boss' ? 2 : practice ? 0 : run.steps ? 2 : 3;
+    panel.interlude.hidden = panel.lesson.hidden = true;
+    delete el.arena.dataset.phase;
+    delete el.arena.dataset.lesson;
+    el.cast.hidden = false;
     Paint.quality(save.quality);
     Paint.clear();
     hideModal();
@@ -3547,7 +3676,7 @@
     el.cast.querySelector('small').textContent = h[3];
     el.cast.title = h[4];
     el.wall.title = 'Рубеж · Q · отбрасывает орков и даёт щит на 2,5 с';
-    $('#titleLevel').textContent = practice
+    $('#titleLevel').textContent = lesson ? 'Обучение' : practice
       ? 'Тренировка'
       : (match.away ? 'Экспедиция ' : 'Уровень ') + level;
     panel.bossHp.hidden = true;
@@ -3560,7 +3689,14 @@
     acc = 0;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     hud();
-    Paint.paint(match, 0);
+    if (readyTime) {
+      const l = match.level;
+      if (practice) interlude('ready', 'Тренировка · Уровень ' + level, l.boss, l.foe.skill);
+      else interlude('ready', (run.steps ? 'Продолжение' : World.modes[l.mode]) + '  ·  ' + panel.titleLevel.textContent,
+        l.region[0], (match.boss ? 'В бою' : 'Босс') + '  ·  ' + l.boss);
+      countDown(0);
+    }
+    paintStill();
     if (document.hidden) pause();
   }
   // These nodes survive updates. Only hp and life are recreated at battle start.
@@ -3574,6 +3710,51 @@
       value = Math.round(v * 100) + '%';
     if (style.width !== value) style.width = value;
   }
+  // Both pauses use the presentation clock. No waiting time or queued
+  // ability belongs in a checkpoint, score or verified replay.
+  function interlude(phase, label, title, detail) {
+    el.arena.dataset.phase = phase;
+    write('phaseLabel', label);
+    write('phaseTitle', title);
+    write('phaseDetail', detail);
+    write('countdown', '');
+    panel.begin.hidden = phase !== 'ready';
+    panel.interlude.hidden = false;
+  }
+  function begin(now = performance.now()) {
+    if (!readyTime || screen !== 'battle') return;
+    readyTime = 0;
+    panel.interlude.hidden = true;
+    delete el.arena.dataset.phase;
+    frameTime = now;
+    Sound.ui('resume');
+  }
+  function countDown(dt, now) {
+    if (readyTime <= dt + 1e-8) return begin(now);
+    readyTime -= dt;
+    const seconds = Math.ceil(readyTime - 1e-8);
+    write('countdown', String(seconds));
+    panel.interlude.style.setProperty('--elapsed', String((seconds - readyTime) * 100));
+  }
+  function lessonHud() {
+    if (match.status !== 'battle') return;
+    const { step, feedback } = lesson;
+    if (panel.lesson.hidden) panel.lesson.hidden = false;
+    if (el.arena.dataset.lesson !== String(step)) el.arena.dataset.lesson = String(step);
+    panel.lesson.classList.toggle('success', !!feedback);
+    const number = 'Шаг ' + step + ' из ' + Lesson.names.length;
+    write('lessonName', (feedback ? '✓  ' : step === 6 ? number + ' · ' : '') + Lesson.names[step - 1]);
+    write('lessonTask', lesson.task(touch, movement));
+    write('subLevel', number);
+    width('progress', (step - (feedback ? 0 : 1)) / Lesson.names.length);
+    const parry = match.parryWindow(), aligned = lesson.aligned;
+    if (el.cast.hidden !== (step !== 3)) el.cast.hidden = step !== 3;
+    if (el.wall.disabled !== !parry) el.wall.disabled = !parry;
+    if (el.dawn.disabled !== !aligned) el.dawn.disabled = !aligned;
+    el.dawn.classList.toggle('interrupt', aligned);
+    el.wall.classList.toggle('parry', parry);
+    write('hint', '');
+  }
   function hud() {
     // When a gate crosses the message band, lift the caption above its rewards.
     const clearGate = !!match.gate && match.gate.y > 0.2 && match.gate.y < 0.56;
@@ -3583,10 +3764,10 @@
     const hp = Math.ceil(b.hp);
     write('hp', hp + ' / ' + b.maxHP);
     width('life', b.hp / b.maxHP);
-    width('progress', b.next / l.count);
-    write(
+    if (!lesson) width('progress', b.next / l.count);
+    if (!lesson) write(
       'subLevel',
-      practice
+      practice && practice.slot !== 'boss'
         ? 'Осталось ' + Math.max(0, Math.ceil(25 - b.time)) + ' с'
         : b.boss
           ? 'Финальная битва'
@@ -3595,8 +3776,17 @@
     if (b.boss) {
       if (panel.bossHp.hidden !== b.boss.hp <= 0) panel.bossHp.hidden = b.boss.hp <= 0;
       el.arena.classList.toggle('duel', b.boss.hp > 0);
-      write('bossTitle', ['', 'Босс', 'Вождь', 'Супербосс'][l.tier] + ' · ' + l.boss);
-      width('bossBar', Math.max(0, b.boss.hp / b.boss.max));
+      const health = Math.max(0, b.boss.hp / b.boss.max);
+      const state = b.boss.freeze > 0 ? 'stunned' : health < 0.48 ? 'angry' : 'normal';
+      if (panel.bossHp.dataset.state !== state) panel.bossHp.dataset.state = state;
+      const title = state === 'stunned' ? 'Оглушение' : state === 'angry' ? 'Ярость' :
+        ranksOfFoes[l.foe.kind];
+      write('bossTitle', title + ' · ' + l.boss);
+      const casting = !lesson && state !== 'stunned' && b.boss.phase % (l.tier === 3 ? 3 : 2) === 1 &&
+        (b.version >= 30 || l.tier === 3) && b.threats.some(a => a.source === b.boss);
+      write('bossMove', casting ? l.foe.skill : '');
+      write('bossPercent', Math.ceil(100 * health) + '%');
+      width('bossBar', health);
     }
     const totals = [
       b.weapon,
@@ -3670,6 +3860,7 @@
       skillButton.textContent = val;
       el.cast.disabled = !!val;
     }
+    if (lesson) return lessonHud();
     let hint = '';
     if (save.tips && level <= 3) {
       if (b.time < 3.6) hint = '←  Выберите ворота  →';
@@ -4218,7 +4409,14 @@
     modal(
       'pause',
       'Пауза',
-      practice
+      lesson
+        ? '<h3>Обучение · ' + Lesson.names[lesson.step - 1] + '</h3>' +
+          '<p>Ваш прогресс в кампании сохранится.</p><div class="column">' +
+          btn('resume', 'Продолжить', 'action primary') +
+          btn('retry', 'Начать обучение заново') +
+          btn('settings', 'Звук и графика') +
+          btn('home', 'В главное меню') + '</div>'
+        : practice
         ? '<h3>Тренировка</h3><p>' +
             trainingTitle() +
             '</p><p>Бой не затрагивает сохранение и рейтинг.</p><div class="column">' +
@@ -4271,6 +4469,32 @@
     settlement = null;
     if (!a) return;
     syncMusic();
+    panel.interlude.hidden = true;
+    if (lesson) {
+      modal(
+        'lessonDone',
+        'Обучение пройдено',
+        '<div class="trainingSummary">' + combatFace(b.hero) + combatSprite(heroes[b.hero][6]) +
+          '</div><h3>Все шесть упражнений выполнены</h3>' +
+          '<p>Залп рассвета откроется на уровне 3. С уровня 10 им можно срывать атаки боссов. ' +
+          'На уровне 18 появится Рубеж. Его заряжают три прохода через ворота.</p>' +
+          '<p class="hint">Кампания и сохранённый бой не изменились.</p><div class="column">' +
+          btn('campaign', (resumeRun?.n === practice.previous ? 'Продолжить' : 'В бой') +
+            ' · Уровень ' + practice.previous, 'action primary') +
+          btn('retry', 'Повторить обучение') + btn('home', 'В главное меню') + '</div>',
+        true, false,
+      );
+      return;
+    }
+    if (practice?.slot === 'boss') {
+      modal('training', b.status === 'won' ? 'Победа в тренировке' : 'Поражение в тренировке',
+        '<h3>' + b.level.boss + '</h3><p>' + b.level.foe.skill + ' · ' + b.time.toFixed(1).replace('.', ',') +
+        ' с<br>Сорвано атак — ' + b.interrupts + ' · Уклонений — ' + b.dodges + '</p>' +
+        '<p class="hint">Кампания и рейтинг не изменились.</p><div class="column">' +
+        btn('retry','Ещё раз','action primary') + btn('returnKit','К боссам') + btn('home','В главное меню') +
+        '</div>', true, false);
+      return;
+    }
     if (practice) {
       modal(
         'training',
@@ -4475,6 +4699,7 @@
             b.longest +
             '</strong><br>' +
             (a.gain ? 'Рейтинг +' + a.gain : 'Рекорд уровня · ' + World.bestScore(save, level)) +
+            '<br>' + b.level.boss + ' · Побед ' + amount(save.trophies[b.level.foe.id]?.[0] || 1) +
             (a.promoted ? '<br>Новое звание · ' + World.rating(save).name : '') +
             '</div>'
           : '') +
@@ -4535,6 +4760,7 @@
     );
   }
   function close() {
+    if (screen === 'lessonDone') return home();
     if (screen === 'training') return returnToKit();
     if (screen === 'ad') return endAd();
     if (screen === 'pause') resume();
@@ -4556,11 +4782,12 @@
   document.addEventListener('click', (e) => {
     const node = e.target.closest('button');
     if (!node || node.disabled || pending || screen === 'ending') return;
+    if (readyTime && screen === 'battle' && instant.has(node)) return;
     if (!initialized) enableAudio();
     else Sound.init();
     const act = node.dataset.act,
       id = Number(node.dataset.id);
-    if (!confirmedCues.has(act))
+    if (!confirmedCues.has(act) && act !== 'begin')
       Sound.ui(
         act === 'inspect' &&
           !available(screen === 'heroes', screen === 'heroes' ? heroes[id][2] : weapons[id][1])
@@ -4766,6 +4993,26 @@
           toast('Открыта гостевая игра');
         });
         break;
+      case 'bestiary':
+        bossBook();
+        break;
+      case 'allBosses':
+        bossBook(World.bossId(1));
+        break;
+      case 'chooseBoss':
+        hunt.id = id;
+        showBoss();
+        el.paper.querySelector('[data-act=chooseBoss][aria-pressed=true]')?.focus({preventScroll:true});
+        $('#huntDetail').scrollIntoView({block:'nearest'});
+        break;
+      case 'huntPage':
+        showBoss(hunt.page + id);
+        $('#huntList').scrollIntoView({block:'nearest'});
+        break;
+      case 'sparBoss':
+        start(id, true, { slot: 'boss', previous: level, id: hunt.id,
+          kit: { ...World.fresh(), ...World.expedition(id), next:id } });
+        break;
       case 'ranks':
         ranks();
         break;
@@ -4776,6 +5023,18 @@
         level = id;
         currentChapter = stage(level).chapter;
         map();
+        break;
+      case 'begin':
+        begin();
+        break;
+      case 'lesson':
+        start(Lesson.level, true, {
+          slot: 'lesson', previous: level, kit: { ...World.fresh(), next: Lesson.level },
+        });
+        break;
+      case 'campaign':
+        home();
+        start();
         break;
       case 'train': {
         const slot = node.dataset.slot;
@@ -4999,7 +5258,7 @@
   const instant = new Set([el.cast, el.wall, el.dawn, el.tide, el.air]);
   const isTouch = (e) => e.pointerType === 'touch' || e.pointerType === 'pen';
   function pointer(e) {
-    if (screen !== 'battle') return;
+    if (screen !== 'battle' || readyTime) return;
     if (isTouch(e)) {
       if (e.pointerId !== steering) return;
       // Waiting for a skill must not pull the squad sideways. Only a
@@ -5018,11 +5277,12 @@
         previousFingerX = e.clientX;
         return;
       }
-    } else if (steering !== null || performance.now() - lastTouch < 350) return;
+    } else if (steering !== null || performance.now() - lastTouch < 350 ||
+      (e.type === 'pointermove' && !e.buttons && lesson?.holdAim)) return;
     match.move(Paint.aim(e.clientX));
   }
   function beginSteering(e, cooldown) {
-    if (screen !== 'battle' || steering !== null) return;
+    if (screen !== 'battle' || readyTime || steering !== null) return;
     if (initialized) Sound.init();
     if (isTouch(e)) {
       steering = e.pointerId;
@@ -5117,7 +5377,10 @@
     true,
   );
   window.addEventListener('keydown', (e) => {
-    if (screen === 'ending') return;
+    if (screen === 'ending' || (e.repeat && (screen === 'results' || screen === 'lessonDone'))) {
+      if (e.code === 'Space' || e.code === 'Enter') e.preventDefault();
+      return;
+    }
     if (pending) return;
     if (e.code === 'Escape') {
       if (screen === 'recovery') return;
@@ -5147,6 +5410,14 @@
       return;
     }
     if (screen !== 'battle') return;
+    if (readyTime && e.code !== 'KeyP') {
+      if (e.code === 'Enter' && !e.repeat && (e.target === document.body || e.target === panel.begin)) {
+        e.preventDefault();
+        begin();
+      }
+      if (e.code === 'Space' && e.target === document.body) e.preventDefault();
+      return;
+    }
     if (
       ['ArrowRight', 'ArrowLeft', 'KeyA', 'KeyD', 'Space', 'KeyE', 'KeyQ', 'KeyR', 'KeyF', 'KeyP'].includes(
         e.code,
@@ -5207,9 +5478,12 @@
     framePending = true;
     requestAnimationFrame(loop);
   }
+  function paintStill() {
+    Paint.paint(match, 0, false, readyTime && !run.steps ? { preparing: true } : lesson);
+  }
   function redrawPaused() {
     // Resizing a canvas erases the entire action layer, including the paused army.
-    if (paused && match && !pending && !document.hidden) Paint.paint(match, 0);
+    if ((paused || readyTime) && match && !pending && !document.hidden) paintStill();
   }
   window.addEventListener('resize', redrawPaused);
   reducedMotion.addEventListener('change', scheduleFrame);
@@ -5222,8 +5496,16 @@
       if (!document.hidden) {
         Paint.paint(match, elapsed);
         finishDelay -= elapsed;
+        if (!practice && finishDelay <= 1.8 && panel.interlude.hidden) {
+          interlude(settlement.won ? 'won' : 'lost', panel.titleLevel.textContent,
+            settlement.won ? 'Победа' : 'Поражение',
+            settlement.won ? match.level.region[0] + '  ·  ' + '★'.repeat(settlement.stars) :
+              'Врагов побеждено  ·  ' + amount(match.kills));
+        }
         if (finishDelay <= 0) results();
       }
+    } else if (screen === 'battle' && readyTime) {
+      countDown(elapsed, now);
     } else if (screen === 'battle' && match) {
       acc += elapsed;
       const dt = 1 / 60;
@@ -5239,6 +5521,12 @@
           Number(pressed.has('KeyD') || pressed.has('ArrowRight')) -
           Number(pressed.has('KeyA') || pressed.has('ArrowLeft'));
         if (dir) match.move(match.x + dir * dt * 2.35);
+        if (lesson) {
+          lesson.tick(dt, castNext, wallNext, dawnNext);
+          castNext = wallNext = dawnNext = false;
+          acc -= dt;
+          continue;
+        }
         Replay.step(match, run, castNext, wallNext, dawnNext, tideNext, airNext);
         if (practice?.twin && run.steps && run.steps % 420 === 0) {
           match.chargeWall(3);
@@ -5269,13 +5557,13 @@
           practice.nextCrystal += 300;
           match.dropCrystal(Number(match.x >= 0));
         }
-        if (practice && run.steps >= 1500 && match.status === 'battle') match.status = 'trained';
+        if (practice && practice.slot !== 'boss' && run.steps >= 1500 && match.status === 'battle') match.status = 'trained';
         airNext = tideNext = dawnNext = wallNext = castNext = false;
         if (match.status === 'battle' && run.steps % 600 === 0) checkpoint();
         acc -= dt;
       }
       Sound.cues(match, soundHints);
-      Paint.paint(match, paintElapsed, steering !== null && cooldownX === null && save.tips);
+      Paint.paint(match, paintElapsed, steering !== null && cooldownX === null && save.tips, lesson);
       paintElapsed = 0;
       if (match.status !== 'battle' || now - lastHud >= 32) {
         hud();
@@ -5300,8 +5588,10 @@
           store({ type: 'fight', id: run.id, run });
         }
         screen = 'ending';
+        el.arena.dataset.phase = 'ending';
+        panel.lesson.hidden = true;
         el.dawn.disabled = el.cast.disabled = el.wall.disabled = true;
-        finishDelay = settlement.won ? 0.87 : 0.65;
+        finishDelay = practice ? 0.65 : settlement.won ? 2.7 : 2.5;
         syncMusic();
       }
     } else if (screen === 'home') {

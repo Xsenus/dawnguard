@@ -82,8 +82,22 @@ async function run(browser, url, width, height) {
     require('../package.json').version,
     'build version',
   );
+  if (width === 375) {
+    await page.tap('[data-act=bestiary]');
+    await page.fill('#huntQuery', '650');
+    await page.tap('[data-act=sparBoss]');
+    await page.waitForSelector('#arena:not([hidden])');
+    await page.tap('#begin');
+    await advance(44);
+    assert.match(await page.textContent('#bossMove'), /Серп восхода/);
+    await page.tap('[data-act=pause]');
+    await page.tap('[data-act=returnKit]');
+    assert.equal(await page.inputValue('#huntQuery'), '650');
+    await page.tap('#paper [data-act=close]');
+  }
   await page.tap('[data-act=start]');
   await page.waitForSelector('#arena:not([hidden])');
+  await page.tap('#begin');
   await advance(50);
   await page.tap('[data-act=pause]');
   // A device-only preference must neither replace the paused run nor
@@ -248,6 +262,7 @@ async function run(browser, url, width, height) {
   }
   await page.tap('[data-act=start]');
   await page.waitForSelector('#arena:not([hidden])');
+  await page.tap('#begin');
   await advance(2);
   await page.tap('[data-act=pause]');
   assert.ok((await checkpoint()).steps > run.steps, 'intentional exit resumes same battle');

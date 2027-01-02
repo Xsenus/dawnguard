@@ -73,7 +73,7 @@ async function build(channel, {files, style}) {
     sources.push(file);
     return '';
   });
-  if (sources.length !== 7 || !sources.includes('src/app.js')) throw Error('Review entry scripts');
+  if (sources.length !== 8 || !sources.includes('src/lesson.js') || !sources.includes('src/app.js')) throw Error('Review entry scripts');
   const js = [
     'const dawnChannel = ' + JSON.stringify(channel) + ';',
     'const dawnPurchases = ' + (channel === 'yandex' && process.env.DAWN_YANDEX_IAP === '1') + ';',

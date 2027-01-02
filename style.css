@@ -3712,6 +3712,10 @@ body.low #modal {
   #arena.duel #bossHp {
     top: max(3%, var(--safe-top));
   }
+  /* Leave room for a wrapped boss name, health bar and ability name. */
+  #arena.duel #hint {
+    top: calc(max(3%, var(--safe-top)) + 108px);
+  }
   #arena:not(.duel) #loot {
     top: max(26%, var(--safe-top) + 152px);
   }
@@ -4635,4 +4639,356 @@ body.low #modal {
   #arena:not(.duel):has(:is(#air, #tide):not([hidden])) #loot {
     top: calc(var(--hud-top) + 159px);
   }
+}
+
+/* Secondary action under the campaign seal. */
+.learn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 24px;
+  color: #ffe4a3;
+  font-size: clamp(15px, 1.18vw, 21px);
+  font-weight: 500;
+  text-shadow: 0 2px 3px #010910;
+  background: linear-gradient(90deg, transparent, #051a21c7 25% 75%, transparent);
+}
+.learn svg { width: 1.6em; height: 1.6em; }
+.learn:after, .learn:before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  margin-inline: 5px;
+  background: #d6a960;
+  transform: rotate(45deg);
+}
+@media (min-aspect-ratio: 4/5) {
+  #home .titleblock > .rule { margin-bottom: min(1vw, 1.5vh); }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  #home .titleblock { top: 46%; }
+  #home .crest { display: none; }
+  #home h1 { font-size: min(7vw, 9.5vh); }
+  #home .titleblock > .rule { margin: 4px 0 0; }
+}
+@media (orientation: landscape) and (max-height: 380px) {
+  #home .titleblock > .rule { display: none; }
+  #home h1 { display: flex; align-items: baseline; gap: .3em; font-size: min(4vw, 9vh); }
+}
+@media (orientation: landscape) and (max-height: 310px) {
+  #home .titleblock { top: 50%; }
+  #home .learn { position: absolute; left: 108%; bottom: 0; }
+}
+@media (max-aspect-ratio: 4/5) and (min-height: 611px) {
+  #home .titleblock { top: min(59%, calc(100% - var(--safe-bottom) - 18vh - 38vw)); }
+}
+
+/* The scene is already drawn. Keep sound and pause available during the
+   countdown, and let the last blow land before the result covers the bridge. */
+#arena[data-phase] :is(#battleInfo, #hint, #loot, #maneuver, #streak, #cast, #air, #dawn, #wall, #tide, #bossHp),
+#arena[data-phase]:not([data-phase="ready"]) .hud,
+#arena[data-lesson] :is(#streak, #maneuver, #loot) {
+  display: none;
+}
+#arena[data-phase] #field { cursor: default; }
+#interlude {
+  --seal: #0c4343;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--safe-top) var(--safe-side) var(--safe-bottom);
+  pointer-events: none;
+  background: linear-gradient(#071c2522, #071c2544 20%, #07151a82 50%, #0313174d 70%, transparent);
+}
+.standard {
+  text-align: center;
+  width: min(900px, 100%);
+  color: #ffedba;
+  filter: drop-shadow(0 3px 4px #00101796);
+}
+.insignia {
+  display: grid;
+  place-items: center;
+  width: min(76vw, 46vh, 360px);
+  margin: 0 auto -2px;
+  position: relative;
+  z-index: 1;
+}
+.insignia > * { grid-area: 1/1; }
+.insignia svg { width: 100%; filter: drop-shadow(0 2px 3px #000b); }
+.insignia .sweep { stroke-dashoffset: var(--elapsed); }
+#countdown {
+  z-index: 1;
+  font: 600 min(11vw, 6.6vh, 52px)/1 Golos, sans-serif;
+  color: #fff3c9;
+  text-shadow: 0 2px 3px #0008;
+}
+.ribbon {
+  position: relative;
+  padding: clamp(12px, 2.4vh, 30px) 7%;
+  background: linear-gradient(90deg, transparent, #03181dd9 10%, #071f22f5 50%, #03181dd9 90%, transparent);
+  text-shadow: 0 2px 3px #000d;
+}
+.ribbon:before, .ribbon:after {
+  content: '';
+  position: absolute;
+  inset-inline: 1%;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #d39847 18%, #fff0b6 50%, #d39847 82%, transparent);
+}
+.ribbon:after { top: auto; bottom: 0; }
+#phaseTitle {
+  font: 700 clamp(31px, min(8.7vw, 7.8vh), 78px)/1 Royal, Georgia, serif;
+  margin: .12em auto .22em;
+  text-wrap: balance;
+}
+#phaseLabel {
+  font-size: clamp(11px, min(3.2vw, 1.9vh), 17px);
+  color: #8decd6;
+  text-transform: uppercase;
+  letter-spacing: .14em;
+  font-weight: 600;
+}
+#phaseDetail { font-size: clamp(14px, min(4vw, 2.4vh), 22px); color: #ffdc96; }
+#begin {
+  pointer-events: auto;
+  margin-top: clamp(10px, 3vh, 32px);
+  min-height: 44px;
+  padding: 0 24px;
+  font-size: clamp(14px, 1.8vh, 18px);
+  font-weight: 500;
+  color: #fff1c8;
+  border: 1px solid #e6bd77;
+  border-radius: 30px;
+  background: linear-gradient(#125045, #06211f);
+  box-shadow: inset 0 0 0 3px #051c2099, 0 3px 9px #0008;
+}
+#begin span { color: #fad281; margin-left: .3em; font-size: 1.25em; }
+#arena:not([data-phase="won"]) .triumph,
+#arena:not([data-phase="lost"]) .broken,
+#arena:not([data-phase="ready"]) .sweep { display: none; }
+#arena[data-phase="lost"] #interlude { --seal: #531d22; }
+#arena[data-phase="lost"] #phaseLabel { color: #ffad98; }
+#arena[data-phase="lost"] .ribbon {
+  background: linear-gradient(90deg, transparent, #280e18e6 12%, #3b141af7 50%, #280e18e6 88%, transparent);
+}
+@media (max-height: 450px) {
+  .insignia { width: 40vh; }
+  .ribbon { padding-block: 9px; }
+  #phaseTitle { font-size: min(7vw, 8vh); }
+}
+@media (max-height: 320px) {
+  #interlude { padding-block: 0; }
+  .insignia { width: 34vh; }
+  #begin { margin-top: 5px; }
+  .ribbon { padding-block: 5px; }
+}
+
+/* A single instruction stays clear of the squad and of either thumb. */
+#lesson {
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+  top: max(14%, calc(var(--safe-top) + 82px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(550px, 100% - 2 * var(--safe-side));
+  padding: 9px 5px 12px;
+  text-align: center;
+  text-shadow: 0 2px 2px #001216;
+  text-wrap: balance;
+  font-size: clamp(14px, 2.1vh, 19px);
+  background: linear-gradient(90deg, transparent, #061c21ec 8% 92%, transparent);
+}
+#lessonName {
+  display: block;
+  margin-bottom: 4px;
+  color: #ffdd90;
+  font-size: .88em;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+}
+#lessonTask { display: block; padding: 0 7%; }
+#lesson.success #lessonName { color: #96ffce; }
+#arena[data-lesson] :is(#cast, #dawn, #wall):enabled {
+  outline: 2px solid #fff4ad;
+  outline-offset: 6px;
+  box-shadow: 0 0 24px 6px #ffbf47d1;
+}
+#arena[data-lesson="6"] #lesson {
+  top: 54%;
+}
+@media (max-height: 590px) {
+  #lesson { top: max(18%, calc(var(--safe-top) + 65px)); padding: 5px; }
+  #lessonName { margin-bottom: 1px; }
+  #lessonTask { font-size: 13px; }
+  #arena[data-lesson="2"] #lesson { top: auto; bottom: 3%; }
+  #arena[data-lesson="2"] #squad { display: none; }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  #lesson { width: min(68%, 520px); }
+  #arena[data-lesson="2"] #lesson { width: 52%; bottom: 2%; }
+  #arena[data-lesson="6"] #lesson { top: 49%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #interlude { animation: unfurl .32s ease-out; }
+  .insignia { animation: lift-standard .38s ease-out; }
+  #arena[data-lesson] :is(#cast, #dawn, #wall):enabled { animation: guide-light 1.4s infinite ease-in-out; }
+  @keyframes unfurl { from { opacity: 0; } }
+  @keyframes lift-standard { from { transform: translateY(12px) scale(.9); } }
+  @keyframes guide-light { 50% { outline-offset: 11px; outline-color: #ffdb6488; } }
+}
+
+.boss-line { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+#bossTitle { text-align: left; text-wrap: balance; }
+@media (orientation: portrait) and (max-height: 500px) {
+  #arena.duel #bossHp { left: 50%; width: min(94%, 360px); padding-block: 4px; }
+}
+#bossPercent {
+  font: 600 .78em Golos, sans-serif;
+  color: #ffd091;
+  font-variant-numeric: tabular-nums;
+}
+#bossHp[data-state="angry"] {
+  background: linear-gradient(90deg, #6d1b11f5, #310d0df2);
+  box-shadow: inset 0 0 0 1px #fc724f;
+}
+#bossHp[data-state="angry"] #bossBar { background: linear-gradient(#fff0a2, #ff622b, #b42114); }
+#bossHp[data-state="stunned"] {
+  background: linear-gradient(90deg, #16426af5, #061826f2);
+  box-shadow: inset 0 0 0 1px #93e8ff;
+}
+#bossHp[data-state="stunned"] #bossBar { background: linear-gradient(#efffff, #56d3ff, #2985c3); }
+#arena[data-lesson] #lesson ~ :is(#wall, #dawn) {
+  inset-inline-start: auto;
+  inset-inline-end: max(4%, 22px + var(--safe-side));
+  bottom: max(4%, 30px + var(--safe-bottom));
+}
+#arena[data-lesson] #wall small { color: #fff3ce; }
+
+/* Training and the bestiary share one row below the campaign button. */
+.fieldGuides {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:linear-gradient(90deg, transparent, #051a21dc 18% 82%, transparent);
+}
+.fieldGuides .learn { background:none; padding:0 clamp(8px,1vw,18px); gap:6px; }
+.fieldGuides .learn:first-child:after, .rivals:before { display:none; }
+.fieldGuides .learn:focus-visible, .fieldGuides .learn:hover { color:#fff9db; }
+.fieldGuides:has(.rivals) .rivals { color:#ffcd83; }
+.fieldGuides .rivals svg { color:#ffae71; }
+@media (max-width: 550px) {
+  .fieldGuides .learn { padding:0 6px; font-size:14px; }
+  .fieldGuides .learn:before, .fieldGuides .learn:after { display:none; }
+}
+@media (orientation: landscape) and (max-height: 310px) {
+  #home .fieldGuides { position:absolute; left:108%; bottom:0; flex-direction:column; }
+  #home .fieldGuides .learn { position:static; min-width:118px; }
+  #home .fieldGuides .learn:before, #home .fieldGuides .learn:after { display:none; }
+}
+#paper[data-screen="bestiary"] { width:min(928px,100%); padding:clamp(16px,2.4vw,36px); }
+#paper[data-screen="bestiary"] .rule { margin:8px 0 14px; }
+.huntTools, .huntNav { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.huntTools { flex-wrap:wrap; margin-bottom:14px; }
+.huntTools label { color:#bcddda; font-size:14px; flex:auto; text-align:left; }
+.huntTools strong { display:inline-block; color:#ffe09f; }
+.huntTools :is(select,input) {
+  min-height:44px;
+  min-width:0;
+  width:27%;
+  padding:0 10px;
+  font:15px Golos,sans-serif;
+  color:#fff2cf;
+  background:#061923;
+  border:1px solid #aa874d9c;
+  border-radius:5px;
+}
+.huntTools input::placeholder { color:#abc6c7; }
+.huntLayout { display:grid; grid-template-columns: minmax(0, .92fr) minmax(0,1.08fr); gap:20px; }
+#huntDetail {
+  min-width:0;
+  overflow-wrap:anywhere;
+  border-radius:8px;
+  border:1px solid #a48a56;
+  background:radial-gradient(ellipse at top, #28515a 0%, #0c2129 49%, #05141a);
+  padding:10px 15px 14px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+}
+#huntDetail:empty { display:none; }
+#huntDetail:empty + #huntList { grid-column:1/-1; }
+#foeImage { width:min(23vh,172px); display:block; margin:auto; }
+#huntDetail h3 { font:700 clamp(23px,2.35vw,32px)/1.02 Royal,serif; color:#fff1cf; margin:4px 0 7px; }
+#huntDetail small { font-size:12px; color:#98e3cf; letter-spacing:.09em; text-transform:uppercase; }
+#huntDetail span { font-size:13px; color:#ffda8e; }
+.huntSkill { border-top:1px solid #f3cb7744; margin:13px 0; padding-top:11px; color:#ffd489; width:100%; }
+#huntDetail p { font-size:14px; line-height:1.35; color:#e7f2ef; margin:5px 0 0; }
+#huntDetail .action { width:100%; }
+#huntDetail .link { margin:6px 0 0; min-height:44px; }
+.huntRow {
+  width:100%;
+  display:grid;
+  grid-template-columns:32px minmax(0,1fr) minmax(38px,auto);
+  overflow-wrap:anywhere;
+  gap:10px;
+  align-items:center;
+  text-align:left;
+  min-height:58px;
+  margin:0 0 6px;
+  padding:7px 12px;
+  color:#f7ecd5;
+  background:linear-gradient(100deg,#12313899,#0a1a2299);
+  border:1px solid #92754366;
+  border-radius:6px;
+  font-size:15px;
+}
+.huntRow[aria-pressed=true] {
+  border-color:#fed18c;
+  box-shadow:inset 3px 0 #facc7d;
+  background:linear-gradient(90deg,#1c5853,#0d3335);
+}
+.huntRow:hover { border-color:#ffe097; }
+.huntRow i { font:700 20px Royal,serif; text-align:center; color:#f5cd87; }
+.huntRow small { display:block; margin-top:3px; color:#a0c6c3; font-size:12px; }
+.huntRow strong { text-align:right; color:#ffdb97; }
+.huntRow strong small { color:#ffc761; }
+.huntNav { justify-content:center; color:#ffdf9a; gap:20px; font-size:14px; margin-top:10px; }
+@media (max-width:670px) {
+  .huntLayout { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .huntTools { gap:6px; }
+  .huntTools label { flex-basis:100%; text-align:center; }
+  .huntTools :is(select,input) { width:calc(50% - 3px); font-size:14px; padding:0 6px; }
+  .huntArt { display:flex; align-items:center; gap:8px; text-align:left; align-self:stretch; }
+  #foeImage { width:min(28vw,114px); margin:0; }
+  #huntDetail { padding:10px; }
+  #huntDetail h3 { font-size:22px; }
+  #huntDetail small { font-size:11px; letter-spacing:.02em; }
+  .huntSkill { padding-top:7px; margin:7px 0 10px; }
+  .huntRow { padding:6px; gap:6px; font-size:14px; }
+}
+@media (max-width: 364px) {
+  .huntTools :is(select,input) { width:100%; }
+}
+#bossMove:not(:empty) {
+  margin-top: 3px;
+  color: #ffda84;
+  font: 600 clamp(12px, 1.8vh, 15px)/1.2 Golos, sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-height: 500px) {
+  #bossHp:has(#bossMove:not(:empty)) #bossTitle { display: none; }
+  #bossHp:has(#bossMove:not(:empty)) #bossPercent { margin-left: auto; }
+  #bossMove:not(:empty) { position: absolute; top: 5px; max-width: 73%; }
 }
